@@ -9,6 +9,7 @@ CI (`.github/workflows/test.yml`, also called by the release workflows) runs on 
 ```
 make check                    # cargo fmt --check + clippy -D warnings + tests + coupling (host)
 make coupling                 # cargo-coupling gate per crate (cargo install --locked cargo-coupling)
+make mutants ARGS="-p fx-core"   # mutation tests, manual, not in CI (cargo install --locked cargo-mutants)
 cargo test --workspace
 cargo test -p fx-core --test oracle          # one integration test file
 cargo test -p fx-app every_catalog_matches   # one test by name filter
