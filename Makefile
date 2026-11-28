@@ -18,7 +18,7 @@ COUPLING_CRATES := fx-core fx-thumbs fx-app fx-gui fx-cli icon-theme
 
 RUN_LINUX = $(DOCKER) run --rm --init $(DOCKER_USER) $(DOCKER_MOUNTS) $(LINUX_IMAGE)
 
-.PHONY: help all debug build build-linux build-windows build-osx release gui cli test lint coupling fmt check coverage \
+.PHONY: help all debug build build-linux build-windows build-osx release gui cli test lint coupling fmt check coverage mutants \
 	linux-image test-container e2e screenshots clean
 
 .DEFAULT_GOAL := help
@@ -64,6 +64,10 @@ test:
 coverage:
 	$(CARGO) llvm-cov --workspace --summary-only --fail-under-lines 85 \
 		--ignore-filename-regex 'fx-gui/|icon-theme/src/lib.rs'
+
+## Mutation tests (needs cargo-mutants), slow: make mutants ARGS="-p fx-core"
+mutants:
+	$(CARGO) mutants $(ARGS)
 
 ## Clippy with warnings as errors
 lint:

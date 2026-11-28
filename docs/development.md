@@ -20,6 +20,20 @@ Fix a finding by splitting the code, not by raising a threshold or adding `#[all
 The oracle test (`crates/fx-core/tests/oracle.rs`) checks that the native backend returns the same results as the std backend.
 The copy tests (`crates/fx-core/tests/copy.rs`) copy and move temp trees of many small files through every schedule and host method and compare the result with the source.
 
+## Mutation testing
+
+`make mutants` runs [cargo-mutants](https://mutants.rs): it changes the code in small ways and reports every change that no test catches.
+Install it with `cargo install --locked cargo-mutants`.
+A full run is slow, so narrow it with `ARGS`:
+
+```
+make mutants ARGS="-p fx-core"
+make mutants ARGS="-f crates/fx-core/src/copy/plan.rs"
+```
+
+Results land in `mutants.out/`.
+It is a manual tool and not part of CI.
+
 ## Copy benchmarks
 
 ```
