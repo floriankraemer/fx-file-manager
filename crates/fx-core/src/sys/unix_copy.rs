@@ -7,9 +7,9 @@ use crate::copy::pipeline::{Copied, FileCtx};
 use crate::copy::{Meta, Method, Time};
 use crate::volume::FsCaps;
 use rustix::fs::{
-    AtFlags, CWD, FileType, Mode, OFlags, SeekFrom, Stat, Timespec, Timestamps, fstat, ftruncate,
-    futimens, linkat, mkdirat, openat, readlinkat, renameat, renameat_with, seek, statat,
-    symlinkat, unlinkat, utimensat,
+    AtFlags, CWD, FileType, Mode, OFlags, SeekFrom, Stat, Timespec, Timestamps, chmodat, fstat,
+    ftruncate, futimens, linkat, mkdirat, openat, readlinkat, renameat, renameat_with, seek,
+    statat, symlinkat, unlinkat, utimensat,
 };
 use rustix::io::Errno;
 use std::cell::RefCell;
@@ -668,6 +668,8 @@ pub(crate) fn copy_special(m: &Meta, dst: &Dir, dst_name: &OsStr) -> io::Result<
         let perms = Mode::from_raw_mode(m.mode as _) & Mode::from_bits_truncate(0o7777);
         match rustix::fs::mknodat(&dst.fd, dst_name, kind, perms, m.rdev) {
             Ok(()) => {
+                // `mknodat` applies the umask.
+                let _ = chmodat(&dst.fd, dst_name, perms, AtFlags::empty());
                 let _ = utimensat(&dst.fd, dst_name, &timestamps(m), AtFlags::SYMLINK_NOFOLLOW);
                 Ok(())
             }
@@ -688,6 +690,9 @@ pub(crate) fn copy_special(m: &Meta, dst: &Dir, dst_name: &OsStr) -> io::Result<
         if unsafe { libc::mkfifo(path.as_ptr(), perms) } != 0 {
             return Err(io::Error::last_os_error());
         }
+        // `mkfifo` applies the umask.
+        let mode = Mode::from_raw_mode(perms);
+        let _ = chmodat(&dst.fd, dst_name, mode, AtFlags::empty());
         let _ = utimensat(&dst.fd, dst_name, &timestamps(m), AtFlags::SYMLINK_NOFOLLOW);
         Ok(())
     }

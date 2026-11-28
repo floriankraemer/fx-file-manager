@@ -400,6 +400,20 @@ fn long_xattr_lists_and_large_values_are_copied_whole() {
 }
 
 #[test]
+fn a_copied_fifo_keeps_its_permissions() {
+    let t = tempdir().unwrap();
+    // One mode the usual umasks would cut, one that has bits to gain.
+    for (i, mode) in [0o666, 0o600].into_iter().enumerate() {
+        let (src, name) = (t.path().join(format!("src{i}")), format!("dst{i}"));
+        fifo(&src, mode);
+        let dst = Dir::open(t.path()).unwrap();
+        copy_special(&lstat(&src).unwrap(), &dst, name.as_ref()).unwrap();
+        let copied = lstat(&t.path().join(name)).unwrap();
+        assert_eq!(copied.mode & 0o7777, mode);
+    }
+}
+
+#[test]
 fn free_space_is_that_of_the_volume() {
     let t = tempdir().unwrap();
     assert!(free_space(t.path()).unwrap() > 1 << 20);
