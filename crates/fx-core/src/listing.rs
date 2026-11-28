@@ -133,8 +133,10 @@ mod tests {
     #[test]
     fn arena_round_trips_names() {
         let mut l = Listing::default();
+        assert!(l.is_empty());
         l.push(OsStr::new("a"), EntryKind::File, false, 1).unwrap();
         l.push(OsStr::new("bc"), EntryKind::Dir, true, 2).unwrap();
+        assert_eq!((l.len(), l.is_empty()), (2, false));
         assert_eq!(l.name(&l.entries[0]), "a");
         assert_eq!(l.name(&l.entries[1]), "bc");
     }

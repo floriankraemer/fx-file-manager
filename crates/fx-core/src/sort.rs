@@ -84,4 +84,11 @@ mod tests {
         let order: Vec<_> = l.entries.iter().map(|e| l.name(e).to_owned()).collect();
         assert_eq!(order, ["z", "A2", "a10"]);
     }
+
+    #[test]
+    fn digits_compare_numerically_only_against_digits() {
+        assert_eq!(natural_cmp(b"1", b"a"), Ordering::Less);
+        assert_eq!(natural_cmp(b"a", b"1"), Ordering::Greater);
+        assert_eq!(natural_cmp(b"ab", b"a"), Ordering::Greater);
+    }
 }
