@@ -942,6 +942,6 @@ impl eframe::App for App {
         if self.about && views::about::show(&ctx) {
             self.about = false;
         }
-        views::thumbs::end_frame(&ctx);
+        views::thumbs::end_frame(&ctx, &mut self.explorer);
     }
 }

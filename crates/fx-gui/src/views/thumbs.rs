@@ -61,14 +61,16 @@ pub fn begin_frame(ctx: &Context, explorer: &mut Explorer) {
 }
 
 /// Call once after all windows have drawn: only then is it known what this frame used.
-/// With a grid in any window the cache is trimmed to its budget, otherwise it is released.
-pub fn end_frame(ctx: &Context) {
+/// With a grid in any window the cache is trimmed to its budget, otherwise it is released
+/// together with the explorer's queued and finished thumbnails.
+pub fn end_frame(ctx: &Context, explorer: &mut Explorer) {
     let shared = shared(ctx);
     let mut cache = shared.lock().unwrap_or_else(|e| e.into_inner());
     if cache.frame == frame_nr(ctx) {
         evict(&mut cache);
     } else {
         *cache = Cache::default();
+        explorer.discard_thumbnails();
     }
 }
 
@@ -153,7 +155,7 @@ mod tests {
                 if *grid_shown {
                     begin_frame(ui.ctx(), explorer);
                 }
-                end_frame(ui.ctx());
+                end_frame(ui.ctx(), explorer);
             },
             (explorer, true),
         );

@@ -53,7 +53,7 @@ Storage kind is detected per path and picks the concurrency strategy.
   Network storage gets no previews unless `thumbnails_on_network` is set.
 - Files that yield no thumbnail are not retried until their mtime or size changes.
 - Textures live in an LRU cache of about 96 MiB shared by all windows, and at most a dozen are uploaded per frame.
-- When no window shows the Icons view, the textures are released.
+- When no window shows the Icons view, the textures are released and queued previews are dropped.
 
 ## Copy and move strategies
 
