@@ -1,6 +1,7 @@
 //! Tabs of the current window: opening, closing, switching, and history navigation.
+//! Moving a tab works across windows.
 
-use super::{Explorer, absolute};
+use super::{Explorer, WindowId, absolute};
 use crate::tab::Tab;
 use std::path::{Path, PathBuf};
 
@@ -81,15 +82,57 @@ impl Explorer {
 
     /// Removes tab `index` of window `w`, which must not be its last tab.
     pub(super) fn remove_tab(&mut self, w: usize, index: usize) {
+        self.take_tab(w, index);
+        self.ensure_loaded(w);
+    }
+
+    /// Detaches tab `index` of window `w`. A window left without tabs must be closed by the caller.
+    fn take_tab(&mut self, w: usize, index: usize) -> Tab {
         let window = &mut self.windows[w];
-        window.tabs.remove(index);
+        let tab = window.tabs.remove(index);
         if index < window.active {
             window.active -= 1;
         } else {
-            window.active = window.active.min(window.tabs.len() - 1);
+            window.active = window.active.min(window.tabs.len().saturating_sub(1));
         }
         self.session_dirty = true;
-        self.ensure_loaded(w);
+        tab
+    }
+
+    /// Moves tab `id`, with its history and selection, into the gap before position `gap` of window `to`
+    /// and makes it that window's active tab. A window that gives away its only tab is closed.
+    /// Unknown ids are ignored; a `gap` past the end appends.
+    pub fn move_tab(&mut self, id: u64, to: WindowId, gap: usize) {
+        let Some((from, index)) = self.find_tab(id) else {
+            return;
+        };
+        let Some(target) = self.windows.iter().position(|w| w.id == to) else {
+            return;
+        };
+        // Taking the tab out shifts every gap behind it one to the left.
+        let gap = gap - usize::from(from == target && index < gap);
+        let tab = self.take_tab(from, index);
+        let window = &mut self.windows[target];
+        window.active = gap.min(window.tabs.len());
+        window.tabs.insert(window.active, tab);
+        self.ensure_loaded(target);
+        self.settle_source(from);
+    }
+
+    fn settle_source(&mut self, from: usize) {
+        if self.windows[from].tabs.is_empty() {
+            self.close_window(self.windows[from].id);
+        } else {
+            self.ensure_loaded(from);
+        }
+    }
+
+    /// The window and tab index of tab `id`.
+    fn find_tab(&self, id: u64) -> Option<(usize, usize)> {
+        self.windows.iter().enumerate().find_map(|(w, window)| {
+            let index = window.tabs.iter().position(|tab| tab.id() == id)?;
+            Some((w, index))
+        })
     }
 
     /// Navigates the active tab, recording history.
