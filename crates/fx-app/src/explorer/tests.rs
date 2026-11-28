@@ -1757,3 +1757,67 @@ fn reexpanding_a_cached_tree_folder_relists_it() {
         child_names(e, &root) == ["while_collapsed"]
     });
 }
+
+fn tab_paths(explorer: &Explorer) -> Vec<PathBuf> {
+    explorer
+        .tabs()
+        .iter()
+        .map(|t| t.path().to_path_buf())
+        .collect()
+}
+
+#[test]
+fn move_tab_reorders_within_a_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = mkdirs(dir.path(), &["a", "b", "c"]);
+    let mut explorer = explorer_in(&f[0]);
+    explorer.new_tab(f[1].clone());
+    explorer.new_tab(f[2].clone());
+    let window = explorer.window();
+    let a = explorer.tabs()[0].id();
+
+    explorer.move_tab(a, window, 3);
+    assert_eq!(
+        tab_paths(&explorer),
+        [&f[1], &f[2], &f[0]].map(Clone::clone)
+    );
+    assert_eq!(explorer.active_index(), 2);
+
+    explorer.move_tab(a, window, 1);
+    assert_eq!(
+        tab_paths(&explorer),
+        [&f[1], &f[0], &f[2]].map(Clone::clone)
+    );
+
+    explorer.move_tab(a, window, 2);
+    assert_eq!(
+        tab_paths(&explorer),
+        [&f[1], &f[0], &f[2]].map(Clone::clone)
+    );
+}
+
+#[test]
+fn move_tab_to_another_window_closes_an_emptied_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = mkdirs(dir.path(), &["a", "b", "c"]);
+    let mut explorer = explorer_in(&f[0]);
+    explorer.new_tab(f[1].clone());
+    let first = explorer.window();
+    let second = explorer.open_window(f[2].clone());
+    let b = explorer.tabs()[1].id();
+
+    explorer.move_tab(b, second, 0);
+    assert_eq!(tab_paths(&explorer), [&f[0]].map(Clone::clone));
+    explorer.set_window(second);
+    assert_eq!(tab_paths(&explorer), [&f[1], &f[2]].map(Clone::clone));
+    assert_eq!(explorer.active_index(), 0);
+
+    explorer.set_window(first);
+    let a = explorer.active().id();
+    explorer.move_tab(a, second, 9);
+    assert_eq!(explorer.window_ids(), [second]);
+    assert_eq!(
+        tab_paths(&explorer),
+        [&f[1], &f[2], &f[0]].map(Clone::clone)
+    );
+}

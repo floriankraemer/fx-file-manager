@@ -17,6 +17,7 @@ pub mod search;
 pub mod settings;
 pub mod sidebar;
 pub mod status;
+pub mod tab_drag;
 pub mod table;
 pub mod tabs;
 mod thumbs;
