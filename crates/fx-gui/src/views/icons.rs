@@ -4,7 +4,7 @@
 use crate::theme;
 use eframe::egui::{
     self, Color32, ColorImage, Context, Pos2, Rect, Shape, Stroke, TextureHandle, TextureOptions,
-    Ui, pos2, vec2,
+    Ui, ViewportId, pos2, vec2,
 };
 use fx_core::EntryKind;
 use icon_theme::{Appearance, IconAssets, IconError, IconPack};
@@ -21,6 +21,9 @@ mod embedded {
 const ICON_PT: f32 = 16.0;
 /// Toolbar action icons are larger than entry icons.
 const ACTION_ICON_PT: f32 = 20.0;
+/// A raster size nothing has painted for this many frames loses its textures. The margin covers
+/// short gaps such as the spinner while a folder loads.
+const KEEP_FRAMES: u64 = 120;
 
 struct Embedded;
 
@@ -39,6 +42,8 @@ impl IconAssets for Embedded {
 struct Themed {
     pack: IconPack,
     textures: HashMap<(String, u32), TextureHandle>,
+    /// The frame each raster size was last painted in.
+    used: HashMap<u32, u64>,
     /// Icons that failed to render, so they are neither retried nor logged every frame.
     failed: HashSet<(String, u32)>,
 }
@@ -58,11 +63,29 @@ fn shared(ctx: &Context) -> Shared {
             Arc::new(Mutex::new(Themed {
                 pack: IconPack::from_toml_str(embedded::PACK_TOML).expect("embedded pack.toml"),
                 textures: HashMap::new(),
+                used: HashMap::new(),
                 failed: HashSet::new(),
             }))
         })
         .clone()
     })
+}
+
+/// Counts full UI passes. Extra windows are drawn inside the root's pass, so all of them see the
+/// same number, unlike their own viewport's frame counter.
+pub(super) fn frame_nr(ctx: &Context) -> u64 {
+    ctx.cumulative_frame_nr_for(ViewportId::ROOT)
+}
+
+/// Call once after all windows have drawn. Eviction goes by size, not by icon, so scrolling a list
+/// never rasterises an icon twice, while the sizes left behind by zooming are freed.
+pub fn end_frame(ctx: &Context) {
+    let now = frame_nr(ctx);
+    let shared = shared(ctx);
+    let mut t = shared.lock().unwrap_or_else(|e| e.into_inner());
+    let t = &mut *t;
+    t.used.retain(|_, last| now - *last <= KEEP_FRAMES);
+    t.textures.retain(|(_, px), _| t.used.contains_key(px));
 }
 
 fn appearance() -> Appearance {
@@ -79,6 +102,7 @@ fn paint_themed(ui: &Ui, rect: Rect, pt: f32, pick: impl FnOnce(&IconPack, Appea
     let shared = shared(ui.ctx());
     let mut t = shared.lock().unwrap_or_else(|e| e.into_inner());
     let t = &mut *t;
+    t.used.insert(px, frame_nr(ui.ctx()));
     let id = pick(&t.pack, appearance());
     let key = (id, px);
     if t.failed.contains(&key) {
@@ -284,6 +308,7 @@ fn lucide_texture(ui: &Ui, glyph: Glyph, px: u32) -> Option<TextureHandle> {
     let shared = shared(ui.ctx());
     let mut t = shared.lock().unwrap_or_else(|e| e.into_inner());
     let key = (format!("lucide:{}", glyph as u8), px);
+    t.used.insert(px, frame_nr(ui.ctx()));
     if let Some(tex) = t.textures.get(&key) {
         return Some(tex.clone());
     }
@@ -352,6 +377,39 @@ pub fn paint_path_step(ui: &Ui, origin: Pos2, scale: f32, stroke: Stroke) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_sizes_no_longer_painted_lose_their_textures() {
+        let mut harness = egui_kittest::Harness::new_ui_state(
+            |ui, zoomed: &mut bool| {
+                let rect = ui.max_rect();
+                paint_file(ui, rect, "a.rs");
+                if *zoomed {
+                    paint_entry_sized(ui, rect, EntryKind::File, "a.rs", 96.0);
+                }
+                end_frame(ui.ctx());
+            },
+            true,
+        );
+        let textures = |ctx: &Context| {
+            let shared = shared(ctx);
+            let t = shared.lock().unwrap();
+            let mut all: Vec<_> = t.textures.iter().map(|(k, v)| (k.1, v.id())).collect();
+            all.sort_by_key(|(px, _)| *px);
+            all
+        };
+        harness.step();
+        let both = textures(&harness.ctx);
+        assert_eq!(both.len(), 2);
+        *harness.state_mut() = false;
+        harness.step();
+        assert_eq!(textures(&harness.ctx), both, "a short gap keeps the size");
+        for _ in 0..=KEEP_FRAMES {
+            harness.step();
+        }
+        // The same texture as before: the size in use was never rasterised again.
+        assert_eq!(textures(&harness.ctx), both[..1]);
+    }
 
     #[test]
     fn large_icons_rasterise_in_steps_and_small_ones_exactly() {

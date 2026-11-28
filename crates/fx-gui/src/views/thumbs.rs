@@ -1,8 +1,7 @@
 //! GPU textures of finished thumbnails, shared by all windows, least recently used ones evicted.
 
-use eframe::egui::{
-    self, ColorImage, Context, TextureHandle, TextureId, TextureOptions, Vec2, ViewportId,
-};
+use super::icons::frame_nr;
+use eframe::egui::{self, ColorImage, Context, TextureHandle, TextureId, TextureOptions, Vec2};
 use fx_app::{Explorer, Thumb, ThumbKey};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -35,12 +34,6 @@ fn shared(ctx: &Context) -> Shared {
         d.get_temp_mut_or_insert_with(egui::Id::unique("fx-thumbnails"), Shared::default)
             .clone()
     })
-}
-
-/// Counts full UI passes. Extra windows are drawn inside the root's pass, so all of them see the
-/// same number, unlike their own viewport's frame counter.
-fn frame_nr(ctx: &Context) -> u64 {
-    ctx.cumulative_frame_nr_for(ViewportId::ROOT)
 }
 
 /// Takes the explorer's finished thumbnails and uploads a few of them; call once per frame before [`get`].

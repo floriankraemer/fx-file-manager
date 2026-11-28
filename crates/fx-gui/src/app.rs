@@ -943,5 +943,6 @@ impl eframe::App for App {
             self.about = false;
         }
         views::thumbs::end_frame(&ctx, &mut self.explorer);
+        views::icons::end_frame(&ctx);
     }
 }
