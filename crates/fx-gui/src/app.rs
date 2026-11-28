@@ -16,6 +16,7 @@ use fx_app::{
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use views::dnd::{self, Dragged, DropArea};
+use views::tab_drag::{self, DraggedTab, Placed};
 
 const TRANSFER_REFRESH: std::time::Duration = std::time::Duration::from_millis(100);
 
@@ -493,18 +494,33 @@ impl App {
 
     /// Handles the root window being closed while other windows exist: the next window takes its place.
     fn promote_next_window(&mut self, ctx: &Context) {
+        ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+        let gone = self.windows[0].id;
+        self.move_root_to_next_window(ctx);
+        self.explorer.close_window(gone);
+    }
+
+    /// Drops the first window's UI state and moves the root viewport to where the second window is.
+    fn move_root_to_next_window(&mut self, ctx: &Context) {
         let next = viewport_of(self.windows[1].id);
         let (outer, inner) =
             ctx.input_for(next, |i| (i.viewport().outer_rect, i.viewport().inner_rect));
-        ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-        let gone = self.windows.remove(0);
-        self.explorer.close_window(gone.id);
+        self.windows.remove(0);
         if let Some(outer) = outer {
             ctx.send_viewport_cmd(ViewportCommand::OuterPosition(outer.min));
         }
         if let Some(inner) = inner {
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(inner.size()));
         }
+    }
+
+    /// Drops the UI of windows the explorer closed because their last tab was dragged away.
+    fn forget_emptied_windows(&mut self, ctx: &Context) {
+        let open = self.explorer.window_ids();
+        if !open.contains(&self.windows[0].id) {
+            self.move_root_to_next_window(ctx);
+        }
+        self.windows.retain(|w| open.contains(&w.id));
     }
 
     /// Draws and drives window `index`; `ui` belongs to the viewport that window is shown in.
@@ -562,6 +578,38 @@ impl App {
         self.drop_os_files(ctx, index);
         self.hand_drag_to_os(ctx, index);
         self.finish_drag(ctx, index);
+        tab_drag::highlight(ctx, &self.placed_windows(ctx), self.windows[index].id);
+        self.finish_tab_drag(ctx, index);
+    }
+
+    fn placed_windows(&self, ctx: &Context) -> Vec<Placed> {
+        (0..self.windows.len())
+            .map(|i| tab_drag::placed(ctx, self.viewport_at(i), self.windows[i].id))
+            .collect()
+    }
+
+    /// Moves a tab dragged out of window `index` once its button is released over a tab strip.
+    fn finish_tab_drag(&mut self, ctx: &Context, index: usize) {
+        let Some(dragged) = DragAndDrop::payload::<DraggedTab>(ctx) else {
+            return;
+        };
+        if dragged.from != self.windows[index].id || !dnd::released(ctx, self.viewport_at(index)) {
+            return;
+        }
+        if let Some((window, gap)) = tab_drag::target(ctx, &self.placed_windows(ctx)) {
+            self.explorer.move_tab(dragged.tab, window, gap);
+            self.focus_window(ctx, window);
+        }
+        DragAndDrop::clear_payload(ctx);
+        ctx.request_repaint();
+    }
+
+    fn focus_window(&mut self, ctx: &Context, id: WindowId) {
+        let Some(index) = self.windows.iter().position(|w| w.id == id) else {
+            return;
+        };
+        self.focused = id;
+        ctx.send_viewport_cmd_to(self.viewport_at(index), ViewportCommand::Focus);
     }
 
     /// The viewport window `index` is shown in; the first window lives in the root viewport.
@@ -881,6 +929,7 @@ impl eframe::App for App {
             self.windows.retain(|w| w.id != id);
             self.explorer.close_window(id);
         }
+        self.forget_emptied_windows(&ctx);
         self.keep_focus_valid();
 
         // Settings acts on the folder of the window that was focused last.

@@ -1,19 +1,30 @@
 use super::menu::bar_button;
+use super::tab_drag::{self, DraggedTab, Strip};
 use crate::command::{Command, tip};
 use crate::theme;
-use eframe::egui::{Response, Sense, Ui};
+use eframe::egui::{DragAndDrop, PointerButton, Rect, Response, Sense, Ui};
 use fx_app::Explorer;
 
 pub fn show(ui: &mut Ui, explorer: &mut Explorer) {
     let mut activate = None;
     let mut close = None;
     let mut add = false;
-    ui.horizontal(|ui| {
+    let window = explorer.window();
+    let mut tabs = Vec::new();
+    let row = ui.horizontal(|ui| {
         let active = explorer.active_index();
         for (i, tab) in explorer.tabs().iter().enumerate() {
             let (resp, close_clicked) = tab_button(ui, tab.title(), i == active);
             if close_clicked {
                 close = Some(i);
+            }
+            tabs.push(resp.rect);
+            if resp.drag_started_by(PointerButton::Primary) {
+                let dragged = DraggedTab {
+                    tab: tab.id(),
+                    from: window,
+                };
+                DragAndDrop::set_payload(ui.ctx(), dragged);
             }
             if resp.clicked() {
                 activate = Some(i);
@@ -29,6 +40,9 @@ pub fn show(ui: &mut Ui, explorer: &mut Explorer) {
             add = true;
         }
     });
+    // The whole width of the panel takes a drop, not only the part the tabs cover.
+    let rect = Rect::from_x_y_ranges(ui.max_rect().x_range(), row.response.rect.y_range());
+    tab_drag::record_strip(ui.ctx(), Strip { rect, tabs });
     if add {
         explorer.new_tab(explorer.active().path().to_path_buf());
     }
@@ -40,13 +54,16 @@ pub fn show(ui: &mut Ui, explorer: &mut Explorer) {
     }
 }
 
-/// One tab, clickable over its whole frame; returns its response and whether its close button was clicked.
+/// One tab, clickable and draggable over its whole frame; returns its response and whether its close button was clicked.
 fn tab_button(ui: &mut Ui, title: String, selected: bool) -> (Response, bool) {
-    let inner = ui.scope_builder(egui::UiBuilder::new().sense(Sense::click()), |ui| {
-        tab_frame(selected)
-            .show(ui, |ui| tab_contents(ui, title, selected))
-            .inner
-    });
+    let inner = ui.scope_builder(
+        egui::UiBuilder::new().sense(Sense::click_and_drag()),
+        |ui| {
+            tab_frame(selected)
+                .show(ui, |ui| tab_contents(ui, title, selected))
+                .inner
+        },
+    );
     (inner.response, inner.inner)
 }
 
@@ -155,6 +172,21 @@ mod tests {
 
     fn titles(explorer: &Explorer) -> Vec<String> {
         explorer.tabs().iter().map(|t| t.title()).collect()
+    }
+
+    #[test]
+    fn dragging_a_tab_past_another_marks_the_gap_behind_it() {
+        use crate::views::tab_drag;
+        let mut harness = harness();
+        let from = center(&harness, "a");
+        let to = center(&harness, "+");
+        harness.drag_at(from);
+        harness.run();
+        harness.hover_at(to);
+        harness.run();
+        let window = harness.state().window();
+        let placed = tab_drag::placed(&harness.ctx, egui::ViewportId::ROOT, window);
+        assert_eq!(tab_drag::target(&harness.ctx, &[placed]), Some((window, 3)));
     }
 
     #[test]
