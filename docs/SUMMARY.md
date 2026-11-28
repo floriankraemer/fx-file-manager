@@ -16,6 +16,7 @@
 - [Copy engine](copy-engine.md)
   - [Copy benchmarks](benchmarks/copy.md)
 - [Performance](performance.md)
+- [Memory optimizations](memory.md)
 
 # Contributing
 
