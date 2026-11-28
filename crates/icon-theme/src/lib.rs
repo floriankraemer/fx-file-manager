@@ -5,9 +5,8 @@
 //!
 //! * [`IconPack`] — `pack.toml` and the resolution order over it. Pure data
 //!   and cheap enough to run per visible row on every repaint.
-//! * [`IconRenderer`] — `resvg` rasterisation to premultiplied RGBA8,
-//!   memoised by `(pack id, icon id, px)`. Expensive, and run once per
-//!   distinct icon and size.
+//! * [`render()`] — `resvg` rasterisation to premultiplied RGBA8. Expensive,
+//!   so the caller keeps what it draws from.
 //!
 //! ## What this crate does not know
 //!
@@ -31,7 +30,7 @@ mod render;
 use std::fmt;
 
 pub use pack::{Appearance, IconPack, ICONS_DIR};
-pub use render::{rasterise_svg, svg_polylines, IconAssets, IconRenderer, RenderedIcon};
+pub use render::{rasterise_svg, render, svg_polylines, IconAssets, RenderedIcon};
 
 /// Why an icon could not be produced.
 ///

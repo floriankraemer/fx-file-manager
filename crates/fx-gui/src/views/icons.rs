@@ -7,7 +7,7 @@ use eframe::egui::{
     Ui, pos2, vec2,
 };
 use fx_core::EntryKind;
-use icon_theme::{Appearance, IconAssets, IconError, IconPack, IconRenderer};
+use icon_theme::{Appearance, IconAssets, IconError, IconPack};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -38,7 +38,6 @@ impl IconAssets for Embedded {
 
 struct Themed {
     pack: IconPack,
-    renderer: IconRenderer,
     textures: HashMap<(String, u32), TextureHandle>,
     /// Icons that failed to render, so they are neither retried nor logged every frame.
     failed: HashSet<(String, u32)>,
@@ -58,7 +57,6 @@ fn shared(ctx: &Context) -> Shared {
         d.get_temp_mut_or_insert_with(egui::Id::unique("fx-icon-theme"), || {
             Arc::new(Mutex::new(Themed {
                 pack: IconPack::from_toml_str(embedded::PACK_TOML).expect("embedded pack.toml"),
-                renderer: IconRenderer::new(),
                 textures: HashMap::new(),
                 failed: HashSet::new(),
             }))
@@ -87,7 +85,7 @@ fn paint_themed(ui: &Ui, rect: Rect, pt: f32, pick: impl FnOnce(&IconPack, Appea
         return;
     }
     if !t.textures.contains_key(&key) {
-        let icon = match t.renderer.render(&t.pack, &Embedded, &key.0, px) {
+        let icon = match icon_theme::render(&t.pack, &Embedded, &key.0, px) {
             Ok(icon) => icon,
             Err(err) => return t.give_up(&key, &err),
         };
