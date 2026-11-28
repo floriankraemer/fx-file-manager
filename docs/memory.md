@@ -7,6 +7,8 @@ Savings overlap and must not be added up.
 
 ## Applied
 
+Applied in pull request #75.
+
 | ID | Optimization | Where | Estimated saving |
 |---|---|---|---|
 | M02 | The transfer error report lays out only its visible rows and builds the copy text only on demand. | `fx-gui` `views/transfers.rs` | 200 MB or more at 10,000 errors with the report open (least certain number) |
