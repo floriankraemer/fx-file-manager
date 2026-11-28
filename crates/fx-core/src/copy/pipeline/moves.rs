@@ -75,7 +75,7 @@ impl Job<'_> {
     }
 
     /// Moves each entry of `src` into the existing folder `dst`, then removes `src` if it is empty.
-    fn merge_dirs(&self, item: usize, src: &Path, dst: &Path) -> io::Result<()> {
+    pub(super) fn merge_dirs(&self, item: usize, src: &Path, dst: &Path) -> io::Result<()> {
         for entry in fs::read_dir(src)? {
             let name = entry?.file_name();
             let child = src.join(&name);
@@ -149,7 +149,7 @@ impl Job<'_> {
 
     /// Deletes the moved `src` entry by entry, each only where its copy at `dst` matches (kind, size,
     /// mtime, link target). Entries created or changed after they were copied stay. True if all is gone.
-    fn remove_verified(&self, item: usize, src: &Path, dst: &Path) -> bool {
+    pub(super) fn remove_verified(&self, item: usize, src: &Path, dst: &Path) -> bool {
         let dst = lock(&self.renamed)
             .get(src)
             .cloned()

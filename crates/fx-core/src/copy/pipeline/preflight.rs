@@ -131,7 +131,7 @@ fn split<'p>(path: &'p Path, what: &'static str) -> io::Result<(&'p Path, &'p Os
 
 /// A duplicate next to itself (`dir (2)`) is not inside itself. Bind mounts can hide the nesting
 /// from paths, so the destination's ancestors are compared by inode as well.
-fn is_inside(real_src: &Path, real_dst: &Path, src_meta: &Meta) -> bool {
+pub(super) fn is_inside(real_src: &Path, real_dst: &Path, src_meta: &Meta) -> bool {
     real_dst.starts_with(real_src)
         || real_dst
             .ancestors()
@@ -139,7 +139,7 @@ fn is_inside(real_src: &Path, real_dst: &Path, src_meta: &Meta) -> bool {
             .any(|a| os::lstat(a).is_ok_and(|m| same_inode(src_meta, &m)))
 }
 
-fn known_bytes(kind: EntryKind, meta: &Meta) -> u64 {
+pub(super) fn known_bytes(kind: EntryKind, meta: &Meta) -> u64 {
     if kind == EntryKind::File && !meta.sparse {
         meta.size
     } else {
