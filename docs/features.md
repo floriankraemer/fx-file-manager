@@ -17,6 +17,18 @@ Every tab has its own folder and history.
 
 ![Three tabs open](images/features/tabs.png)
 
+Drag a tab to reorder it, or drop it onto the tab strip of another fx window to move it there.
+A line marks where it will land.
+The tab keeps its history, selection and view, and a window that loses its last tab closes.
+
+Limits:
+
+- Tabs move only between windows of the same fx process, opened with New window.
+  Separately started fx processes cannot exchange tabs.
+- On a Wayland session without XWayland, tabs cannot be moved between windows, and neither can dragged files.
+  Reordering within a window still works.
+- Dropping a tab outside every tab strip does nothing; it does not open a new window.
+
 ### Breadcrumbs
 
 Click a segment to jump to that folder.
