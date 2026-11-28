@@ -2,8 +2,9 @@
 //! the disk-full prompt and the error report of finished transfers.
 
 use crate::theme;
-use eframe::egui::{Align, Layout, ProgressBar, RichText, ScrollArea, Ui};
+use eframe::egui::{Align, Label, Layout, ProgressBar, RichText, ScrollArea, TextStyle, Ui};
 use fx_app::{Explorer, TransferInfo, TransferState, format_size, t, tn, tr};
+use fx_core::CopyError;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -187,41 +188,53 @@ fn buttons(ui: &mut Ui, explorer: &mut Explorer, st: &mut State, info: &Transfer
 }
 
 /// The per-item report, with a button that copies it as text for a bug report or a retry list.
+/// Only the visible rows are formatted and laid out, so a report of 100k lines costs nothing extra.
 fn report(ui: &mut Ui, info: &TransferInfo) {
-    let text: Vec<String> = info
-        .errors
-        .iter()
-        .map(|e| {
-            let tag = t(if e.warning {
-                "transfer.warning"
-            } else {
-                "transfer.error"
-            });
-            format!("{tag}: {e}")
-        })
-        .collect();
+    let row_height = ui.text_style_height(&TextStyle::Body);
     ScrollArea::vertical()
         .id_salt(("transfer-report", info.id))
         .max_height(REPORT_HEIGHT)
-        .show(ui, |ui| {
-            for (e, line) in info.errors.iter().zip(&text) {
-                let color = if e.warning {
-                    theme::dim()
-                } else {
-                    theme::error()
-                };
-                ui.colored_label(color, line);
+        .auto_shrink([false, true])
+        .show_rows(ui, row_height, info.errors.len(), |ui, rows| {
+            for e in &info.errors[rows] {
+                report_row(ui, e);
             }
         });
     if ui.button(t("transfer.copy_report")).clicked() {
-        ui.ctx().copy_text(text.join("\n"));
+        ui.ctx().copy_text(report_text(&info.errors));
     }
     ui.separator();
+}
+
+/// One line of fixed height; a longer one is elided and shown in full on hover.
+fn report_row(ui: &mut Ui, e: &CopyError) {
+    let color = if e.warning {
+        theme::dim()
+    } else {
+        theme::error()
+    };
+    ui.add(Label::new(RichText::new(report_line(e)).color(color)).truncate());
+}
+
+fn report_line(e: &CopyError) -> String {
+    let tag = t(if e.warning {
+        "transfer.warning"
+    } else {
+        "transfer.error"
+    });
+    format!("{tag}: {e}")
+}
+
+fn report_text(errors: &[CopyError]) -> String {
+    let lines: Vec<String> = errors.iter().map(report_line).collect();
+    lines.join("\n")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
 
     #[test]
     fn fraction_ignores_a_partial_byte_total() {
@@ -229,6 +242,40 @@ mod tests {
         assert_eq!(fraction((50, 100), (0, 3), true), 0.5);
         assert_eq!(fraction((0, 0), (1, 4), true), 0.25);
         assert_eq!(fraction((0, 0), (0, 0), false), 0.0);
+    }
+
+    fn finished_with(errors: usize) -> TransferInfo {
+        let errors = (0..errors)
+            .map(|i| CopyError {
+                path: format!("f{i}").into(),
+                op: fx_core::ErrorOp::Copy,
+                kind: std::io::ErrorKind::PermissionDenied,
+                os_code: None,
+                message: "denied".into(),
+                warning: false,
+            })
+            .collect();
+        TransferInfo {
+            id: 0,
+            label: String::new(),
+            state: TransferState::Finished,
+            snapshot: None,
+            rate: 0.0,
+            eta: None,
+            conflict: None,
+            errors: std::sync::Arc::new(errors),
+            summary: None,
+        }
+    }
+
+    #[test]
+    fn only_visible_report_rows_are_laid_out_and_all_are_copied() {
+        let info = finished_with(10_000);
+        assert_eq!(report_text(&info.errors).lines().count(), 10_000);
+        let harness = Harness::new_ui_state(|ui, info| report(ui, info), info);
+        let row = |i: usize| format!("{}: f{i}: could not copy: denied", t("transfer.error"));
+        assert!(harness.query_by_label(&row(0)).is_some());
+        assert!(harness.query_by_label(&row(9_999)).is_none());
     }
 
     #[test]
