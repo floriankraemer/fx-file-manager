@@ -291,4 +291,35 @@ mod tests {
         let long = temp_name("x".repeat(255).as_ref());
         assert!(long.len() <= 255 && long.to_string_lossy().ends_with(".fx-part"));
     }
+
+    #[test]
+    fn times_one_granularity_step_apart_differ() {
+        let (src, dst) = (meta(1, 102, 0), meta(1, 100, 0));
+        for policy in [
+            ConflictPolicy::SkipIdentical,
+            ConflictPolicy::OverwriteIfNewer,
+        ] {
+            assert_eq!(
+                resolve(policy, &src, &dst, 2_000_000_000),
+                Some(Resolution::Overwrite),
+                "{policy:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_numbered_copy_suffix_is_stripped() {
+        assert_eq!(
+            Beside::CopyFolder.name("d copy (old)".as_ref(), 1),
+            "d copy (old) copy (1)"
+        );
+    }
+
+    #[test]
+    fn temp_names_fit_the_filesystem_at_every_length() {
+        for len in 200..=NAME_MAX {
+            let temp = temp_name("x".repeat(len).as_ref());
+            assert!(temp.len() <= NAME_MAX, "name of {len} bytes");
+        }
+    }
 }

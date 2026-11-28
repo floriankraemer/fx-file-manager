@@ -322,6 +322,7 @@ mod tests {
                 nanos: 500_000_000,
             },
             Time { secs: 0, nanos: 0 },
+            Time { secs: -2, nanos: 0 },
         ] {
             assert_eq!(Time::from_system_time(t.system_time().unwrap()), t);
         }
@@ -344,5 +345,61 @@ mod tests {
         );
         assert_eq!(req.items[0].dst, Path::new("/dst/x.txt"));
         assert_eq!(req.items[1].dst, Path::new("/dst/dir"));
+    }
+
+    #[test]
+    fn rename_no_replace_moves_but_never_overwrites() {
+        let t = tempfile::tempdir().unwrap();
+        let [a, b, c] = ["a", "b", "c"].map(|n| t.path().join(n));
+        std::fs::write(&a, "a").unwrap();
+        std::fs::write(&b, "b").unwrap();
+        let err = rename_no_replace(&a, &b).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "b");
+        rename_no_replace(&a, &c).unwrap();
+        assert!(!a.exists());
+        assert_eq!(std::fs::read_to_string(&c).unwrap(), "a");
+    }
+
+    #[test]
+    fn handle_forwards_disk_full_skip_and_the_report() {
+        let handle = TransferHandle::new(|| {});
+        handle.skip_disk_full();
+        assert_eq!(handle.0.disk_full().unwrap(), progress::DiskFull::Skip);
+        let err = std::io::Error::other("boom");
+        handle.0.record(Path::new("a"), ErrorOp::Copy, &err, false);
+        assert_eq!(handle.report()[0].path, Path::new("a"));
+    }
+
+    #[test]
+    fn a_transfer_is_unfinished_while_a_conflict_waits_and_notifies_at_the_end() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dst) = (t.path().join("src"), t.path().join("dst"));
+        std::fs::write(&src, "new").unwrap();
+        std::fs::write(&dst, "old").unwrap();
+        let request = Request {
+            items: vec![Item { src, dst }],
+            op: Op::Copy,
+            policy: ConflictPolicy::Ask,
+            overrides: Overrides::default(),
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let transfer = Transfer::start(request, move || {
+            let _ = tx.send(());
+        });
+        let wait = || rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        wait();
+        assert!(!transfer.is_finished());
+        let id = transfer.handle().conflicts()[0].id;
+        transfer
+            .handle()
+            .answer_conflict(id, Resolution::Skip, false);
+        // One notification for the answer, one for the end.
+        wait();
+        wait();
+        while !transfer.is_finished() {
+            thread::yield_now();
+        }
+        assert_eq!(transfer.join().skipped, 1);
     }
 }
