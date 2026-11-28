@@ -180,7 +180,8 @@ A notice appears before the first search from a filesystem root.
 
 ## Themes
 
-Seven themes are built in, and you can [write your own](themes.md).
+27 themes are [built in](themes.md#built-in-themes), including popular editor color schemes, and you can [write your own](themes.md).
+Some of them are shown here.
 
 ### Nord Dark
 
