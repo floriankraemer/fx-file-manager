@@ -154,7 +154,7 @@ pub struct Summary {
     pub cloned: u64,
     pub skipped: u64,
     /// Errors and warnings, in the order they happened.
-    pub errors: Vec<CopyError>,
+    pub errors: Arc<Vec<CopyError>>,
     pub cancelled: bool,
     /// Move sources left in place because their copy was incomplete.
     pub kept_sources: Vec<PathBuf>,
@@ -223,7 +223,7 @@ impl TransferHandle {
     }
 
     /// Errors and warnings so far.
-    pub fn report(&self) -> Vec<CopyError> {
+    pub fn report(&self) -> Arc<Vec<CopyError>> {
         self.0.report()
     }
 }
@@ -296,7 +296,7 @@ impl TransferHandle {
             bytes: 0,
             cloned: 0,
             skipped: 0,
-            errors: self.0.report(),
+            errors: self.0.final_report(),
             cancelled: false,
             kept_sources: Vec::new(),
             plans: Vec::new(),
