@@ -532,13 +532,57 @@ mod tests {
         let e = io::Error::new(io::ErrorKind::PermissionDenied, "Permission denied");
         sh.record(Path::new("a"), ErrorOp::Copy, &e, false);
         sh.record(Path::new("b"), ErrorOp::Metadata, &e, true);
-        assert_eq!(sh.snapshot().errors, 1);
+        sh.record(Path::new("c"), ErrorOp::Copy, &e, false);
+        assert_eq!(sh.snapshot().errors, 2);
         let report = sh.report();
-        assert_eq!(report.len(), 2);
+        assert_eq!(report.len(), 3);
         assert_eq!(
             report[0].to_string(),
             "a: could not copy: Permission denied"
         );
         assert!(report[1].warning);
+    }
+
+    #[test]
+    fn only_large_files_show_as_current() {
+        let sh = shared();
+        sh.progress.set_current(Path::new("small"), 64 * 1024);
+        assert_eq!(sh.snapshot().current, None);
+        sh.progress.set_current(Path::new("large"), 16 << 20);
+        assert_eq!(sh.snapshot().current, Some(PathBuf::from("large")));
+    }
+
+    #[test]
+    fn bytes_are_complete_once_walked_and_every_file_is_sized() {
+        let sh = shared();
+        assert!(!sh.snapshot().bytes_complete);
+        sh.progress.walk_complete.store(true, Ordering::Release);
+        Progress::add(&sh.progress.files_unsized, 1);
+        assert!(!sh.snapshot().bytes_complete);
+        Progress::sub(&sh.progress.files_unsized, 1);
+        assert!(sh.snapshot().bytes_complete);
+    }
+
+    #[test]
+    fn sleep_lasts_the_whole_backoff() {
+        let backoff = Duration::from_millis(30);
+        let start = Instant::now();
+        shared().sleep(backoff).unwrap();
+        assert!(start.elapsed() >= backoff);
+    }
+
+    #[test]
+    fn cancel_withdraws_the_pending_conflict() {
+        let sh = shared();
+        let worker = {
+            let sh = Arc::clone(&sh);
+            thread::spawn(move || sh.ask(Conflict::default()))
+        };
+        while sh.conflicts().is_empty() {
+            thread::yield_now();
+        }
+        sh.cancel();
+        assert!(is_cancelled(&worker.join().unwrap().unwrap_err()));
+        assert!(sh.conflicts().is_empty());
     }
 }
