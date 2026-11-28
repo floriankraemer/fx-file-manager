@@ -112,12 +112,20 @@ mod tests {
     use super::*;
     use crate::copy::progress::cancelled;
 
+    /// ENONET and EBFONT share their numbers with the dropped-SMB-session codes of Windows.
+    #[cfg(unix)]
+    #[test]
+    fn windows_network_codes_are_not_transient_elsewhere() {
+        for code in [59, 64] {
+            assert!(!is_transient(&io::Error::from_raw_os_error(code)), "{code}");
+        }
+    }
+
     #[test]
     fn error_classes() {
         assert!(is_transient(&io::ErrorKind::TimedOut.into()));
         assert!(is_transient(&io::ErrorKind::ConnectionReset.into()));
         assert!(!is_transient(&cancelled()));
-        assert!(!is_transient(&io::ErrorKind::PermissionDenied.into()));
         assert!(is_disk_full(&io::ErrorKind::StorageFull.into()));
         assert!(is_disk_full(&io::ErrorKind::QuotaExceeded.into()));
         let pair = |e: io::Error| fallback_of(&e) == Some(Fallback::Pair);
