@@ -32,6 +32,9 @@ make mutants ARGS="-f crates/fx-core/src/copy/plan.rs"
 ```
 
 Results land in `mutants.out/`.
+On Linux and macOS the target skips the backend files of other operating systems.
+Platform-specific functions inside shared files are still mutated and always survive.
+Not every survivor needs a test: leave equivalent mutants, tuning constants and log output.
 It is a manual tool and not part of CI.
 
 ## Copy benchmarks
