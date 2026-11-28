@@ -18,6 +18,26 @@ Old configs with `theme = "dark"` or `"light"` load as `nord-dark` and `nord-lig
 | `dracula` | Dracula | dark |
 | `gruvbox-dark` | Gruvbox Dark | dark |
 | `high-contrast` | High Contrast | dark |
+| `vscode-dark` | VS Code Dark | dark |
+| `vscode-light` | VS Code Light | light |
+| `one-dark` | One Dark | dark |
+| `one-light` | One Light | light |
+| `github-dark` | GitHub Dark | dark |
+| `github-light` | GitHub Light | light |
+| `monokai` | Monokai | dark |
+| `tokyo-night` | Tokyo Night | dark |
+| `catppuccin-mocha` | Catppuccin Mocha | dark |
+| `catppuccin-latte` | Catppuccin Latte | light |
+| `night-owl` | Night Owl | dark |
+| `cobalt2` | Cobalt2 | dark |
+| `synthwave-84` | SynthWave '84 | dark |
+| `palenight` | Material Palenight | dark |
+| `ayu-mirage` | Ayu Mirage | dark |
+| `rose-pine` | Rosé Pine | dark |
+| `rose-pine-dawn` | Rosé Pine Dawn | light |
+| `everforest-dark` | Everforest Dark | dark |
+| `kanagawa` | Kanagawa | dark |
+| `gruvbox-light` | Gruvbox Light | light |
 
 Unit tests require every built-in theme to reach a contrast of 4.5:1 for `text` on `bg` and `panel`, and 3:1 for `dim` on `bg`.
 

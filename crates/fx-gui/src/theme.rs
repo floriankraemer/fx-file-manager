@@ -106,23 +106,41 @@ fn parse_theme(
     })
 }
 
-const BUILTIN: &[(&str, &str)] = &[
-    ("nord-dark", include_str!("../themes/nord-dark.toml")),
-    ("nord-light", include_str!("../themes/nord-light.toml")),
-    (
-        "solarized-dark",
-        include_str!("../themes/solarized-dark.toml"),
-    ),
-    (
-        "solarized-light",
-        include_str!("../themes/solarized-light.toml"),
-    ),
-    ("dracula", include_str!("../themes/dracula.toml")),
-    ("gruvbox-dark", include_str!("../themes/gruvbox-dark.toml")),
-    (
-        "high-contrast",
-        include_str!("../themes/high-contrast.toml"),
-    ),
+/// Pairs each id with its embedded `themes/<id>.toml`.
+macro_rules! builtin_themes {
+    ($($id:literal),* $(,)?) => {
+        &[$(($id, include_str!(concat!("../themes/", $id, ".toml")))),*]
+    };
+}
+
+const BUILTIN: &[(&str, &str)] = builtin_themes![
+    "nord-dark",
+    "nord-light",
+    "solarized-dark",
+    "solarized-light",
+    "dracula",
+    "gruvbox-dark",
+    "high-contrast",
+    "vscode-dark",
+    "vscode-light",
+    "one-dark",
+    "one-light",
+    "github-dark",
+    "github-light",
+    "monokai",
+    "tokyo-night",
+    "catppuccin-mocha",
+    "catppuccin-latte",
+    "night-owl",
+    "cobalt2",
+    "synthwave-84",
+    "palenight",
+    "ayu-mirage",
+    "rose-pine",
+    "rose-pine-dawn",
+    "everforest-dark",
+    "kanagawa",
+    "gruvbox-light",
 ];
 
 fn builtins() -> Vec<Arc<Theme>> {
