@@ -124,7 +124,10 @@ impl Walk {
         (file.size, file.ino) = meta.map_or((0, 0), |m| (m.size, m.ino));
         file.physical = physical;
         Progress::add(&progress.files_total, 1);
-        Progress::add(&progress.bytes_total, file.size);
+        // A link or special file has a size but no data to copy.
+        if file.kind == EntryKind::File {
+            Progress::add(&progress.bytes_total, file.size);
+        }
         self.files.push(file);
     }
 
