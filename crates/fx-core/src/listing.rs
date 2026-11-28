@@ -88,6 +88,12 @@ impl Listing {
         self.entries.is_empty()
     }
 
+    /// Returns the growth slack of a finished listing, which may be kept for a long time.
+    pub fn shrink_to_fit(&mut self) {
+        self.names.shrink_to_fit();
+        self.entries.shrink_to_fit();
+    }
+
     /// Disjoint borrows of the arena and entries, for sorting.
     pub(crate) fn names_and_entries_mut(&mut self) -> (&[u8], &mut Vec<Entry>) {
         (&self.names, &mut self.entries)
@@ -128,6 +134,19 @@ mod tests {
         expected.extend_from_slice(&[0xED, 0xAF, 0xBF]); // U+DBFF
         expected.extend_from_slice("é".as_bytes());
         assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn shrinking_drops_the_growth_slack() {
+        let mut l = Listing::default();
+        for i in 0..100 {
+            let name = i.to_string();
+            l.push(OsStr::new(&name), EntryKind::File, false, 0)
+                .unwrap();
+        }
+        l.shrink_to_fit();
+        assert_eq!(l.names.capacity(), l.names.len());
+        assert_eq!(l.entries.capacity(), l.entries.len());
     }
 
     #[test]
