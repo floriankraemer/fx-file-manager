@@ -101,9 +101,6 @@ impl<'a> Batch<'a> {
     }
 
     fn push(&mut self, e: &Entry) {
-        if self.hits.capacity() == 0 {
-            self.hits.reserve_exact(self.listing.len());
-        }
         let in_hidden_dir = *self
             .in_hidden_dir
             .get_or_insert_with(|| below_dot_dir(self.root, self.dir));
