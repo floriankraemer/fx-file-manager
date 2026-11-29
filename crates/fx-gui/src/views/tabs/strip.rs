@@ -3,7 +3,7 @@
 use super::intent::Intent;
 use super::layout::{self, Item};
 use super::overflow::{self, BUTTON, GAP};
-use super::{chip, tab};
+use super::{chip, tab, tab_menu};
 use crate::command::{Command, tip};
 use crate::views::menu::bar_button;
 use crate::views::tab_drag::{self, Dragged, DraggedItem, Slot, Span, Strip};
@@ -64,7 +64,8 @@ fn plan(ui: &Ui, explorer: &Explorer, row: Rect) -> Plan {
     }
 }
 
-pub fn show(ui: &mut Ui, explorer: &Explorer, intents: &mut Vec<Intent>) {
+/// Draws the strip; returns where the chips and tabs went.
+pub fn show(ui: &mut Ui, explorer: &Explorer, intents: &mut Vec<Intent>) -> Vec<Slot> {
     let size = vec2(ui.available_width(), ROW_HEIGHT);
     let (row, _) = ui.allocate_exact_size(size, Sense::hover());
     let plan = plan(ui, explorer, row);
@@ -88,17 +89,19 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, intents: &mut Vec<Intent>) {
         overflow::arrows(ui, left, right, &output);
         new_tab_button(ui, plus.min, intents);
     }
-    record(ui, explorer, row, &plan, slots);
+    let slots: Vec<Slot> = slots.into_iter().map(|(_, slot)| slot).collect();
+    record(ui, explorer, row, &plan, slots.clone());
+    slots
 }
 
-fn record(ui: &Ui, explorer: &Explorer, row: Rect, plan: &Plan, slots: Vec<(Item, Slot)>) {
+fn record(ui: &Ui, explorer: &Explorer, row: Rect, plan: &Plan, slots: Vec<Slot>) {
     // The whole width of the panel takes a drop, not only the part the tabs cover.
     let rect = Rect::from_x_y_ranges(ui.max_rect().x_range(), row.y_range());
     let strip = Strip {
         rect,
         view: if plan.scrolls { plan.view } else { rect },
         scrolls: plan.scrolls,
-        slots: slots.into_iter().map(|(_, slot)| slot).collect(),
+        slots,
         tabs: explorer.tabs().len(),
     };
     tab_drag::record_strip(ui.ctx(), strip);
@@ -151,6 +154,9 @@ fn show_chip(ui: &mut Ui, explorer: &Explorer, id: u64, rect: Rect, intents: &mu
     if response.clicked() {
         intents.push(Intent::ToggleCollapsed(id));
     }
+    if response.secondary_clicked() {
+        intents.push(Intent::EditGroup(id));
+    }
 }
 
 fn start_drag(ui: &Ui, explorer: &Explorer, response: &Response, item: Dragged) {
@@ -177,6 +183,7 @@ fn show_tab(ui: &mut Ui, explorer: &Explorer, index: usize, rect: Rect, intents:
     if close || response.middle_clicked() {
         intents.push(Intent::Close(index));
     }
+    response.context_menu(|ui| tab_menu::show(ui, explorer, index, intents));
 }
 
 fn underlines(ui: &Ui, explorer: &Explorer, row: Rect, slots: &[(Item, Slot)]) {

@@ -391,6 +391,7 @@ clipboard = "剪贴板"
 application = "应用程序"
 
 [command]
+add_tab_to_new_group = "将标签页添加到新分组"
 move_left = "向左移动选择"
 move_right = "向右移动选择"
 view_details = "以详细信息显示"
@@ -486,3 +487,24 @@ scroll_right = "向右滚动标签页"
 
 [tab_group]
 unnamed = "未命名分组"
+add_to_new = "将标签页添加到新分组"
+move_to = "将标签页移到分组"
+remove = "从分组中移除"
+name_hint = "分组名称"
+done = "完成"
+new_tab = "在分组中新建标签页"
+move_to_window = "将分组移到新窗口"
+save_and_close = "保存并关闭分组"
+ungroup = "取消标签页分组"
+delete = "删除分组"
+
+[group_color]
+blue = "蓝色"
+purple = "紫色"
+cyan = "青色"
+orange = "橙色"
+yellow = "黄色"
+pink = "粉色"
+green = "绿色"
+gray = "灰色"
+red = "红色"

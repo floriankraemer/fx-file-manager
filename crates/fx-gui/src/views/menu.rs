@@ -5,6 +5,7 @@
 //! so entries look identical wherever they appear.
 //! Never use `ui.checkbox`, `ui.radio` or a bare `Button` inside a menu.
 
+use eframe::egui::containers::menu::SubMenuButton;
 use eframe::egui::{self, Atom, Button, Color32, Response, Stroke, Style, Ui, Vec2, pos2, vec2};
 
 /// Padding of top-level menu bar buttons (egui's default is 2x0).
@@ -15,6 +16,8 @@ pub const ENTRY_PADDING: Vec2 = vec2(12.0, 5.0);
 const ENTRY_SPACING_Y: f32 = 2.0;
 /// Width of the leading check/radio indicator slot.
 const INDICATOR: f32 = 14.0;
+/// Side of the colored square of `dot_item`.
+const DOT: f32 = 10.0;
 
 /// Style for the top-level menu bar buttons.
 pub fn bar_style(style: &mut Style) {
@@ -51,6 +54,33 @@ pub fn item_at(
             .selected(selected),
         enabled,
     )
+}
+
+/// An entry led by a square of `color`, as tab groups are listed.
+pub fn dot_item(
+    ui: &mut Ui,
+    color: Color32,
+    label: &str,
+    shortcut: &str,
+    selected: bool,
+) -> Response {
+    let dot = Atom::paint(vec2(DOT, DOT), move |ui, args| {
+        ui.painter().rect_filled(args.rect, 3.0, color);
+    });
+    let button = Button::new((dot, label))
+        .shortcut_text(shortcut)
+        .selected(selected);
+    entry(ui, button, true)
+}
+
+/// An entry that opens a menu of its own beside it.
+pub fn submenu(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
+    ui.scope(|ui| {
+        let style = ui.style_mut();
+        style.spacing.button_padding = ENTRY_PADDING;
+        style.spacing.item_spacing.y = ENTRY_SPACING_Y;
+        SubMenuButton::new(label).ui(ui, content);
+    });
 }
 
 /// A checkable entry; the caller toggles its state when this returns true.

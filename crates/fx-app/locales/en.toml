@@ -416,6 +416,7 @@ clipboard = "Clipboard"
 application = "Application"
 
 [command]
+add_tab_to_new_group = "Add tab to new group"
 move_left = "Move selection left"
 move_right = "Move selection right"
 view_details = "Show as details"
@@ -517,3 +518,24 @@ scroll_right = "Scroll tabs right"
 
 [tab_group]
 unnamed = "Unnamed group"
+add_to_new = "Add tab to new group"
+move_to = "Move tab to group"
+remove = "Remove from group"
+name_hint = "Group name"
+done = "Done"
+new_tab = "New tab in group"
+move_to_window = "Move group to new window"
+save_and_close = "Save and close group"
+ungroup = "Ungroup tabs"
+delete = "Delete group"
+
+[group_color]
+blue = "Blue"
+purple = "Purple"
+cyan = "Cyan"
+orange = "Orange"
+yellow = "Yellow"
+pink = "Pink"
+green = "Green"
+gray = "Gray"
+red = "Red"

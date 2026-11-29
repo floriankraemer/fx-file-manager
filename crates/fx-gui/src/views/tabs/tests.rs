@@ -2,7 +2,7 @@ use super::show;
 use egui::{PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use fx_app::Explorer;
+use fx_app::{Explorer, GroupColor};
 use std::path::PathBuf;
 
 /// An explorer with one tab per name on real directories (last one active).
@@ -31,7 +31,7 @@ fn harness_of(explorer: Explorer, width: f32) -> Harness<'static, Explorer> {
                 let frame = super::frame(ui.style());
                 egui::Panel::top("tabs")
                     .frame(frame)
-                    .show(ui, |ui| show(ui, explorer));
+                    .show(ui, |ui| show(ui, explorer, &mut Vec::new()));
             },
             explorer,
         );
@@ -322,4 +322,117 @@ fn dragging_a_chip_moves_its_group() {
         group: None,
     };
     assert_eq!(drag(&mut harness, from, to), Some(end));
+}
+
+fn click(harness: &mut Harness<'_, Explorer>, label: &str) {
+    let at = center(harness, label);
+    click_at(harness, at, PointerButton::Primary);
+}
+
+/// Clicks a menu entry; egui appends the (empty) shortcut hint to its accessible name.
+fn pick(harness: &mut Harness<'_, Explorer>, label: &str) {
+    click(harness, &format!("{label} "));
+}
+
+fn right_click(harness: &mut Harness<'_, Explorer>, label: &str) {
+    let at = center(harness, label);
+    click_at(harness, at, PointerButton::Secondary);
+}
+
+fn group_of(explorer: &Explorer, index: usize) -> Option<u64> {
+    explorer.tabs()[index].group()
+}
+
+#[test]
+fn the_tab_menu_creates_a_group_and_cancel_takes_it_back() {
+    let mut harness = harness();
+    right_click(&mut harness, "b");
+    assert!(
+        harness
+            .query_by_label_contains("Remove from group")
+            .is_none()
+    );
+    assert!(
+        harness
+            .query_by_label_contains("Move tab to group")
+            .is_none()
+    );
+    pick(&mut harness, "Add tab to new group");
+    assert!(group_of(harness.state(), 1).is_some());
+    click(&mut harness, "Cancel");
+    assert!(harness.state().groups().is_empty());
+    assert!(harness.query_by_label("Done").is_none());
+}
+
+#[test]
+fn the_new_group_editor_names_and_colors_live() {
+    let mut harness = harness();
+    right_click(&mut harness, "b");
+    pick(&mut harness, "Add tab to new group");
+    harness.event(egui::Event::Text("Work".to_owned()));
+    harness.run();
+    click(&mut harness, "Red");
+    let group = &harness.state().groups()[0];
+    assert_eq!(
+        (group.name.as_str(), group.color),
+        ("Work", GroupColor::Red)
+    );
+    click(&mut harness, "Done");
+    assert!(harness.query_by_label("Done").is_none());
+    assert_eq!(harness.state().groups().len(), 1);
+}
+
+#[test]
+fn the_tab_menu_moves_tabs_between_groups_and_closes_them() {
+    let (mut harness, group) = grouped();
+    right_click(&mut harness, "a");
+    let entry = center(&harness, "Move tab to group");
+    harness.hover_at(entry);
+    harness.run();
+    pick(&mut harness, "Work");
+    assert_eq!(group_of(harness.state(), 2), Some(group));
+    assert_eq!(titles(harness.state()), ["b", "c", "a", "d"]);
+    right_click(&mut harness, "a");
+    pick(&mut harness, "Remove from group");
+    assert_eq!(group_of(harness.state(), 2), None);
+    right_click(&mut harness, "a");
+    pick(&mut harness, "Close tab");
+    assert_eq!(titles(harness.state()), ["b", "c", "d"]);
+}
+
+#[test]
+fn right_clicking_a_chip_opens_the_group_editor() {
+    let (mut harness, group) = grouped();
+    right_click(&mut harness, "Work");
+    // The harness has no native windows, so there is nowhere to move a group to.
+    assert!(
+        harness
+            .query_by_label_contains("Move group to new window")
+            .is_none()
+    );
+    pick(&mut harness, "New tab in group");
+    assert_eq!(group_of(harness.state(), 3), Some(group));
+    right_click(&mut harness, "Work");
+    pick(&mut harness, "Save and close group");
+    assert_eq!(titles(harness.state()), ["a", "d"]);
+    assert_eq!(harness.state().saved_groups().len(), 1);
+}
+
+#[test]
+fn the_group_editor_ungroups_deletes_and_closes_on_escape() {
+    let (mut harness, _) = grouped();
+    right_click(&mut harness, "Work");
+    harness.key_press(egui::Key::Escape);
+    harness.run();
+    assert!(harness.query_by_label_contains("Ungroup tabs").is_none());
+    right_click(&mut harness, "Work");
+    pick(&mut harness, "Ungroup tabs");
+    assert!(harness.state().groups().is_empty());
+    assert_eq!(titles(harness.state()).len(), 4);
+    let b = harness.state().tabs()[1].id();
+    harness.state_mut().create_group(b);
+    harness.run();
+    right_click(&mut harness, "Unnamed group");
+    pick(&mut harness, "Delete group");
+    assert_eq!(titles(harness.state()), ["a", "c", "d"]);
 }

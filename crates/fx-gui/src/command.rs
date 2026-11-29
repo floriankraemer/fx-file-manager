@@ -15,6 +15,7 @@ pub enum Command {
     CloseTab,
     NextTab,
     PrevTab,
+    AddTabToNewGroup,
     Refresh,
     Back,
     Forward,
@@ -109,6 +110,14 @@ pub const COMMANDS: &[Def] = &[
         "command.prev_tab",
         "command_group.tabs",
         &["ctrl+shift+tab"],
+        true,
+    ),
+    def(
+        Command::AddTabToNewGroup,
+        "add_tab_to_new_group",
+        "command.add_tab_to_new_group",
+        "command_group.tabs",
+        &[],
         true,
     ),
     def(

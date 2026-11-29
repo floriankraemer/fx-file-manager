@@ -23,6 +23,10 @@ pub enum Action {
     SelectAll,
     Properties,
     NewWindow,
+    /// Put the active tab into a new group.
+    NewTabGroup,
+    /// Move this tab group into a window of its own.
+    MoveGroupToNewWindow(u64),
     OpenSettings,
     OpenCommandPalette,
     OpenAbout,

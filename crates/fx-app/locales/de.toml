@@ -415,6 +415,7 @@ clipboard = "Zwischenablage"
 application = "Anwendung"
 
 [command]
+add_tab_to_new_group = "Tab zu neuer Gruppe hinzufügen"
 move_left = "Auswahl nach links bewegen"
 move_right = "Auswahl nach rechts bewegen"
 view_details = "Als Details anzeigen"
@@ -516,3 +517,24 @@ scroll_right = "Tabs nach rechts scrollen"
 
 [tab_group]
 unnamed = "Unbenannte Gruppe"
+add_to_new = "Tab zu neuer Gruppe hinzufügen"
+move_to = "Tab in Gruppe verschieben"
+remove = "Aus Gruppe entfernen"
+name_hint = "Gruppenname"
+done = "Fertig"
+new_tab = "Neuer Tab in Gruppe"
+move_to_window = "Gruppe in neues Fenster verschieben"
+save_and_close = "Gruppe speichern und schließen"
+ungroup = "Gruppierung der Tabs aufheben"
+delete = "Gruppe löschen"
+
+[group_color]
+blue = "Blau"
+purple = "Violett"
+cyan = "Cyan"
+orange = "Orange"
+yellow = "Gelb"
+pink = "Rosa"
+green = "Grün"
+gray = "Grau"
+red = "Rot"
