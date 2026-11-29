@@ -85,7 +85,7 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, intents: &mut Vec<Intent>) -> Vec<
         slots = place(explorer, &plan.items, area);
         draw(ui, explorer, &slots, intents);
         underlines(ui, explorer, area, &slots);
-        reveal_active(ui, explorer, &slots, plan.view.width());
+        reveal_active(ui, explorer, &slots, area, plan.view.width());
         if !plan.scrolls {
             new_tab_button(ui, area.right_top() - vec2(BUTTON, 0.0), intents);
         }
@@ -229,18 +229,24 @@ fn underlines(ui: &Ui, explorer: &Explorer, row: Rect, slots: &[(Item, Slot)]) {
     }
 }
 
-/// Scrolls the active tab into view when another tab becomes active or the strip changes width.
-fn reveal_active(ui: &Ui, explorer: &Explorer, slots: &[(Item, Slot)], width: f32) {
-    let key = (explorer.active().id(), width as i32);
+/// Scrolls the active tab into view when another tab becomes active, it moves within the strip
+/// or the strip changes width. Scrolling by the user changes none of these.
+fn reveal_active(ui: &Ui, explorer: &Explorer, slots: &[(Item, Slot)], area: Rect, width: f32) {
+    let active = Item::Tab(explorer.active_index());
+    let Some((_, slot)) = slots.iter().find(|(item, _)| *item == active) else {
+        return;
+    };
+    let place = slot.rect.x_range();
+    let key = (
+        explorer.active().id(),
+        [place.min - area.left(), place.max - area.left(), width].map(|v| v.round() as i32),
+    );
     let id = Id::unique(("tab-reveal", explorer.window()));
-    if ui.data(|d| d.get_temp::<(u64, i32)>(id)) == Some(key) {
+    if ui.data(|d| d.get_temp::<(u64, [i32; 3])>(id)) == Some(key) {
         return;
     }
     ui.data_mut(|d| d.insert_temp(id, key));
-    let active = Item::Tab(explorer.active_index());
-    if let Some((_, slot)) = slots.iter().find(|(item, _)| *item == active) {
-        ui.scroll_to_rect(slot.rect, None::<Align>);
-    }
+    ui.scroll_to_rect(slot.rect, None::<Align>);
 }
 
 fn new_tab_button(ui: &mut Ui, at: egui::Pos2, intents: &mut Vec<Intent>) {
