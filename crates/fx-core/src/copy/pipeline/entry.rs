@@ -342,6 +342,111 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
 
+    use super::super::dirs::{Entry, Fds};
+    use super::super::errors::Failure;
+    use super::super::tests::with_move_job;
+    use super::super::{ItemState, Job};
+    use crate::EntryKind;
+    use crate::copy::Meta;
+    use crate::copy::progress::{ErrorOp, RunState, Shared};
+    use std::cell::Cell;
+    use std::path::Path;
+
+    fn retries(job: &Job<'_>, kind: io::ErrorKind, attempt: &mut usize) -> bool {
+        let failure = Failure {
+            op: ErrorOp::Copy,
+            err: kind.into(),
+        };
+        job.should_retry(failure, Path::new("f"), &ItemState::default(), attempt)
+    }
+
+    #[test]
+    fn only_transient_errors_are_retried_and_only_a_few_times() {
+        let t = tempfile::tempdir().unwrap();
+        with_move_job(t.path(), |job| {
+            let mut attempt = 0;
+            assert!(!retries(job, io::ErrorKind::PermissionDenied, &mut attempt));
+            assert!(retries(job, io::ErrorKind::TimedOut, &mut attempt));
+            assert_eq!(attempt, 1);
+            attempt = super::RETRY_BACKOFF.len();
+            assert!(!retries(job, io::ErrorKind::TimedOut, &mut attempt));
+        });
+    }
+
+    fn resume_once_paused(sh: &Shared) {
+        while sh.state() != RunState::Paused {
+            thread::yield_now();
+        }
+        sh.resume();
+    }
+
+    #[test]
+    fn a_full_disk_waits_for_the_user_to_retry_or_skip() {
+        let t = tempfile::tempdir().unwrap();
+        with_move_job(t.path(), |job| {
+            let sh = job.sh;
+            let retried = thread::scope(|s| {
+                s.spawn(|| resume_once_paused(sh));
+                retries(job, io::ErrorKind::StorageFull, &mut 0)
+            });
+            assert!(retried);
+            sh.skip_disk_full();
+            assert!(!retries(job, io::ErrorKind::StorageFull, &mut 0));
+        });
+    }
+
+    #[test]
+    fn a_file_over_the_destination_limit_is_refused() {
+        let t = tempfile::tempdir().unwrap();
+        with_move_job(t.path(), |job| {
+            job.caps.max_file_size = 10;
+            let admit = |size| {
+                let meta = Meta {
+                    kind: EntryKind::File,
+                    size,
+                    ..Meta::default()
+                };
+                job.admit(&meta, Path::new("f"), &mut true)
+            };
+            assert!(admit(10).is_ok());
+            let refused = admit(11).err().unwrap();
+            assert_eq!(refused.err.kind(), io::ErrorKind::FileTooLarge);
+        });
+    }
+
+    #[test]
+    fn a_copy_that_does_not_verify_is_removed() {
+        let t = tempfile::tempdir().unwrap();
+        let (src, dst) = (t.path().join("src"), t.path().join("dst"));
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        fs::write(src.join("f"), b"abc").unwrap();
+        with_move_job(t.path(), |job| {
+            let fds = Fds::open(&src, &dst).unwrap();
+            let entry = Entry {
+                src_dir: &fds.src,
+                name: OsStr::new("f"),
+                kind: EntryKind::File,
+                dst_dir: &fds.dst,
+                dst_name: OsStr::new("f"),
+                keep_both: false,
+                answer: Cell::default(),
+            };
+            let verify = |job: &Job<'_>, data: &[u8]| {
+                fs::write(dst.join("part"), data).unwrap();
+                job.verify_new(&entry, &src.join("f"), OsStr::new("part"), 3)
+            };
+            job.plan.verify = true;
+            verify(job, b"abc").unwrap();
+            assert!(dst.join("part").is_file());
+            let wrong = verify(job, b"abd").unwrap_err();
+            assert_eq!(wrong.kind(), io::ErrorKind::InvalidData);
+            assert!(!dst.join("part").exists());
+            job.plan.verify = false;
+            verify(job, b"abd").unwrap();
+        });
+    }
+
     const FAULTY: &str = "fx-fails-once-transiently.bin";
     static FAIL_NEXT: AtomicBool = AtomicBool::new(false);
 

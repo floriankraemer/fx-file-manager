@@ -6,6 +6,8 @@ HOST := $(shell uname -s)
 MUTANTS_SKIP_Linux := macos.rs windows.rs windows_copy.rs std_copy.rs
 MUTANTS_SKIP_Darwin := linux.rs windows.rs windows_copy.rs std_copy.rs
 MUTANTS_EXCLUDE = $(foreach file,$(MUTANTS_SKIP_$(HOST)),--exclude '**/sys/$(file)')
+# Test modules, and the io_uring backend that only the `uring` feature compiles.
+MUTANTS_EXCLUDE += --exclude '**/*tests.rs' --exclude-re 'uring_copy'
 DOCKERFILE := docker/Dockerfile
 LINUX_IMAGE := fx-linux-builder
 
