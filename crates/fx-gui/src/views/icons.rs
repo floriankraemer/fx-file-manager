@@ -217,6 +217,8 @@ pub enum Glyph {
     Clear,
     Grid,
     List,
+    ScrollLeft,
+    ScrollRight,
 }
 
 /// Paints `glyph` centered in `rect` (a 16x16 area).
@@ -282,7 +284,9 @@ pub fn glyph(ui: &Ui, rect: Rect, glyph: Glyph, color: Color32) {
         | Glyph::Stop
         | Glyph::Clear
         | Glyph::Grid
-        | Glyph::List => {
+        | Glyph::List
+        | Glyph::ScrollLeft
+        | Glyph::ScrollRight => {
             paint_lucide(ui, rect, glyph, color);
         }
     }
@@ -300,6 +304,8 @@ fn lucide_svg(glyph: Glyph) -> &'static str {
         Glyph::Clear => include_str!("../../../../third_party/lucide/x.svg"),
         Glyph::Grid => include_str!("../../../../third_party/lucide/layout-grid.svg"),
         Glyph::List => include_str!("../../../../third_party/lucide/list.svg"),
+        Glyph::ScrollLeft => include_str!("../../../../third_party/lucide/chevron-left.svg"),
+        Glyph::ScrollRight => include_str!("../../../../third_party/lucide/chevron-right.svg"),
         _ => include_str!("../../../../third_party/lucide/refresh-cw.svg"),
     }
 }
@@ -338,11 +344,16 @@ fn lucide_texture(ui: &Ui, glyph: Glyph, px: u32) -> Option<TextureHandle> {
 }
 
 fn paint_lucide(ui: &Ui, rect: Rect, glyph: Glyph, color: Color32) {
-    let px = (ACTION_ICON_PT * ui.pixels_per_point()).round() as u32;
+    // Chevrons are the arrows of strip buttons, as small as entry icons.
+    let pt = match glyph {
+        Glyph::ScrollLeft | Glyph::ScrollRight => ICON_PT,
+        _ => ACTION_ICON_PT,
+    };
+    let px = (pt * ui.pixels_per_point()).round() as u32;
     let Some(tex) = lucide_texture(ui, glyph, px) else {
         return;
     };
-    let r = Rect::from_center_size(rect.center(), vec2(ACTION_ICON_PT, ACTION_ICON_PT));
+    let r = Rect::from_center_size(rect.center(), vec2(pt, pt));
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     ui.painter().image(tex.id(), r, uv, color);
 }
@@ -432,6 +443,8 @@ mod tests {
             Glyph::Clear,
             Glyph::Grid,
             Glyph::List,
+            Glyph::ScrollLeft,
+            Glyph::ScrollRight,
         ] {
             let svg = lucide_svg(glyph).replace("currentColor", "#fff");
             let icon = icon_theme::rasterise_svg(svg.as_bytes()).unwrap();

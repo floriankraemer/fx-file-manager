@@ -1,0 +1,221 @@
+use super::show;
+use egui::{PointerButton, Pos2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+use fx_app::Explorer;
+use std::path::PathBuf;
+
+/// An explorer with one tab per name on real directories (last one active).
+fn explorer(names: &[&str]) -> Explorer {
+    let root = std::env::temp_dir().join(format!("fx-gui-tabs-{}", std::process::id()));
+    let dir = |name: &str| -> PathBuf {
+        let path = root.join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    };
+    let mut explorer = Explorer::new(dir(names[0]), || {});
+    for name in &names[1..] {
+        explorer.new_tab(dir(name));
+    }
+    explorer
+}
+
+/// Renders the strip inside a top panel, as the app does.
+fn harness_of(explorer: Explorer, width: f32) -> Harness<'static, Explorer> {
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(width, 200.0))
+        // Tooltips fade in over several frames.
+        .with_max_steps(20)
+        .build_ui_state(
+            |ui, explorer| {
+                let frame = super::frame(ui.style());
+                egui::Panel::top("tabs")
+                    .frame(frame)
+                    .show(ui, |ui| show(ui, explorer));
+            },
+            explorer,
+        );
+    crate::theme::apply(&harness.ctx, &fx_app::Settings::default());
+    harness.run();
+    harness
+}
+
+fn harness() -> Harness<'static, Explorer> {
+    harness_of(explorer(&["a", "b", "c"]), 800.0)
+}
+
+const MANY: [&str; 12] = [
+    "alpha-folder",
+    "bravo-folder",
+    "charlie-folder",
+    "delta-folder",
+    "echo-folder",
+    "foxtrot-folder",
+    "golf-folder",
+    "hotel-folder",
+    "india-folder",
+    "juliett-folder",
+    "kilo-folder",
+    "lima-folder",
+];
+
+/// Twelve tabs in a strip too narrow for them; the last one is active.
+fn crowded() -> Harness<'static, Explorer> {
+    harness_of(explorer(&MANY), 600.0)
+}
+
+/// Like a real user: move, wait, press, wait, release, each in its own frame.
+fn click_at(harness: &mut Harness<'_, Explorer>, pos: Pos2, button: PointerButton) {
+    harness.hover_at(pos);
+    harness.run();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: Default::default(),
+        });
+        harness.run();
+    }
+}
+
+fn center(harness: &Harness<'_, Explorer>, label: &str) -> Pos2 {
+    harness.get_by_label(label).rect().center()
+}
+
+fn titles(explorer: &Explorer) -> Vec<String> {
+    explorer.tabs().iter().map(|t| t.title()).collect()
+}
+
+fn visible(harness: &Harness<'_, Explorer>, label: &str) -> bool {
+    let x = center(harness, label).x;
+    let left = harness.get_by_label("Scroll tabs left").rect().right();
+    let right = harness.get_by_label("Scroll tabs right").rect().left();
+    (left..right).contains(&x)
+}
+
+#[test]
+fn dragging_a_tab_past_another_marks_the_gap_behind_it() {
+    use crate::views::tab_drag;
+    let mut harness = harness();
+    let from = center(&harness, "a");
+    let to = center(&harness, "+");
+    harness.drag_at(from);
+    harness.run();
+    harness.hover_at(to);
+    harness.run();
+    let window = harness.state().window();
+    let placed = tab_drag::placed(&harness.ctx, egui::ViewportId::ROOT, window);
+    assert_eq!(tab_drag::target(&harness.ctx, &[placed]), Some((window, 3)));
+}
+
+#[test]
+fn close_button_closes_an_inactive_tab() {
+    let mut harness = harness();
+    let close = harness
+        .get_all_by_label("×")
+        .next()
+        .unwrap()
+        .rect()
+        .center();
+    click_at(&mut harness, close, PointerButton::Primary);
+    assert_eq!(titles(harness.state()), ["b", "c"]);
+    assert_eq!(harness.state().active_index(), 1);
+}
+
+#[test]
+fn close_button_closes_the_active_tab() {
+    let mut harness = harness();
+    let close = harness
+        .get_all_by_label("×")
+        .last()
+        .unwrap()
+        .rect()
+        .center();
+    click_at(&mut harness, close, PointerButton::Primary);
+    assert_eq!(titles(harness.state()), ["a", "b"]);
+}
+
+#[test]
+fn clicking_a_title_selects_the_tab() {
+    let mut harness = harness();
+    let pos = center(&harness, "a");
+    click_at(&mut harness, pos, PointerButton::Primary);
+    assert_eq!(titles(harness.state()).len(), 3);
+    assert_eq!(harness.state().active_index(), 0);
+}
+
+#[test]
+fn clicking_tab_padding_selects_the_tab() {
+    let mut harness = harness();
+    let pos = harness.get_by_label("a").rect().left_center() - egui::vec2(6.0, 0.0);
+    click_at(&mut harness, pos, PointerButton::Primary);
+    assert_eq!(harness.state().active_index(), 0);
+}
+
+#[test]
+fn middle_click_closes_the_tab() {
+    let mut harness = harness();
+    let pos = center(&harness, "a");
+    click_at(&mut harness, pos, PointerButton::Middle);
+    assert_eq!(titles(harness.state()), ["b", "c"]);
+}
+
+#[test]
+fn a_strip_with_room_has_no_arrows() {
+    let harness = harness();
+    assert!(harness.query_by_label("Scroll tabs left").is_none());
+}
+
+#[test]
+fn an_overflowing_strip_scrolls_to_the_active_tab() {
+    let mut harness = crowded();
+    assert!(visible(&harness, "lima-folder"));
+    assert!(!visible(&harness, "alpha-folder"));
+    harness.state_mut().set_active(0);
+    harness.run();
+    assert!(visible(&harness, "alpha-folder"));
+    assert!(!visible(&harness, "lima-folder"));
+}
+
+#[test]
+fn arrows_and_the_wheel_scroll_the_strip() {
+    let mut harness = crowded();
+    let x = |harness: &Harness<'_, Explorer>| center(harness, "lima-folder").x;
+    let at_end = x(&harness);
+    let left = center(&harness, "Scroll tabs left");
+    click_at(&mut harness, left, PointerButton::Primary);
+    assert_eq!(x(&harness), at_end + 90.0);
+    let before = x(&harness);
+    harness.hover_at(Pos2::new(300.0, left.y));
+    harness.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 50.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: Default::default(),
+        source: egui::MouseWheelSource::Wheel,
+    });
+    harness.run();
+    assert!(x(&harness) > before);
+}
+
+#[test]
+fn dragging_near_an_end_scrolls_the_strip() {
+    let mut harness = crowded();
+    let x = |harness: &Harness<'_, Explorer>| center(harness, "alpha-folder").x;
+    let before = x(&harness);
+    let from = center(&harness, "lima-folder");
+    let left = center(&harness, "Scroll tabs left");
+    harness.drag_at(from);
+    harness.run();
+    harness.hover_at(left);
+    harness.step();
+    // The app's part of a frame: it asks the strip under the pointer to scroll.
+    for _ in 0..5 {
+        let window = harness.state().window();
+        let placed = crate::views::tab_drag::placed(&harness.ctx, egui::ViewportId::ROOT, window);
+        crate::views::tab_drag::highlight(&harness.ctx, &[placed], window);
+        harness.step();
+    }
+    assert!(x(&harness) > before);
+}

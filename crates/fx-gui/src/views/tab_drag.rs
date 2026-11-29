@@ -18,15 +18,36 @@ pub struct DraggedTab {
 #[derive(Clone, Debug)]
 pub struct Strip {
     pub rect: Rect,
+    /// The part that takes drops: all of `rect`, or the visible tabs once the strip scrolls.
+    pub view: Rect,
+    pub scrolls: bool,
     pub tabs: Vec<Rect>,
 }
 
+/// How close to an end of a scrolling strip a drag makes it scroll.
+const SCROLL_EDGE: f32 = 24.0;
+/// Points per second.
+const SCROLL_SPEED: f32 = 600.0;
+
 impl Strip {
-    /// The gap between tabs that `pos` is closest to, if `pos` lies on the strip.
+    /// The gap between tabs that `pos` is closest to, if `pos` lies on the visible tabs.
     fn gap_at(&self, pos: Pos2) -> Option<usize> {
-        self.rect
+        self.view
             .contains(pos)
             .then(|| self.tabs.iter().filter(|t| t.center().x < pos.x).count())
+    }
+
+    /// -1 or 1 while a drag at `pos` should scroll the strip left or right.
+    fn scroll_direction(&self, pos: Pos2) -> f32 {
+        if !self.scrolls {
+            0.0
+        } else if pos.x < self.view.left() + SCROLL_EDGE {
+            -1.0
+        } else if pos.x > self.view.right() - SCROLL_EDGE {
+            1.0
+        } else {
+            0.0
+        }
     }
 
     /// The horizontal position of gap `gap`.
@@ -48,11 +69,12 @@ pub struct Placed {
     pub strip: Strip,
 }
 
-/// The window and gap under `pointer`, given in the coordinates of `source`.
+/// The window whose strip is under `pointer`, given in the coordinates of `source`,
+/// and the pointer in that window's coordinates.
 /// The source window is on top while it is dragged from, so nothing behind it can be hit.
-pub fn locate(pointer: Pos2, source: &Placed, others: &[Placed]) -> Option<(WindowId, usize)> {
-    if let Some(gap) = source.strip.gap_at(pointer) {
-        return Some((source.window, gap));
+fn locate(pointer: Pos2, source: &Placed, others: &[Placed]) -> Option<(WindowId, Pos2)> {
+    if source.strip.rect.contains(pointer) {
+        return Some((source.window, pointer));
     }
     let content = source.content?;
     let global = content.min + pointer.to_vec2();
@@ -61,8 +83,12 @@ pub fn locate(pointer: Pos2, source: &Placed, others: &[Placed]) -> Option<(Wind
     }
     others.iter().find_map(|other| {
         let origin = other.content.filter(|c| c.contains(global))?.min;
-        let gap = other.strip.gap_at(global - origin.to_vec2())?;
-        Some((other.window, gap))
+        let local = global - origin.to_vec2();
+        other
+            .strip
+            .rect
+            .contains(local)
+            .then_some((other.window, local))
     })
 }
 
@@ -86,17 +112,51 @@ pub fn placed(ctx: &Context, viewport: ViewportId, window: WindowId) -> Placed {
             .data(|d| d.get_temp(strip_id(viewport)))
             .unwrap_or_else(|| Strip {
                 rect: Rect::NOTHING,
+                view: Rect::NOTHING,
+                scrolls: false,
                 tabs: Vec::new(),
             }),
     }
 }
 
-/// Where the tab dragged out of one of `windows` would land now.
-pub fn target(ctx: &Context, windows: &[Placed]) -> Option<(WindowId, usize)> {
+/// The strip the dragged tab hovers, and the pointer on it.
+fn hovered<'a>(ctx: &Context, windows: &'a [Placed]) -> Option<(&'a Placed, Pos2)> {
     let dragged = DragAndDrop::payload::<DraggedTab>(ctx)?;
     let source = windows.iter().find(|w| w.window == dragged.from)?;
     let pointer = ctx.input_for(source.viewport, |i| i.pointer.latest_pos())?;
-    locate(pointer, source, windows)
+    let (window, local) = locate(pointer, source, windows)?;
+    let placed = windows.iter().find(|w| w.window == window)?;
+    Some((placed, local))
+}
+
+/// Where the tab dragged out of one of `windows` would land now.
+pub fn target(ctx: &Context, windows: &[Placed]) -> Option<(WindowId, usize)> {
+    let (placed, pos) = hovered(ctx, windows)?;
+    Some((placed.window, placed.strip.gap_at(pos)?))
+}
+
+fn scroll_id(viewport: ViewportId) -> Id {
+    Id::unique(("tab-strip-scroll", viewport))
+}
+
+/// Asks the strip of this viewport to scroll `step` points to the right (negative: left) next frame.
+pub fn request_scroll(ctx: &Context, step: f32) {
+    let id = scroll_id(ctx.viewport_id());
+    ctx.data_mut(|d| d.insert_temp(id, step));
+    ctx.request_repaint();
+}
+
+/// The scrolling the strip of this viewport was asked for.
+pub fn take_scroll(ctx: &Context) -> f32 {
+    let id = scroll_id(ctx.viewport_id());
+    ctx.data_mut(|d| d.remove_temp(id)).unwrap_or(0.0)
+}
+
+fn autoscroll(ctx: &Context, direction: f32) {
+    if direction != 0.0 {
+        let seconds = ctx.input(|i| i.stable_dt).min(0.1);
+        request_scroll(ctx, direction * SCROLL_SPEED * seconds);
+    }
 }
 
 /// Marks the gap the dragged tab would land in, when that gap is in window `here`.
@@ -105,18 +165,15 @@ pub fn highlight(ctx: &Context, windows: &[Placed], here: WindowId) {
         return;
     }
     ctx.set_cursor_icon(CursorIcon::Grabbing);
-    let Some((window, gap)) = target(ctx, windows) else {
+    let Some((placed, pos)) = hovered(ctx, windows).filter(|(p, _)| p.window == here) else {
         return;
     };
-    if window != here {
-        return;
-    }
-    let Some(strip) = windows.iter().find(|w| w.window == here).map(|w| &w.strip) else {
-        return;
-    };
-    let Some(x) = strip.gap_x(gap) else {
+    let strip = &placed.strip;
+    autoscroll(ctx, strip.scroll_direction(pos));
+    let Some(x) = strip.gap_at(pos).and_then(|gap| strip.gap_x(gap)) else {
         return;
     };
+    let x = x.clamp(strip.view.left() + 1.0, strip.view.right() - 1.0);
     let layer = LayerId::new(Order::Foreground, Id::unique("tab-drop-marker"));
     ctx.layer_painter(layer).line_segment(
         [
@@ -143,6 +200,8 @@ mod tests {
             content: Some(rect(x, 0.0, x + 200.0, 100.0)),
             strip: Strip {
                 rect: rect(0.0, 0.0, 200.0, 20.0),
+                view: rect(0.0, 0.0, 200.0, 20.0),
+                scrolls: false,
                 tabs: vec![rect(0.0, 0.0, 50.0, 20.0), rect(50.0, 0.0, 100.0, 20.0)],
             },
         }
@@ -150,11 +209,10 @@ mod tests {
 
     fn at(x: f32, y: f32) -> Option<(WindowId, usize)> {
         let source = window(1, 0.0);
-        locate(
-            egui::pos2(x, y),
-            &source,
-            &[source.clone(), window(2, 300.0)],
-        )
+        let windows = [source.clone(), window(2, 300.0)];
+        let (id, pos) = locate(egui::pos2(x, y), &source, &windows)?;
+        let strip = &windows.iter().find(|w| w.window == id)?.strip;
+        Some((id, strip.gap_at(pos)?))
     }
 
     #[test]
@@ -181,6 +239,18 @@ mod tests {
         let source = window(1, 0.0);
         let hit = locate(egui::pos2(100.0, 60.0), &source, &[window(2, 0.0)]);
         assert_eq!(hit, None);
+    }
+
+    #[test]
+    fn clipped_parts_are_no_targets_and_the_ends_scroll() {
+        let mut strip = window(1, 0.0).strip;
+        strip.view = rect(30.0, 0.0, 170.0, 20.0);
+        assert_eq!(strip.gap_at(egui::pos2(10.0, 10.0)), None);
+        assert_eq!(strip.scroll_direction(egui::pos2(10.0, 10.0)), 0.0);
+        strip.scrolls = true;
+        assert_eq!(strip.scroll_direction(egui::pos2(10.0, 10.0)), -1.0);
+        assert_eq!(strip.scroll_direction(egui::pos2(100.0, 10.0)), 0.0);
+        assert_eq!(strip.scroll_direction(egui::pos2(160.0, 10.0)), 1.0);
     }
 
     #[test]
