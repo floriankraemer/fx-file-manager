@@ -273,3 +273,78 @@ fn move_tab_to_another_window_ignores_a_foreign_group() {
     explorer.set_window(second);
     assert_eq!(strip(&explorer), "Ac");
 }
+
+#[test]
+fn move_group_within_a_window_keeps_the_active_tab() {
+    let mut explorer = explorer_with("abcde");
+    let g = group(&mut explorer, "bc");
+    let window = explorer.window();
+    explorer.set_active(3);
+    explorer.session_dirty = false;
+    explorer.move_group(g, window, 5);
+    assert!(explorer.session_dirty);
+    assert_eq!(strip(&explorer), "aDe[bc]");
+    explorer.set_active(3);
+    explorer.move_group(g, window, 0);
+    assert_eq!(strip(&explorer), "[Bc]ade");
+    explorer.move_group(g, window, 1);
+    assert_eq!(strip(&explorer), "[Bc]ade", "onto itself");
+    explorer.move_group(g, window, 99);
+    assert_eq!(strip(&explorer), "ade[Bc]");
+}
+
+#[test]
+fn move_group_never_splits_another_group() {
+    let mut explorer = explorer_with("abcde");
+    let first = group(&mut explorer, "ab");
+    group(&mut explorer, "cd");
+    let window = explorer.window();
+    explorer.move_group(first, window, 3);
+    assert_eq!(strip(&explorer), "[cd][ab]E");
+}
+
+#[test]
+fn move_group_to_another_window_takes_the_active_member_along() {
+    let mut explorer = explorer_with("abc");
+    let g = group(&mut explorer, "ab");
+    let first = explorer.window();
+    let second = explorer.open_window(folder('d'));
+    explorer.set_active(1);
+    explorer.move_group(g, second, 1);
+    assert_eq!(strip(&explorer), "C");
+    assert!(explorer.groups().is_empty());
+    explorer.set_window(second);
+    assert_eq!(strip(&explorer), "d[aB]");
+    explorer.set_active(0);
+    explorer.move_group(g, first, 0);
+    assert_eq!(strip(&explorer), "D");
+    explorer.set_window(first);
+    assert_eq!(strip(&explorer), "[ab]C", "target keeps its active tab");
+}
+
+#[test]
+fn move_group_closes_an_emptied_source_window() {
+    let mut explorer = explorer_with("ab");
+    let g = group(&mut explorer, "ab");
+    let second = explorer.open_window(folder('c'));
+    explorer.move_group(g, second, 0);
+    explorer.move_group(999, second, 0);
+    explorer.move_group(g, 999, 0);
+    assert_eq!(explorer.window_ids(), [second]);
+    assert_eq!(strip(&explorer), "[aB]c");
+}
+
+#[test]
+fn move_group_to_new_window_returns_its_id() {
+    let mut explorer = explorer_with("abc");
+    let g = group(&mut explorer, "ab");
+    let first = explorer.window();
+    let second = explorer.move_group_to_new_window(g).unwrap();
+    assert_eq!(explorer.window_ids(), [first, second]);
+    assert_eq!(explorer.window(), first);
+    assert_eq!(strip(&explorer), "C");
+    explorer.set_window(second);
+    assert_eq!(strip(&explorer), "[Ab]");
+    assert!(explorer.active().generation() > 0, "loading");
+    assert_eq!(explorer.move_group_to_new_window(999), None);
+}
