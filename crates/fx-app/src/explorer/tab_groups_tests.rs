@@ -583,3 +583,39 @@ fn closing_the_active_tab_passes_over_collapsed_neighbors() {
     // Nothing visible to the right: go left, past the group, or into it when it is all there is.
     assert_eq!(strip(&explorer), "[bC]");
 }
+
+#[test]
+fn cancel_group_restores_the_previous_membership() {
+    let mut explorer = explorer_with("abcd");
+    let old = group(&mut explorer, "bc");
+    explorer.rename_group(old, "Work".to_owned());
+    explorer.toggle_group_collapsed(old);
+    let record = explorer.groups()[0].clone();
+    // The first member stays in place, the second moves behind the old group.
+    for member in ['b', 'c'] {
+        let new = explorer.create_group(id(&explorer, member)).unwrap();
+        explorer.cancel_group(new);
+        assert_eq!(strip(&explorer), "a[bc]D");
+        assert_eq!(explorer.groups(), std::slice::from_ref(&record));
+    }
+    let new = explorer.create_group(id(&explorer, 'a')).unwrap();
+    explorer.cancel_group(new);
+    assert_eq!(strip(&explorer), "a[bc]D");
+}
+
+#[test]
+fn cancel_group_brings_back_a_group_that_lost_its_only_member() {
+    let mut explorer = explorer_with("abc");
+    let old = group(&mut explorer, "b");
+    explorer.rename_group(old, "Solo".to_owned());
+    explorer.set_group_color(old, GroupColor::Red);
+    explorer.toggle_group_collapsed(old);
+    let record = explorer.groups()[0].clone();
+    let new = explorer.create_group(id(&explorer, 'b')).unwrap();
+    explorer.cancel_group(new);
+    assert_eq!(strip(&explorer), "a[b]C");
+    assert_eq!(explorer.groups(), [record]);
+    // A second cancel, or one of a group not made by `create_group`, only ungroups.
+    explorer.cancel_group(old);
+    assert_eq!(strip(&explorer), "abC");
+}

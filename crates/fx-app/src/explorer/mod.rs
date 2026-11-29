@@ -68,6 +68,8 @@ pub struct Explorer {
     /// Global so tab ids stay unique across windows and results find their tab in any window.
     next_tab_id: u64,
     next_group_id: u64,
+    /// By group id, for `cancel_group`.
+    group_origins: HashMap<u64, tab_groups::Origin>,
     tx: Sender<Completed>,
     rx: Receiver<Completed>,
     job_tx: Sender<Outcome>,
@@ -215,6 +217,7 @@ impl Explorer {
             next_window_id: 1,
             next_tab_id: 0,
             next_group_id: 0,
+            group_origins: HashMap::new(),
             tx,
             rx,
             job_tx,

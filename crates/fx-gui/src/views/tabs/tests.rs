@@ -488,3 +488,14 @@ fn only_cut_off_tabs_carry_their_full_path() {
     assert!(has_path(&crowded()));
     assert!(!has_path(&harness()));
 }
+
+#[test]
+fn cancel_puts_a_grouped_tab_back_into_its_group() {
+    let (mut harness, group) = grouped();
+    right_click(&mut harness, "b");
+    pick(&mut harness, "Add tab to new group");
+    click(&mut harness, "Cancel");
+    assert_eq!(titles(harness.state()), ["a", "b", "c", "d"]);
+    assert_eq!(group_of(harness.state(), 1), Some(group));
+    assert_eq!(harness.state().groups().len(), 1);
+}

@@ -5,6 +5,14 @@ use crate::state::GroupState;
 use crate::tab::Tab;
 use crate::tab_groups::{GroupColor, SavedGroup, TabGroup};
 
+/// Where a tab was before `create_group` took it, so that cancelling can put it back.
+pub(super) struct Origin {
+    tab: u64,
+    window: WindowId,
+    index: usize,
+    group: Option<TabGroup>,
+}
+
 impl Explorer {
     /// The current window's groups, in no particular order; see [`Tab::group`](crate::Tab::group) for membership.
     pub fn groups(&self) -> &[TabGroup] {
@@ -25,11 +33,55 @@ impl Explorer {
     pub fn create_group(&mut self, tab: u64) -> Option<u64> {
         let (w, index) = self.find_tab(tab)?;
         let color = self.unused_color(w);
+        let window = &self.windows[w];
+        let previous = window.tabs[index].group();
+        let origin = Origin {
+            tab,
+            window: window.id,
+            index,
+            group: window
+                .groups
+                .iter()
+                .find(|g| Some(g.id) == previous)
+                .cloned(),
+        };
         let id = self.push_group(w, String::new(), color);
+        self.group_origins.insert(id, origin);
         let window = &mut self.windows[w];
         window.relocate(index, index, Some(id));
         window.prune_groups();
         Some(id)
+    }
+
+    /// Undoes `create_group`: dissolves the group and puts its first tab back where it was,
+    /// into its former group, which is revived if it went away.
+    pub fn cancel_group(&mut self, group: u64) {
+        self.ungroup(group);
+        if let Some(origin) = self.group_origins.remove(&group) {
+            self.restore_origin(origin);
+        }
+    }
+
+    fn restore_origin(&mut self, origin: Origin) {
+        let Some((w, index)) = self.find_tab(origin.tab) else {
+            return;
+        };
+        if self.windows[w].id != origin.window {
+            return;
+        }
+        let former = origin.group.as_ref().map(|g| g.id);
+        // The former group may have left for another window; it is not copied back.
+        if former
+            .and_then(|g| self.group_window(g))
+            .is_some_and(|other| other != w)
+        {
+            return;
+        }
+        let window = &mut self.windows[w];
+        if let Some(record) = origin.group.filter(|g| !window.has_group(g.id)) {
+            window.groups.push(record);
+        }
+        window.relocate(index, origin.index, former);
     }
 
     /// Groups `tab` with the ungrouped tab `onto`, as dropping the one on the other does:
