@@ -42,6 +42,11 @@ impl Explorer {
         self.thumbnails.want(keys, workers(storage));
     }
 
+    /// Drops queued and finished thumbnails; for frames in which no window shows any.
+    pub fn discard_thumbnails(&mut self) {
+        self.thumbnails.discard();
+    }
+
     /// Thumbnails finished since the last call.
     pub fn take_thumbnails(&mut self) -> Vec<(ThumbKey, Arc<Thumb>)> {
         self.thumbnails.take()

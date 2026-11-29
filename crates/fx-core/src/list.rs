@@ -107,6 +107,8 @@ pub fn list_dir(path: &Path, opts: &ListOptions) -> Result<Listed, ListError> {
     };
     enumerate(path, &strategy, opts.metadata, &mut listing).map_err(|e| ListError::new(path, e))?;
 
+    listing.shrink_to_fit();
+
     if opts.sort {
         sort::sort(&mut listing);
     }

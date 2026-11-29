@@ -7,7 +7,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// Files at least this large show up as the "current file".
@@ -215,7 +215,8 @@ pub(crate) struct Shared {
     state: AtomicU8,
     waits: Mutex<Waits>,
     cv: Condvar,
-    report: Mutex<Vec<CopyError>>,
+    /// Handed out by reference count; `record` copies it only while a reader still holds it.
+    report: Mutex<Arc<Vec<CopyError>>>,
     notify: Notify,
     started: Instant,
 }
@@ -397,7 +398,7 @@ impl Shared {
         if !warning {
             Progress::add(&self.progress.errors, 1);
         }
-        lock(&self.report).push(CopyError {
+        Arc::make_mut(&mut lock(&self.report)).push(CopyError {
             path: path.to_path_buf(),
             op,
             kind: err.kind(),
@@ -407,8 +408,14 @@ impl Shared {
         });
     }
 
-    pub(crate) fn report(&self) -> Vec<CopyError> {
-        lock(&self.report).clone()
+    pub(crate) fn report(&self) -> Arc<Vec<CopyError>> {
+        Arc::clone(&lock(&self.report))
+    }
+
+    /// The report of a finished job, without the growth slack: it is kept until dismissed.
+    pub(crate) fn final_report(&self) -> Arc<Vec<CopyError>> {
+        Arc::make_mut(&mut lock(&self.report)).shrink_to_fit();
+        self.report()
     }
 
     pub(crate) fn notify(&self) {
@@ -442,7 +449,6 @@ impl Shared {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
     use std::thread;
 
     fn shared() -> Arc<Shared> {
@@ -524,6 +530,18 @@ mod tests {
         assert_eq!(second.join().unwrap(), Resolution::Skip);
         assert_eq!(sh.ask(Conflict::default()).unwrap(), Resolution::Skip);
         assert!(sh.conflicts().is_empty());
+    }
+
+    #[test]
+    fn the_report_is_shared_until_it_changes() {
+        let sh = shared();
+        let e = io::Error::other("boom");
+        sh.record(Path::new("a"), ErrorOp::Copy, &e, false);
+        let first = sh.report();
+        assert!(Arc::ptr_eq(&first, &sh.report()));
+        sh.record(Path::new("b"), ErrorOp::Copy, &e, false);
+        assert_eq!((first.len(), sh.report().len()), (1, 2));
+        assert!(Arc::ptr_eq(&sh.final_report(), &sh.report()));
     }
 
     #[test]

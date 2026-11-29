@@ -3,7 +3,7 @@
 use crate::ops::{Notice, Outcome};
 use fx_core::{
     Conflict, CopyError, Op, Request, Resolution, RunState, Snapshot, StorageKind, Summary,
-    Transfer, VolumeInfo, volume_info,
+    Transfer, TransferHandle, VolumeInfo, volume_info,
 };
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -38,7 +38,7 @@ pub struct TransferInfo {
     /// The oldest conflict waiting for an answer.
     pub conflict: Option<Conflict>,
     /// Errors and warnings so far.
-    pub errors: Arc<[CopyError]>,
+    pub errors: Arc<Vec<CopyError>>,
     pub summary: Option<Arc<Summary>>,
 }
 
@@ -102,9 +102,17 @@ struct Entry {
     queued: Option<Request>,
     running: Option<Transfer>,
     summary: Option<Arc<Summary>>,
-    /// The final report, shared so the panel does not copy it every frame.
-    errors: Arc<[CopyError]>,
     rate: Rate,
+}
+
+impl Entry {
+    /// The report of a finished transfer, shared with its summary; empty while queued.
+    fn final_errors(&self) -> Arc<Vec<CopyError>> {
+        self.summary
+            .as_ref()
+            .map(|s| Arc::clone(&s.errors))
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Default)]
@@ -132,7 +140,6 @@ impl Transfers {
             queued: Some(req),
             running: None,
             summary: None,
-            errors: Arc::from([]),
             rate: Rate::default(),
         });
     }
@@ -157,7 +164,6 @@ impl Transfers {
                 created: None,
                 removed: Vec::new(),
             });
-            e.errors = summary.errors.as_slice().into();
             e.summary = Some(Arc::new(summary));
             changed = true;
         }
@@ -221,7 +227,7 @@ impl Transfers {
                     rate: e.rate.bytes,
                     snapshot,
                     conflict: handle.and_then(|h| h.conflicts().into_iter().next()),
-                    errors: handle.map_or_else(|| e.errors.clone(), |h| h.report().into()),
+                    errors: handle.map_or_else(|| e.final_errors(), TransferHandle::report),
                     summary: e.summary.clone(),
                 }
             })
@@ -453,7 +459,7 @@ mod tests {
             bytes: 100,
             cloned: 0,
             skipped: 0,
-            errors: Vec::new(),
+            errors: Arc::default(),
             cancelled: false,
             kept_sources: Vec::new(),
             plans: Vec::new(),
@@ -469,14 +475,14 @@ mod tests {
         assert_eq!(notice(&s, "x").text, "Moved 3 items (2 skipped)");
         s.items_done = 2;
         s.kept_sources = vec![PathBuf::from("/a")];
-        s.errors.push(CopyError {
+        s.errors = Arc::new(vec![CopyError {
             path: PathBuf::from("/a/f"),
             op: ErrorOp::Copy,
             kind: std::io::ErrorKind::PermissionDenied,
             os_code: Some(13),
             message: "Permission denied".into(),
             warning: false,
-        });
+        }]);
         let n = notice(&s, "x");
         assert_eq!(n.kind, crate::NoticeKind::Error);
         assert_eq!(

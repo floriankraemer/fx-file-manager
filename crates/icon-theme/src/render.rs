@@ -1,8 +1,6 @@
 //! Rasterising a resolved icon id into pixels a view can blit.
 
-use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
 
 use resvg::tiny_skia;
 use resvg::usvg;
@@ -39,68 +37,29 @@ pub struct RenderedIcon {
     pub pixels: Vec<u8>,
 }
 
-/// Rasterises icons and remembers what it rasterised.
+/// Rasterise `icon_id` from `pack` at `px` by `px`.
 ///
-/// Keyed by `(pack id, icon id, px)` — the pack id is part of the key
-/// because two packs may both call an icon `rust`, and the size because an
-/// SVG scaled up from a 16px raster looks like exactly that.
-#[derive(Debug, Default)]
-pub struct IconRenderer {
-    // The key is owned, so a lookup allocates two short strings even on a
-    // hit. That is deliberate: the view memoises `QIcon`s by the same key
-    // (P5), so this map is consulted once per distinct icon and size, not
-    // once per painted row.
-    cache: HashMap<(String, String, u32), Arc<RenderedIcon>>,
-}
-
-impl IconRenderer {
-    /// An empty cache.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Rasterise `icon_id` from `pack` at `px` by `px`, or serve it from
-    /// the cache.
-    ///
-    /// An icon id with no asset behind it — a pack table naming art that
-    /// was never shipped — falls back to the pack's default file icon
-    /// rather than failing the row: a tree with one wrong icon is better
-    /// than a tree with an error dialog. Only a default that is *itself*
-    /// missing is an error.
-    pub fn render(
-        &mut self,
-        pack: &IconPack,
-        assets: &dyn IconAssets,
-        icon_id: &str,
-        px: u32,
-    ) -> Result<Arc<RenderedIcon>, IconError> {
-        let key = (pack.id.clone(), icon_id.to_owned(), px);
-        if let Some(icon) = self.cache.get(&key) {
-            return Ok(Arc::clone(icon));
+/// Nothing is cached here: the caller keeps the result in whatever form it draws, and a second
+/// copy of the pixels would never be read.
+///
+/// An icon id with no asset behind it — a pack table naming art that
+/// was never shipped — falls back to the pack's default file icon
+/// rather than failing the row: a tree with one wrong icon is better
+/// than a tree with an error dialog. Only a default that is *itself*
+/// missing is an error.
+pub fn render(
+    pack: &IconPack,
+    assets: &dyn IconAssets,
+    icon_id: &str,
+    px: u32,
+) -> Result<RenderedIcon, IconError> {
+    let fallback = pack.default_file_icon(Appearance::Dark);
+    match rasterise(pack, assets, icon_id, px) {
+        Err(err) if icon_id != fallback => {
+            log::debug!("icon {icon_id} unavailable, using {fallback}: {err}");
+            rasterise(pack, assets, fallback, px)
         }
-
-        let fallback = pack.default_file_icon(Appearance::Dark);
-        let icon = match rasterise(pack, assets, icon_id, px) {
-            Ok(icon) => icon,
-            Err(err) if icon_id != fallback => {
-                log::debug!("icon {icon_id} unavailable, using {fallback}: {err}");
-                rasterise(pack, assets, fallback, px)?
-            }
-            Err(err) => return Err(err),
-        };
-
-        let icon = Arc::new(icon);
-        // Cached under the *requested* id, so a repeatedly missing icon is
-        // read from the asset store once rather than on every repaint.
-        self.cache.insert(key, Arc::clone(&icon));
-        Ok(icon)
-    }
-
-    /// Forget everything. Called when the pack or the colour theme
-    /// changes; the cache key does not carry an appearance because the
-    /// light substitution happens before this point, on the icon id.
-    pub fn clear(&mut self) {
-        self.cache.clear();
+        result => result,
     }
 }
 
@@ -114,7 +73,7 @@ const MAX_SVG_DIMENSION: u32 = 4096;
 ///
 /// Reuses this crate's own `resvg`/`usvg` pipeline rather than a second SVG
 /// rasteriser: the byte order and premultiplication of [`RenderedIcon`] are
-/// exactly [`IconRenderer::render`]'s, so a consumer decodes both the same
+/// exactly [`render`]'s, so a consumer decodes both the same
 /// way.
 pub fn rasterise_svg(svg_bytes: &[u8]) -> Result<RenderedIcon, IconError> {
     let tree = usvg::Tree::from_data(svg_bytes, &usvg::Options::default()).map_err(|e| {
@@ -301,7 +260,7 @@ mod rasterise_svg_tests {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
+    use std::collections::HashMap;
     use std::path::PathBuf;
 
     use super::*;
@@ -330,12 +289,10 @@ xyz = "never-shipped"
     #[derive(Default)]
     struct MapAssets {
         files: HashMap<PathBuf, Vec<u8>>,
-        reads: Cell<usize>,
     }
 
     impl IconAssets for MapAssets {
         fn read(&self, relative: &Path) -> Result<Vec<u8>, IconError> {
-            self.reads.set(self.reads.get() + 1);
             self.files
                 .get(relative)
                 .cloned()
@@ -360,9 +317,7 @@ xyz = "never-shipped"
     #[test]
     fn a_rendered_icon_has_the_requested_size_and_a_non_empty_alpha_channel() {
         let (pack, assets) = fixture();
-        let icon = IconRenderer::new()
-            .render(&pack, &assets, "rust", 24)
-            .expect("renders");
+        let icon = render(&pack, &assets, "rust", 24).expect("renders");
 
         assert_eq!((icon.width, icon.height), (24, 24));
         assert_eq!(icon.pixels.len(), 24 * 24 * 4);
@@ -375,14 +330,10 @@ xyz = "never-shipped"
     #[test]
     fn an_icon_id_with_no_asset_falls_back_to_the_pack_default() {
         let (pack, assets) = fixture();
-        let mut renderer = IconRenderer::new();
 
-        let fallback = renderer
-            .render(&pack, &assets, "never-shipped", 16)
+        let fallback = render(&pack, &assets, "never-shipped", 16)
             .expect("falls back rather than failing the row");
-        let default = renderer
-            .render(&pack, &assets, "file", 16)
-            .expect("renders");
+        let default = render(&pack, &assets, "file", 16).expect("renders");
 
         assert_eq!(fallback.pixels, default.pixels);
     }
@@ -392,7 +343,7 @@ xyz = "never-shipped"
         let pack = IconPack::from_toml_str(PACK).expect("parses");
         let assets = MapAssets::default();
         assert!(matches!(
-            IconRenderer::new().render(&pack, &assets, "file", 16),
+            render(&pack, &assets, "file", 16),
             Err(IconError::UnreadableAsset { .. })
         ));
     }
@@ -407,38 +358,16 @@ xyz = "never-shipped"
         )
         .expect("parses");
         assert!(matches!(
-            IconRenderer::new().render(&pack_with_broken_default, &assets, "broken", 16),
+            render(&pack_with_broken_default, &assets, "broken", 16),
             Err(IconError::MalformedSvg { .. })
         ));
-    }
-
-    #[test]
-    fn a_second_request_for_the_same_icon_and_size_is_served_from_the_cache() {
-        let (pack, assets) = fixture();
-        let mut renderer = IconRenderer::new();
-
-        renderer
-            .render(&pack, &assets, "rust", 16)
-            .expect("renders");
-        let after_first = assets.reads.get();
-        renderer
-            .render(&pack, &assets, "rust", 16)
-            .expect("renders");
-        assert_eq!(assets.reads.get(), after_first, "no second asset read");
-
-        // A different size is a different entry — an SVG scaled up from a
-        // 16px raster is what the cache key's third component prevents.
-        renderer
-            .render(&pack, &assets, "rust", 32)
-            .expect("renders");
-        assert!(assets.reads.get() > after_first);
     }
 
     #[test]
     fn a_size_no_pixmap_can_hold_is_a_typed_error() {
         let (pack, assets) = fixture();
         assert!(matches!(
-            IconRenderer::new().render(&pack, &assets, "rust", 0),
+            render(&pack, &assets, "rust", 0),
             Err(IconError::UnsupportedSize(0))
         ));
     }

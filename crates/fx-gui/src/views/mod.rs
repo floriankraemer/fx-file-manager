@@ -20,7 +20,7 @@ pub mod status;
 pub mod tab_drag;
 pub mod table;
 pub mod tabs;
-mod thumbs;
+pub mod thumbs;
 pub mod toast;
 pub mod toolbar;
 pub mod transfers;

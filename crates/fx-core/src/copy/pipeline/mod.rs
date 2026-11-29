@@ -204,7 +204,7 @@ fn summarize(
         bytes: snapshot.bytes_done,
         cloned: snapshot.cloned,
         skipped: snapshot.skipped,
-        errors: sh.report(),
+        errors: sh.final_report(),
         cancelled,
         kept_sources,
         plans: groups.iter().map(|g| g.plan).collect(),

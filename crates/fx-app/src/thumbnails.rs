@@ -90,6 +90,14 @@ impl Thumbnails {
         }
     }
 
+    /// Drops the queue and the finished pixels once nothing shows thumbnails. Jobs already running
+    /// still finish, so call it again on later frames.
+    pub fn discard(&mut self) {
+        self.shared.lock().pending.clear();
+        // Draining through `take` keeps the failures remembered.
+        drop(self.take());
+    }
+
     /// Thumbnails finished since the last call. Failures are remembered instead of returned.
     pub fn take(&mut self) -> Vec<(ThumbKey, Arc<Thumb>)> {
         let mut ready = Vec::new();
@@ -215,6 +223,19 @@ mod tests {
 
         thumbs.want(vec![bad], 2);
         assert!(thumbs.shared.lock().pending.is_empty());
+    }
+
+    #[test]
+    fn discarding_empties_the_queue_and_the_results() {
+        let mut thumbs = Thumbnails::new(Arc::new(|| {}));
+        let a = key(Path::new("/nonexistent/a.png"));
+        let b = key(Path::new("/nonexistent/b.png"));
+        thumbs.shared.lock().pending = VecDeque::from([a]);
+        thumbs.tx.send((b.clone(), None)).unwrap();
+        thumbs.discard();
+        assert!(thumbs.shared.lock().pending.is_empty());
+        assert!(thumbs.rx.try_recv().is_err());
+        assert!(thumbs.failed.contains(&b));
     }
 
     #[test]
