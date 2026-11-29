@@ -174,6 +174,7 @@ impl App {
             Action::Properties => self.open_properties(index),
             Action::OpenSettings => self.open_settings(ctx, index),
             Action::NewWindow => self.new_window(ctx),
+            Action::MoveGroupToNewWindow(group) => self.move_group_to_new_window(group),
             Action::RenameBookmark(i) => {
                 self.open_dialog(index, Dialog::rename_bookmark(&self.explorer, i));
             }
@@ -255,6 +256,13 @@ impl App {
         }
         let id = self.explorer.open_window(path);
         self.windows.push(WindowUi::new(id, false));
+    }
+
+    /// Only offered where windows are native, so there is no `embed_viewports` fallback.
+    fn move_group_to_new_window(&mut self, group: u64) {
+        if let Some(id) = self.explorer.move_group_to_new_window(group) {
+            self.windows.push(WindowUi::new(id, false));
+        }
     }
 
     /// Rebuilds the resolved keymap and the shortcut hints. Entries that cannot be used raise a notice.
@@ -359,6 +367,7 @@ fn command_action(command: Command) -> Option<Action> {
         Command::NewFolder => Action::NewFolder,
         Command::Properties => Action::Properties,
         Command::NewWindow => Action::NewWindow,
+        Command::AddTabToNewGroup => Action::NewTabGroup,
         Command::OpenSettings => Action::OpenSettings,
         Command::Palette => Action::OpenCommandPalette,
         Command::About => Action::OpenAbout,
@@ -397,6 +406,7 @@ fn run_on_explorer(ex: &mut Explorer, command: Command, row: usize) -> bool {
 /// Executes the actions that only touch the explorer.
 fn dispatch_explorer(ctx: &Context, ex: &mut Explorer, action: Action) {
     match action {
+        Action::NewTabGroup => views::tabs::new_group(ctx, ex, ex.active().id()),
         Action::SelectAll => ex.active_mut().select_all(),
         Action::Refresh => ex.refresh(),
         Action::Open(row) => ex.activate(row),
@@ -474,13 +484,21 @@ fn block_input(ctx: &Context) -> bool {
 }
 
 /// Carries out a drop of `item` on the tab strip of window `window`.
-fn drop_tabs(explorer: &mut Explorer, item: DraggedPart, window: WindowId, landing: Landing) {
+fn drop_tabs(
+    ctx: &Context,
+    explorer: &mut Explorer,
+    item: DraggedPart,
+    window: WindowId,
+    landing: Landing,
+) {
     match (item, landing) {
         (DraggedPart::Tab(tab), Landing::Gap { gap, group }) => {
             explorer.move_tab(tab, window, gap, group);
         }
         (DraggedPart::Tab(tab), Landing::Onto(onto)) => {
-            explorer.group_tabs(tab, onto);
+            if let Some(group) = explorer.group_tabs(tab, onto) {
+                views::tabs::edit_group(ctx, window, group, true);
+            }
         }
         (DraggedPart::Group(group), Landing::Gap { gap, .. }) => {
             explorer.move_group(group, window, gap);
@@ -606,7 +624,7 @@ impl App {
             return;
         }
         if let Some((window, landing)) = tab_drag::target(ctx, &self.placed_windows(ctx)) {
-            drop_tabs(&mut self.explorer, dragged.item, window, landing);
+            drop_tabs(ctx, &mut self.explorer, dragged.item, window, landing);
             self.focus_window(ctx, window);
         }
         DragAndDrop::clear_payload(ctx);
@@ -776,7 +794,7 @@ impl App {
         });
         let tabs = views::tabs::frame(ui.style());
         egui::Panel::top("tabs").frame(tabs).show(ui, |ui| {
-            views::tabs::show(ui, &mut self.explorer);
+            views::tabs::show(ui, &mut self.explorer, actions);
         });
         egui::Panel::top("toolbar").show(ui, |ui| {
             views::toolbar::show(ui, &mut self.explorer, &mut self.windows[index].path_edit);
@@ -954,5 +972,47 @@ impl eframe::App for App {
         }
         views::thumbs::end_frame(&ctx, &mut self.explorer);
         views::icons::end_frame(&ctx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drops_on_the_strip_move_and_group_tabs() {
+        let dir = std::env::temp_dir();
+        let mut explorer = Explorer::new(dir.clone(), || {});
+        explorer.new_tab(dir.clone());
+        explorer.new_tab(dir);
+        let ids: Vec<u64> = explorer.tabs().iter().map(|t| t.id()).collect();
+        let window = explorer.window();
+        let ctx = Context::default();
+        let land = |ex: &mut Explorer, item, landing| {
+            drop_tabs(&ctx, ex, item, window, landing);
+            ex.tabs()
+                .iter()
+                .map(|t| (t.id(), t.group()))
+                .collect::<Vec<_>>()
+        };
+        let tabs = land(
+            &mut explorer,
+            DraggedPart::Tab(ids[2]),
+            Landing::Onto(ids[0]),
+        );
+        let group = tabs[0].1.expect("grouped");
+        assert_eq!(tabs[1], (ids[2], Some(group)));
+        let end = Landing::Gap {
+            gap: 3,
+            group: None,
+        };
+        let tabs = land(&mut explorer, DraggedPart::Group(group), end);
+        assert_eq!(tabs[0], (ids[1], None));
+        let join = Landing::Gap {
+            gap: 1,
+            group: Some(group),
+        };
+        let tabs = land(&mut explorer, DraggedPart::Tab(ids[1]), join);
+        assert!(tabs.iter().all(|t| t.1 == Some(group)), "{tabs:?}");
     }
 }

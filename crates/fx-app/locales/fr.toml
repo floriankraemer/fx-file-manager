@@ -415,6 +415,7 @@ clipboard = "Presse-papiers"
 application = "Application"
 
 [command]
+add_tab_to_new_group = "Ajouter l’onglet à un nouveau groupe"
 move_left = "Déplacer la sélection à gauche"
 move_right = "Déplacer la sélection à droite"
 view_details = "Afficher en détails"
@@ -516,3 +517,24 @@ scroll_right = "Faire défiler les onglets vers la droite"
 
 [tab_group]
 unnamed = "Groupe sans nom"
+add_to_new = "Ajouter l’onglet à un nouveau groupe"
+move_to = "Déplacer l’onglet vers un groupe"
+remove = "Retirer du groupe"
+name_hint = "Nom du groupe"
+done = "Terminé"
+new_tab = "Nouvel onglet dans le groupe"
+move_to_window = "Déplacer le groupe vers une nouvelle fenêtre"
+save_and_close = "Enregistrer et fermer le groupe"
+ungroup = "Dégrouper les onglets"
+delete = "Supprimer le groupe"
+
+[group_color]
+blue = "Bleu"
+purple = "Violet"
+cyan = "Cyan"
+orange = "Orange"
+yellow = "Jaune"
+pink = "Rose"
+green = "Vert"
+gray = "Gris"
+red = "Rouge"

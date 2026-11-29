@@ -415,6 +415,7 @@ clipboard = "Portapapeles"
 application = "Aplicación"
 
 [command]
+add_tab_to_new_group = "Añadir pestaña a un grupo nuevo"
 move_left = "Mover la selección a la izquierda"
 move_right = "Mover la selección a la derecha"
 view_details = "Mostrar como detalles"
@@ -516,3 +517,24 @@ scroll_right = "Desplazar pestañas a la derecha"
 
 [tab_group]
 unnamed = "Grupo sin nombre"
+add_to_new = "Añadir pestaña a un grupo nuevo"
+move_to = "Mover pestaña al grupo"
+remove = "Quitar del grupo"
+name_hint = "Nombre del grupo"
+done = "Listo"
+new_tab = "Nueva pestaña en el grupo"
+move_to_window = "Mover grupo a una ventana nueva"
+save_and_close = "Guardar y cerrar grupo"
+ungroup = "Desagrupar pestañas"
+delete = "Eliminar grupo"
+
+[group_color]
+blue = "Azul"
+purple = "Morado"
+cyan = "Cian"
+orange = "Naranja"
+yellow = "Amarillo"
+pink = "Rosa"
+green = "Verde"
+gray = "Gris"
+red = "Rojo"

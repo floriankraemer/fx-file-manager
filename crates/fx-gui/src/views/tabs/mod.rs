@@ -1,16 +1,22 @@
 //! The tab strip with its tab groups. Tabs shrink to fit, and scroll once they are at their narrowest.
 
 mod chip;
+mod editor;
 mod intent;
 mod layout;
 mod overflow;
 mod strip;
 mod tab;
+mod tab_menu;
 #[cfg(test)]
 mod tests;
 
+use crate::action::Action;
 use eframe::egui::{Frame, Margin, Style, Ui};
 use fx_app::Explorer;
+
+pub use editor::open as edit_group;
+pub use intent::new_group;
 
 /// The frame of the panel the strip sits in: no bottom margin, so the strip rests on the border.
 pub fn frame(style: &Style) -> Frame {
@@ -22,10 +28,11 @@ pub fn frame(style: &Style) -> Frame {
     })
 }
 
-pub fn show(ui: &mut Ui, explorer: &mut Explorer) {
+pub fn show(ui: &mut Ui, explorer: &mut Explorer, actions: &mut Vec<Action>) {
     let mut intents = Vec::new();
-    strip::show(ui, explorer, &mut intents);
+    let slots = strip::show(ui, explorer, &mut intents);
     for intent in intents {
-        intent::apply(explorer, intent);
+        intent::apply(ui.ctx(), explorer, intent);
     }
+    editor::show(ui, explorer, &slots, actions);
 }
