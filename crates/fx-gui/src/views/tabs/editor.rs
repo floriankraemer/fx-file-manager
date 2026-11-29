@@ -97,7 +97,9 @@ fn popup(
     state: State,
 ) -> (bool, Option<Choice>) {
     let mut open = true;
-    let shown = Popup::new(id.with("popup"), ui.ctx().clone(), anchor, ui.layer_id())
+    // One popup per group, so the click that opens another group's editor does not close it again.
+    let popup_id = id.with(("popup", group.id));
+    let shown = Popup::new(popup_id, ui.ctx().clone(), anchor, ui.layer_id())
         .open_bool(&mut open)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .layout(Layout::top_down_justified(Align::Min))
