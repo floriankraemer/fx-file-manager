@@ -619,3 +619,42 @@ fn cancel_group_brings_back_a_group_that_lost_its_only_member() {
     explorer.cancel_group(old);
     assert_eq!(strip(&explorer), "abC");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_path_that_is_not_utf8_never_stops_the_state_from_being_saved() {
+    use std::os::unix::ffi::OsStrExt;
+    let odd = std::env::temp_dir().join(std::ffi::OsStr::from_bytes(b"fx-\xff"));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.toml");
+    let mut explorer = explorer_with("ab");
+    explorer.new_tab(odd.clone());
+    explorer.new_tab(folder('c'));
+    let odd_tab = explorer.tabs()[2].id();
+    let group = group(&mut explorer, "bc");
+    explorer.add_to_group(odd_tab, group);
+    explorer.set_active(3);
+    explorer.state_path = Some(path.clone());
+    explorer.toggle_bookmark(odd.clone());
+    explorer.save_session();
+    let saved = State::load_from(&path);
+    let window = &saved.windows[0];
+    assert_eq!(window.tabs, ['a', 'b', 'c'].map(folder));
+    // The unsaved tab was active; its neighbor takes over, and the group closes up around it.
+    assert_eq!(window.active_tab, 2);
+    assert_eq!((window.groups[0].first, window.groups[0].len), (1, 2));
+    assert!(saved.bookmarks.is_empty());
+
+    explorer.save_and_close_group(group);
+    assert_eq!(explorer.tabs().len(), 2);
+    assert_eq!(explorer.tabs()[1].path(), odd);
+    assert_eq!(explorer.tabs()[1].group(), Some(group));
+    assert_eq!(explorer.saved_groups()[0].tabs, [folder('b'), folder('c')]);
+    explorer.save_session();
+    assert_eq!(State::load_from(&path).saved_groups.len(), 1);
+
+    // Nothing to save: the group stays as it is.
+    explorer.save_and_close_group(group);
+    assert_eq!(explorer.tabs().len(), 2);
+    assert_eq!(explorer.saved_groups().len(), 1);
+}

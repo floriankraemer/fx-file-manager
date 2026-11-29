@@ -202,6 +202,7 @@ tabs = ["/home/me/Pictures"]
 - Each `[[saved_groups]]` entry is a saved and closed group with its folders.
   They are kept also when `restore_session` is off.
 - `color` is `blue`, `purple`, `cyan`, `orange`, `yellow`, `pink`, `green`, `gray` or `red`; anything else loads as `gray`.
+- A folder whose path is not valid UTF-8 cannot be written: it is left out of the file, and "Save and close group" leaves its tab open.
 - Saved folders that no longer exist are skipped when restoring.
   fx falls back to the start folder when none is left.
 - A bookmark whose folder is missing or unmounted stays in the list and is shown dimmed.

@@ -38,6 +38,28 @@ pub struct WindowState {
     pub groups: Vec<GroupState>,
 }
 
+impl WindowState {
+    /// Removes the tabs that cannot be written, keeping the active tab and the group ranges on theirs.
+    fn drop_unstorable(&mut self) {
+        let kept: Vec<bool> = self.tabs.iter().map(|path| is_storable(path)).collect();
+        let kept_before = |end: usize| kept.iter().take(end).filter(|&&k| k).count();
+        for group in &mut self.groups {
+            let end = group.first.saturating_add(group.len);
+            group.len = kept_before(end) - kept_before(group.first);
+            group.first = kept_before(group.first);
+        }
+        self.groups.retain(|g| g.len > 0);
+        let last = kept_before(kept.len()).saturating_sub(1);
+        self.active_tab = kept_before(self.active_tab).min(last);
+        self.tabs.retain(|path| is_storable(path));
+    }
+}
+
+/// Whether `path` can be written to the state file.
+pub(crate) fn is_storable(path: &Path) -> bool {
+    path.to_str().is_some()
+}
+
 /// Everything persisted besides the settings. Windows are in creation order; the first is the root window.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -88,9 +110,25 @@ impl State {
     }
 
     /// Atomic like [`Settings::save_to`](crate::Settings::save_to).
+    /// Paths that are not UTF-8 are left out, since TOML cannot hold them.
     pub fn save_to(&self, path: &Path) -> io::Result<()> {
-        let text = toml::to_string_pretty(self).map_err(io::Error::other)?;
+        let text = toml::to_string_pretty(&self.storable()).map_err(io::Error::other)?;
         write_atomic(path, &text)
+    }
+
+    fn storable(&self) -> Self {
+        let mut state = self.clone();
+        state.bookmarks.retain(|b| is_storable(&b.path));
+        state
+            .windows
+            .iter_mut()
+            .for_each(WindowState::drop_unstorable);
+        state.windows.retain(|w| !w.tabs.is_empty());
+        for group in &mut state.saved_groups {
+            group.tabs.retain(|path| is_storable(path));
+        }
+        state.saved_groups.retain(|g| !g.tabs.is_empty());
+        state
     }
 
     /// `<config dir>/fx/state.toml`, or `None` when the platform has no config directory.

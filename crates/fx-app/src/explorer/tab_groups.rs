@@ -1,9 +1,10 @@
 //! Group membership and editing. Every operation leaves each group contiguous and non-empty.
 
 use super::{Explorer, Window, WindowId};
-use crate::state::GroupState;
+use crate::state::{GroupState, is_storable};
 use crate::tab::Tab;
 use crate::tab_groups::{GroupColor, SavedGroup, TabGroup};
+use std::path::Path;
 
 /// Where a tab was before `create_group` took it, so that cancelling can put it back.
 pub(super) struct Origin {
@@ -156,15 +157,23 @@ impl Explorer {
 
     /// Closes the group with all its tabs. A window that would be left empty gets a fresh tab first.
     pub fn delete_group(&mut self, group: u64) {
-        let Some(w) = self.group_window(group) else {
-            return;
-        };
+        if let Some(w) = self.group_window(group) {
+            self.close_members(w, group, |_| true);
+        }
+    }
+
+    /// Closes the members of `group` in window `w` that `closes` picks.
+    fn close_members(&mut self, w: usize, group: u64, closes: impl Fn(&Tab) -> bool) {
+        let doomed = |t: &Tab| t.group() == Some(group) && closes(t);
         let window = &self.windows[w];
-        if window.tabs.iter().all(|t| t.group() == Some(group)) {
+        if window.tabs.iter().all(doomed) {
             let path = window.tabs[window.active].path().to_path_buf();
             self.add_tab(w, path);
         }
-        self.take_group(w, group);
+        while let Some(index) = self.windows[w].tabs.iter().position(doomed) {
+            self.take_tab(w, index);
+        }
+        self.windows[w].prune_groups();
         self.ensure_loaded(w);
     }
 
@@ -188,6 +197,7 @@ impl Explorer {
     }
 
     /// Like [`Explorer::delete_group`], but remembers the group's name, color and folders.
+    /// A tab whose folder cannot be saved stays open in the group.
     pub fn save_and_close_group(&mut self, group: u64) {
         let Some(w) = self.group_window(group) else {
             return;
@@ -200,10 +210,17 @@ impl Explorer {
         let saved = SavedGroup {
             name: record.name.clone(),
             color: record.color,
-            tabs: members.map(|t| t.path().to_path_buf()).collect(),
+            tabs: members
+                .map(Tab::path)
+                .filter(|path| is_storable(path))
+                .map(Path::to_path_buf)
+                .collect(),
         };
+        if saved.tabs.is_empty() {
+            return;
+        }
         self.state.saved_groups.push(saved);
-        self.delete_group(group);
+        self.close_members(w, group, |tab| is_storable(tab.path()));
     }
 
     /// Opens saved group `index` at the end of the current window, activates its first tab
