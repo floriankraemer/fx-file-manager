@@ -514,3 +514,6 @@ icons = "Icons"
 [tabs]
 scroll_left = "Scroll tabs left"
 scroll_right = "Scroll tabs right"
+
+[tab_group]
+unnamed = "Unnamed group"

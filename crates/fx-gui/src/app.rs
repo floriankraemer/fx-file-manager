@@ -16,7 +16,7 @@ use fx_app::{
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use views::dnd::{self, Dragged, DropArea};
-use views::tab_drag::{self, DraggedTab, Placed};
+use views::tab_drag::{self, Dragged as DraggedPart, DraggedItem, Landing, Placed};
 
 const TRANSFER_REFRESH: std::time::Duration = std::time::Duration::from_millis(100);
 
@@ -473,6 +473,23 @@ fn block_input(ctx: &Context) -> bool {
         .clicked()
 }
 
+/// Carries out a drop of `item` on the tab strip of window `window`.
+fn drop_tabs(explorer: &mut Explorer, item: DraggedPart, window: WindowId, landing: Landing) {
+    match (item, landing) {
+        (DraggedPart::Tab(tab), Landing::Gap { gap, group }) => {
+            explorer.move_tab(tab, window, gap, group);
+        }
+        (DraggedPart::Tab(tab), Landing::Onto(onto)) => {
+            explorer.group_tabs(tab, onto);
+        }
+        (DraggedPart::Group(group), Landing::Gap { gap, .. }) => {
+            explorer.move_group(group, window, gap);
+        }
+        // A group is never offered a tab to drop onto.
+        (DraggedPart::Group(_), Landing::Onto(_)) => {}
+    }
+}
+
 /// The viewport an extra window is shown in.
 fn viewport_of(id: WindowId) -> ViewportId {
     ViewportId::from_hash_of(("window", id))
@@ -580,16 +597,16 @@ impl App {
             .collect()
     }
 
-    /// Moves a tab dragged out of window `index` once its button is released over a tab strip.
+    /// Moves a tab or group dragged out of window `index` once its button is released over a tab strip.
     fn finish_tab_drag(&mut self, ctx: &Context, index: usize) {
-        let Some(dragged) = DragAndDrop::payload::<DraggedTab>(ctx) else {
+        let Some(dragged) = DragAndDrop::payload::<DraggedItem>(ctx) else {
             return;
         };
         if dragged.from != self.windows[index].id || !dnd::released(ctx, self.viewport_at(index)) {
             return;
         }
-        if let Some((window, gap)) = tab_drag::target(ctx, &self.placed_windows(ctx)) {
-            self.explorer.move_tab(dragged.tab, window, gap, None);
+        if let Some((window, landing)) = tab_drag::target(ctx, &self.placed_windows(ctx)) {
+            drop_tabs(&mut self.explorer, dragged.item, window, landing);
             self.focus_window(ctx, window);
         }
         DragAndDrop::clear_payload(ctx);

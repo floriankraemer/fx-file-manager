@@ -513,3 +513,6 @@ icons = "Iconos"
 [tabs]
 scroll_left = "Desplazar pestañas a la izquierda"
 scroll_right = "Desplazar pestañas a la derecha"
+
+[tab_group]
+unnamed = "Grupo sin nombre"

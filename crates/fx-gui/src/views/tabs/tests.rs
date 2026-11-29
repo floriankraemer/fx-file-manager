@@ -106,7 +106,14 @@ fn dragging_a_tab_past_another_marks_the_gap_behind_it() {
     harness.run();
     let window = harness.state().window();
     let placed = tab_drag::placed(&harness.ctx, egui::ViewportId::ROOT, window);
-    assert_eq!(tab_drag::target(&harness.ctx, &[placed]), Some((window, 3)));
+    let end = tab_drag::Landing::Gap {
+        gap: 3,
+        group: None,
+    };
+    assert_eq!(
+        tab_drag::target(&harness.ctx, &[placed]),
+        Some((window, end))
+    );
 }
 
 #[test]
@@ -218,4 +225,101 @@ fn dragging_near_an_end_scrolls_the_strip() {
         harness.step();
     }
     assert!(x(&harness) > before);
+}
+
+/// Tabs `a` to `d` with `b` and `c` in the group "Work"; `d` is active.
+fn grouped() -> (Harness<'static, Explorer>, u64) {
+    let mut explorer = explorer(&["a", "b", "c", "d"]);
+    let b = explorer.tabs()[1].id();
+    let c = explorer.tabs()[2].id();
+    let group = explorer.create_group(b).unwrap();
+    explorer.add_to_group(c, group);
+    explorer.rename_group(group, "Work".to_owned());
+    (harness_of(explorer, 800.0), group)
+}
+
+#[test]
+fn clicking_a_chip_collapses_and_expands_its_group() {
+    let (mut harness, _) = grouped();
+    let chip = center(&harness, "Work");
+    click_at(&mut harness, chip, PointerButton::Primary);
+    assert!(harness.query_by_label("b").is_none());
+    assert!(harness.query_by_label("c").is_none());
+    assert!(harness.query_by_label("d").is_some());
+    click_at(&mut harness, chip, PointerButton::Primary);
+    assert!(harness.query_by_label("b").is_some());
+}
+
+#[test]
+fn a_collapsed_group_still_shows_the_active_tab() {
+    let (mut harness, group) = grouped();
+    harness.state_mut().set_active(1);
+    harness.state_mut().toggle_group_collapsed(group);
+    harness.run();
+    assert!(harness.query_by_label("b").is_some());
+    assert!(harness.query_by_label("c").is_none());
+}
+
+#[test]
+fn an_unnamed_group_has_a_chip_too() {
+    let mut explorer = explorer(&["a"]);
+    let a = explorer.tabs()[0].id();
+    explorer.create_group(a);
+    let harness = harness_of(explorer, 800.0);
+    let chip = harness.get_by_label("Unnamed group").rect();
+    assert_eq!(chip.size(), egui::vec2(16.0, 16.0));
+}
+
+/// Drags from `from` to `to` and returns what a release there would do.
+fn drag(
+    harness: &mut Harness<'_, Explorer>,
+    from: Pos2,
+    to: Pos2,
+) -> Option<crate::views::tab_drag::Landing> {
+    use crate::views::tab_drag;
+    harness.drag_at(from);
+    harness.run();
+    harness.hover_at(to);
+    harness.run();
+    let window = harness.state().window();
+    let placed = tab_drag::placed(&harness.ctx, egui::ViewportId::ROOT, window);
+    tab_drag::target(&harness.ctx, &[placed]).map(|(_, landing)| landing)
+}
+
+#[test]
+fn dragging_between_members_joins_and_onto_a_tab_groups() {
+    use crate::views::tab_drag::Landing;
+    let (mut harness, group) = grouped();
+    let from = center(&harness, "d");
+    let c = harness.get_by_label("c").rect();
+    let near_left = Pos2::new(c.left(), c.center().y);
+    let landing = drag(&mut harness, from, near_left);
+    let joined = Landing::Gap {
+        gap: 2,
+        group: Some(group),
+    };
+    assert_eq!(landing, Some(joined));
+    let to = center(&harness, "a");
+    harness.hover_at(to);
+    harness.run();
+    let window = harness.state().window();
+    let placed = crate::views::tab_drag::placed(&harness.ctx, egui::ViewportId::ROOT, window);
+    let a = harness.state().tabs()[0].id();
+    assert_eq!(
+        crate::views::tab_drag::target(&harness.ctx, &[placed]),
+        Some((window, Landing::Onto(a)))
+    );
+}
+
+#[test]
+fn dragging_a_chip_moves_its_group() {
+    use crate::views::tab_drag::Landing;
+    let (mut harness, _) = grouped();
+    let from = center(&harness, "Work");
+    let to = center(&harness, "+");
+    let end = Landing::Gap {
+        gap: 4,
+        group: None,
+    };
+    assert_eq!(drag(&mut harness, from, to), Some(end));
 }
