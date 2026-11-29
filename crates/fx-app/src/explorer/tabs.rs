@@ -83,38 +83,38 @@ impl Explorer {
     /// Removes tab `index` of window `w`, which must not be its last tab.
     pub(super) fn remove_tab(&mut self, w: usize, index: usize) {
         self.take_tab(w, index);
+        self.windows[w].prune_groups();
         self.ensure_loaded(w);
     }
 
-    /// Detaches tab `index` of window `w`. A window left without tabs must be closed by the caller.
-    fn take_tab(&mut self, w: usize, index: usize) -> Tab {
-        let window = &mut self.windows[w];
-        let tab = window.tabs.remove(index);
-        if index < window.active {
-            window.active -= 1;
-        } else {
-            window.active = window.active.min(window.tabs.len().saturating_sub(1));
-        }
+    /// Detaches tab `index` of window `w`. The caller must prune the groups,
+    /// and close a window left without tabs.
+    pub(super) fn take_tab(&mut self, w: usize, index: usize) -> Tab {
         self.session_dirty = true;
-        tab
+        self.windows[w].detach(index)
     }
 
-    /// Moves tab `id`, with its history and selection, into the gap before position `gap` of window `to`
-    /// and makes it that window's active tab. A window that gives away its only tab is closed.
+    /// Moves tab `id`, with its history and selection, into the gap before position `gap` of window `to`,
+    /// as a member of `group` (`None`: ungrouped), and makes it that window's active tab.
+    /// A `gap` that would split a group is moved to the nearest place that does not; a group
+    /// that `to` does not have counts as `None`. A window that gives away its only tab is closed.
     /// Unknown ids are ignored; a `gap` past the end appends.
-    pub fn move_tab(&mut self, id: u64, to: WindowId, gap: usize) {
+    pub fn move_tab(&mut self, id: u64, to: WindowId, gap: usize, group: Option<u64>) {
         let Some((from, index)) = self.find_tab(id) else {
             return;
         };
-        let Some(target) = self.windows.iter().position(|w| w.id == to) else {
+        let Some(target) = self.window_index(to) else {
             return;
         };
+        let group = group.filter(|&g| self.windows[target].has_group(g));
         // Taking the tab out shifts every gap behind it one to the left.
         let gap = gap - usize::from(from == target && index < gap);
-        let tab = self.take_tab(from, index);
+        let mut tab = self.take_tab(from, index);
+        tab.set_group(group);
         let window = &mut self.windows[target];
-        window.active = gap.min(window.tabs.len());
+        window.active = window.fit_gap(gap, group);
         window.tabs.insert(window.active, tab);
+        self.windows[from].prune_groups();
         self.ensure_loaded(target);
         self.settle_source(from);
     }
@@ -128,11 +128,11 @@ impl Explorer {
     }
 
     /// The window and tab index of tab `id`.
-    fn find_tab(&self, id: u64) -> Option<(usize, usize)> {
-        self.windows.iter().enumerate().find_map(|(w, window)| {
-            let index = window.tabs.iter().position(|tab| tab.id() == id)?;
-            Some((w, index))
-        })
+    pub(super) fn find_tab(&self, id: u64) -> Option<(usize, usize)> {
+        self.windows
+            .iter()
+            .enumerate()
+            .find_map(|(w, window)| Some((w, window.position(id)?)))
     }
 
     /// Navigates the active tab, recording history.

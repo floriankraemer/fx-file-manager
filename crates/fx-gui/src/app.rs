@@ -597,7 +597,7 @@ impl App {
             return;
         }
         if let Some((window, gap)) = tab_drag::target(ctx, &self.placed_windows(ctx)) {
-            self.explorer.move_tab(dragged.tab, window, gap);
+            self.explorer.move_tab(dragged.tab, window, gap, None);
             self.focus_window(ctx, window);
         }
         DragAndDrop::clear_payload(ctx);

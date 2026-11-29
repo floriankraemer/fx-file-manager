@@ -1776,20 +1776,20 @@ fn move_tab_reorders_within_a_window() {
     let window = explorer.window();
     let a = explorer.tabs()[0].id();
 
-    explorer.move_tab(a, window, 3);
+    explorer.move_tab(a, window, 3, None);
     assert_eq!(
         tab_paths(&explorer),
         [&f[1], &f[2], &f[0]].map(Clone::clone)
     );
     assert_eq!(explorer.active_index(), 2);
 
-    explorer.move_tab(a, window, 1);
+    explorer.move_tab(a, window, 1, None);
     assert_eq!(
         tab_paths(&explorer),
         [&f[1], &f[0], &f[2]].map(Clone::clone)
     );
 
-    explorer.move_tab(a, window, 2);
+    explorer.move_tab(a, window, 2, None);
     assert_eq!(
         tab_paths(&explorer),
         [&f[1], &f[0], &f[2]].map(Clone::clone)
@@ -1806,7 +1806,7 @@ fn move_tab_to_another_window_closes_an_emptied_source() {
     let second = explorer.open_window(f[2].clone());
     let b = explorer.tabs()[1].id();
 
-    explorer.move_tab(b, second, 0);
+    explorer.move_tab(b, second, 0, None);
     assert_eq!(tab_paths(&explorer), [&f[0]].map(Clone::clone));
     explorer.set_window(second);
     assert_eq!(tab_paths(&explorer), [&f[1], &f[2]].map(Clone::clone));
@@ -1814,7 +1814,7 @@ fn move_tab_to_another_window_closes_an_emptied_source() {
 
     explorer.set_window(first);
     let a = explorer.active().id();
-    explorer.move_tab(a, second, 9);
+    explorer.move_tab(a, second, 9, None);
     assert_eq!(explorer.window_ids(), [second]);
     assert_eq!(
         tab_paths(&explorer),

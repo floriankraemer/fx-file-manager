@@ -13,6 +13,7 @@ mod search;
 mod settings;
 mod state;
 mod tab;
+mod tab_groups;
 mod thumbnails;
 mod transfers;
 mod tree;
@@ -42,6 +43,7 @@ pub use settings::{
 };
 pub use state::{Bookmark, State, WindowState};
 pub use tab::{LoadState, Tab};
+pub use tab_groups::{GroupColor, TabGroup};
 pub use thumbnails::ThumbKey;
 pub use transfers::{TransferInfo, TransferState};
 pub use tree::{Children, FolderTree, TreeNode};

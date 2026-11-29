@@ -23,6 +23,7 @@ const MAX_HISTORY: usize = 500;
 #[derive(Debug)]
 pub struct Tab {
     id: u64,
+    group: Option<u64>,
     path: PathBuf,
     state: LoadState,
     /// Bumped per load; results carrying an older value are stale and dropped.
@@ -56,6 +57,7 @@ impl Tab {
     ) -> Self {
         Self {
             id,
+            group: None,
             path,
             state: LoadState::Loading,
             generation: 0,
@@ -78,6 +80,15 @@ impl Tab {
 
     pub fn id(&self) -> u64 {
         self.id
+    }
+
+    /// The id of the group this tab belongs to.
+    pub fn group(&self) -> Option<u64> {
+        self.group
+    }
+
+    pub(crate) fn set_group(&mut self, group: Option<u64>) {
+        self.group = group;
     }
 
     pub fn path(&self) -> &Path {

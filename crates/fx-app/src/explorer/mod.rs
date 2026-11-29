@@ -17,6 +17,7 @@ mod revalidate;
 mod search;
 mod session;
 mod settings;
+mod tab_groups;
 mod tabs;
 mod transfers;
 mod tree;
@@ -25,6 +26,8 @@ mod windows;
 
 #[cfg(test)]
 mod search_tests;
+#[cfg(test)]
+mod tab_groups_tests;
 #[cfg(test)]
 mod tests;
 
@@ -64,6 +67,7 @@ pub struct Explorer {
     next_window_id: WindowId,
     /// Global so tab ids stay unique across windows and results find their tab in any window.
     next_tab_id: u64,
+    next_group_id: u64,
     tx: Sender<Completed>,
     rx: Receiver<Completed>,
     job_tx: Sender<Outcome>,
@@ -208,6 +212,7 @@ impl Explorer {
             current: 0,
             next_window_id: 1,
             next_tab_id: 0,
+            next_group_id: 0,
             tx,
             rx,
             job_tx,
