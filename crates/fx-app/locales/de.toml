@@ -509,3 +509,7 @@ dont_show = "Nicht mehr anzeigen"
 [view]
 details = "Details"
 icons = "Symbole"
+
+[tabs]
+scroll_left = "Tabs nach links scrollen"
+scroll_right = "Tabs nach rechts scrollen"

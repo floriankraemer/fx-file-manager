@@ -479,3 +479,7 @@ dont_show = "不再显示"
 [view]
 details = "详细信息"
 icons = "图标"
+
+[tabs]
+scroll_left = "向左滚动标签页"
+scroll_right = "向右滚动标签页"

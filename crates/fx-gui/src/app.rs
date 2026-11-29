@@ -757,7 +757,8 @@ impl App {
         egui::Panel::top("menubar").show(ui, |ui| {
             views::menubar::show(ui, &self.explorer, actions);
         });
-        egui::Panel::top("tabs").show(ui, |ui| {
+        let tabs = views::tabs::frame(ui.style());
+        egui::Panel::top("tabs").frame(tabs).show(ui, |ui| {
             views::tabs::show(ui, &mut self.explorer);
         });
         egui::Panel::top("toolbar").show(ui, |ui| {

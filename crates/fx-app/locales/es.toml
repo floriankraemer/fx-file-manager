@@ -509,3 +509,7 @@ dont_show = "No volver a mostrar"
 [view]
 details = "Detalles"
 icons = "Iconos"
+
+[tabs]
+scroll_left = "Desplazar pestañas a la izquierda"
+scroll_right = "Desplazar pestañas a la derecha"

@@ -510,3 +510,7 @@ dont_show = "Don't show again"
 [view]
 details = "Details"
 icons = "Icons"
+
+[tabs]
+scroll_left = "Scroll tabs left"
+scroll_right = "Scroll tabs right"
