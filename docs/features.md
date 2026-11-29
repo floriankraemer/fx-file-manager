@@ -29,6 +29,32 @@ Limits:
   Reordering within a window still works.
 - Dropping a tab outside every tab strip does nothing; it does not open a new window.
 
+#### Tab groups
+
+Tabs can be collected into named, colored groups, as in Firefox.
+
+![Tab groups, their menus and the overflowing tab strip](images/mockups/tab-groups.png)
+
+- Create a group with "Add tab to new group" in a tab's context menu or the command palette, or by dropping a tab onto the middle of another tab that is in no group.
+  The group editor opens, and Cancel takes the group away again.
+- The context menu of a tab also moves it to another group, removes it from its group or closes it.
+- Dragging a tab into a group makes it join, and dragging it out makes it leave.
+- Click a group's chip to collapse or expand it.
+  A collapsed group shows only its chip, and the active tab if that is a member; Ctrl+Tab passes over the hidden tabs.
+- Drag a chip to move the whole group, also into another window.
+- Right-click a chip to rename or recolor the group, open a new tab in it, move it to a new window, save and close it, ungroup its tabs or delete it.
+- A saved group is listed in the "List all tabs" menu with its name, color and number of tabs.
+  Clicking it opens its folders again and removes it from the list.
+  Only the folders are saved, not history or selection.
+- Open groups, whether they are collapsed, and saved groups survive a restart.
+
+#### Many tabs
+
+Tabs shrink evenly as the strip fills up, with long titles cut off and the full path in a tooltip.
+Once they are at their narrowest the strip scrolls: use the arrows beside it or the mouse wheel, or drag a tab or group near either end.
+The active tab is always scrolled into view.
+"List all tabs" at the far right shows when the strip scrolls or there are saved groups.
+
 ### Breadcrumbs
 
 Click a segment to jump to that folder.
