@@ -4,6 +4,7 @@ mod chip;
 mod editor;
 mod intent;
 mod layout;
+mod list;
 mod overflow;
 mod strip;
 mod tab;

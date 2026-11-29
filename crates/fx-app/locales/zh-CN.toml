@@ -482,6 +482,12 @@ details = "详细信息"
 icons = "图标"
 
 [tabs]
+list_all = "列出所有标签页"
+open = "打开的标签页"
+saved = "已保存的分组"
+active = "当前"
+delete_saved = "删除已保存的分组"
+count.other = "{n} 个标签页"
 scroll_left = "向左滚动标签页"
 scroll_right = "向右滚动标签页"
 

@@ -17,6 +17,9 @@ pub enum Intent {
     },
     RemoveFromGroup(u64),
     EditGroup(u64),
+    /// Reopen the saved group at this index.
+    Reopen(usize),
+    DeleteSaved(usize),
 }
 
 /// Puts `tab` of the current window into a new group and opens its editor.
@@ -36,5 +39,7 @@ pub fn apply(ctx: &Context, explorer: &mut Explorer, intent: Intent) {
         Intent::AddToGroup { tab, group } => explorer.add_to_group(tab, group),
         Intent::RemoveFromGroup(tab) => explorer.remove_from_group(tab),
         Intent::EditGroup(group) => editor::open(ctx, explorer.window(), group, false),
+        Intent::Reopen(index) => explorer.reopen_saved_group(index),
+        Intent::DeleteSaved(index) => explorer.delete_saved_group(index),
     }
 }

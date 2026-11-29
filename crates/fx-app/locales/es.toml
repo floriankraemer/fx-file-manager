@@ -512,6 +512,13 @@ details = "Detalles"
 icons = "Iconos"
 
 [tabs]
+list_all = "Mostrar todas las pestañas"
+open = "Pestañas abiertas"
+saved = "Grupos guardados"
+active = "activa"
+delete_saved = "Eliminar grupo guardado"
+count.one = "{n} pestaña"
+count.other = "{n} pestañas"
 scroll_left = "Desplazar pestañas a la izquierda"
 scroll_right = "Desplazar pestañas a la derecha"
 

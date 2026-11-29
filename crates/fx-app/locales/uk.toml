@@ -572,6 +572,15 @@ details = "Таблиця"
 icons = "Значки"
 
 [tabs]
+list_all = "Список усіх вкладок"
+open = "Відкриті вкладки"
+saved = "Збережені групи"
+active = "активна"
+delete_saved = "Видалити збережену групу"
+count.few = "{n} вкладки"
+count.many = "{n} вкладок"
+count.one = "{n} вкладка"
+count.other = "{n} вкладки"
 scroll_left = "Прокрутити вкладки ліворуч"
 scroll_right = "Прокрутити вкладки праворуч"
 

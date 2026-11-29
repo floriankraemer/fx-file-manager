@@ -512,6 +512,13 @@ details = "Détails"
 icons = "Icônes"
 
 [tabs]
+list_all = "Lister tous les onglets"
+open = "Onglets ouverts"
+saved = "Groupes enregistrés"
+active = "actif"
+delete_saved = "Supprimer le groupe enregistré"
+count.one = "{n} onglet"
+count.other = "{n} onglets"
 scroll_left = "Faire défiler les onglets vers la gauche"
 scroll_right = "Faire défiler les onglets vers la droite"
 

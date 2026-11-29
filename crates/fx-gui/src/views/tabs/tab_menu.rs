@@ -52,7 +52,7 @@ fn move_to_group(
         ui.set_min_width(MIN_WIDTH);
         for group in others {
             let dot = theme::group_color(group.color);
-            if menu::dot_item(ui, dot, chip::display_name(group), "", false).clicked() {
+            if menu::dot_item(ui, dot, chip::display_name(&group.name), "", false).clicked() {
                 intents.push(Intent::AddToGroup {
                     tab,
                     group: group.id,

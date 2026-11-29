@@ -5,8 +5,11 @@
 //! so entries look identical wherever they appear.
 //! Never use `ui.checkbox`, `ui.radio` or a bare `Button` inside a menu.
 
+use crate::theme;
 use eframe::egui::containers::menu::SubMenuButton;
-use eframe::egui::{self, Atom, Button, Color32, Response, Stroke, Style, Ui, Vec2, pos2, vec2};
+use eframe::egui::{
+    self, Atom, Button, Color32, Label, Response, RichText, Stroke, Style, Ui, Vec2, pos2, vec2,
+};
 
 /// Padding of top-level menu bar buttons (egui's default is 2x0).
 pub const BAR_PADDING: Vec2 = vec2(8.0, 4.0);
@@ -80,6 +83,15 @@ pub fn submenu(ui: &mut Ui, label: &str, content: impl FnOnce(&mut Ui)) {
         style.spacing.button_padding = ENTRY_PADDING;
         style.spacing.item_spacing.y = ENTRY_SPACING_Y;
         SubMenuButton::new(label).ui(ui, content);
+    });
+}
+
+/// A small dimmed caption over a block of entries.
+pub fn heading(ui: &mut Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(ENTRY_PADDING.x);
+        let text = RichText::new(text).small().color(theme::dim());
+        ui.add(Label::new(text).truncate());
     });
 }
 

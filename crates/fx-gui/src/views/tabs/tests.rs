@@ -23,7 +23,7 @@ fn explorer(names: &[&str]) -> Explorer {
 /// Renders the strip inside a top panel, as the app does.
 fn harness_of(explorer: Explorer, width: f32) -> Harness<'static, Explorer> {
     let mut harness = Harness::builder()
-        .with_size(egui::vec2(width, 200.0))
+        .with_size(egui::vec2(width, 500.0))
         // Tooltips fade in over several frames.
         .with_max_steps(20)
         .build_ui_state(
@@ -435,4 +435,45 @@ fn the_group_editor_ungroups_deletes_and_closes_on_escape() {
     right_click(&mut harness, "Unnamed group");
     pick(&mut harness, "Delete group");
     assert_eq!(titles(harness.state()), ["a", "c", "d"]);
+}
+
+#[test]
+fn the_list_all_button_needs_overflow_or_saved_groups() {
+    let harness = harness();
+    assert!(harness.query_by_label("List all tabs").is_none());
+    assert!(crowded().query_by_label("List all tabs").is_some());
+}
+
+#[test]
+fn the_list_activates_open_tabs() {
+    let mut harness = crowded();
+    click(&mut harness, "List all tabs");
+    // The strip's own tab comes first; the menu's entry carries the empty hint.
+    pick(&mut harness, "bravo-folder");
+    assert_eq!(harness.state().active_index(), 1);
+}
+
+#[test]
+fn the_list_reopens_and_deletes_saved_groups() {
+    let (mut harness, group) = grouped();
+    harness.state_mut().save_and_close_group(group);
+    let a = harness.state().tabs()[0].id();
+    let other = harness.state_mut().create_group(a).unwrap();
+    harness.state_mut().rename_group(other, "Other".to_owned());
+    harness.state_mut().save_and_close_group(other);
+    harness.run();
+    click(&mut harness, "List all tabs");
+    assert!(harness.query_by_label_contains("2 tabs").is_some());
+    assert!(harness.query_by_label_contains("1 tab").is_some());
+    let delete = harness
+        .get_all_by_label("Delete saved group")
+        .last()
+        .unwrap();
+    let delete = delete.rect().center();
+    click_at(&mut harness, delete, PointerButton::Primary);
+    assert_eq!(harness.state().saved_groups().len(), 1);
+    click(&mut harness, "Work 2 tabs");
+    assert!(harness.state().saved_groups().is_empty());
+    assert_eq!(titles(harness.state()), ["d", "b", "c"]);
+    assert!(harness.query_by_label("List all tabs").is_none());
 }
