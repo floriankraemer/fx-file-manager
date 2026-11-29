@@ -237,6 +237,7 @@ fn bookmark_availability_is_checked_in_the_background() {
             },
         ],
         windows: Vec::new(),
+        ..State::default()
     };
     let mut explorer = with_state_in(dir.path(), None, dir.path(), Settings::default(), state);
     wait_bookmarks(&mut explorer);
@@ -310,6 +311,7 @@ fn session_restores_surviving_tabs_and_clamps_active() {
     let state = State {
         bookmarks: Vec::new(),
         windows: vec![saved(&[&f[0], &gone, &f[1]], 1)],
+        ..State::default()
     };
     let explorer = with_state_in(
         dir.path(),
@@ -341,6 +343,7 @@ fn cli_path_wins_over_the_session() {
     let state = State {
         bookmarks: Vec::new(),
         windows: vec![saved(&[&f[0]], 0)],
+        ..State::default()
     };
     let explorer = with_state_in(
         dir.path(),
@@ -364,6 +367,7 @@ fn restore_session_off_opens_the_fallback_and_never_writes_windows() {
             path: f[0].clone(),
         }],
         windows: vec![saved(&[&f[0]], 0)],
+        ..State::default()
     };
     let settings = Settings {
         restore_session: false,
@@ -384,6 +388,7 @@ fn fallback_when_no_saved_tab_survives() {
     let state = State {
         bookmarks: Vec::new(),
         windows: vec![saved(&[&dir.path().join("x")], 0), WindowState::default()],
+        ..State::default()
     };
     let explorer = with_state_in(dir.path(), None, dir.path(), Settings::default(), state);
     assert_eq!(explorer.window_ids().len(), 1);
@@ -423,6 +428,7 @@ fn inactive_restored_tabs_load_when_first_activated() {
     let state = State {
         bookmarks: Vec::new(),
         windows: vec![saved(&[&f[0], &f[1], &f[2]], 0)],
+        ..State::default()
     };
     let mut explorer = with_state_in(dir.path(), None, dir.path(), Settings::default(), state);
     assert!(matches!(explorer.tabs()[0].state(), LoadState::Loaded(_)));

@@ -2,6 +2,7 @@
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
+use std::path::PathBuf;
 
 /// The nine colors a group can have.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +42,16 @@ pub struct TabGroup {
     pub name: String,
     pub color: GroupColor,
     pub collapsed: bool,
+}
+
+/// A closed group kept for later: only its folders, no history or selection.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedGroup {
+    pub name: String,
+    #[serde(deserialize_with = "or_default")]
+    pub color: GroupColor,
+    pub tabs: Vec<PathBuf>,
 }
 
 /// For hand-editable files: a value that does not parse becomes the default instead of failing the file.
