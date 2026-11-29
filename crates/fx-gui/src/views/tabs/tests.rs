@@ -499,3 +499,17 @@ fn cancel_puts_a_grouped_tab_back_into_its_group() {
     assert_eq!(group_of(harness.state(), 1), Some(group));
     assert_eq!(harness.state().groups().len(), 1);
 }
+
+#[test]
+fn right_clicking_another_chip_switches_the_editor() {
+    let (mut harness, _) = grouped();
+    let a = harness.state().tabs()[0].id();
+    let other = harness.state_mut().create_group(a).unwrap();
+    harness.state_mut().rename_group(other, "Other".to_owned());
+    harness.run();
+    right_click(&mut harness, "Other");
+    right_click(&mut harness, "Work");
+    pick(&mut harness, "Ungroup tabs");
+    let names: Vec<_> = harness.state().groups().iter().map(|g| &g.name).collect();
+    assert_eq!(names, ["Other"]);
+}
