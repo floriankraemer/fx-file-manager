@@ -33,8 +33,6 @@ Limits:
 
 Tabs can be collected into named, colored groups, as in Firefox.
 
-![Tab groups, their menus and the overflowing tab strip](images/mockups/tab-groups.png)
-
 - Create a group with "Add tab to new group" in a tab's context menu or the command palette, or by dropping a tab onto the middle of another tab that is in no group.
   The group editor opens, and Cancel takes the group away again.
 - The context menu of a tab also moves it to another group, removes it from its group or closes it.
