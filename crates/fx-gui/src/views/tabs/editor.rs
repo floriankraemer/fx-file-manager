@@ -227,7 +227,8 @@ fn entries(ui: &mut Ui) -> Option<Choice> {
 fn apply(explorer: &mut Explorer, group: u64, choice: Choice, actions: &mut Vec<Action>) {
     match choice {
         Choice::Done => {}
-        Choice::Cancel | Choice::Ungroup => explorer.ungroup(group),
+        Choice::Cancel => explorer.cancel_group(group),
+        Choice::Ungroup => explorer.ungroup(group),
         Choice::NewTab => explorer.new_tab_in_group(group),
         Choice::MoveToWindow => actions.push(Action::MoveGroupToNewWindow(group)),
         Choice::SaveAndClose => explorer.save_and_close_group(group),
