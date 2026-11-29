@@ -93,10 +93,25 @@ impl Window {
         let tab = self.tabs.remove(index);
         if index < self.active {
             self.active -= 1;
-        } else {
-            self.active = self.active.min(self.tabs.len().saturating_sub(1));
+        } else if index == self.active {
+            self.active = self.successor(index);
         }
         tab
+    }
+
+    /// The tab to activate once the one at `gap` is gone: the nearest visible one, to the right first.
+    fn successor(&self, gap: usize) -> usize {
+        let shown = |&i: &usize| !self.collapsed(self.tabs[i].group());
+        let right = (gap..self.tabs.len()).find(shown);
+        right
+            .or_else(|| (0..gap).rev().find(shown))
+            .unwrap_or_else(|| gap.min(self.tabs.len().saturating_sub(1)))
+    }
+
+    fn collapsed(&self, group: Option<u64>) -> bool {
+        self.groups
+            .iter()
+            .any(|g| Some(g.id) == group && g.collapsed)
     }
 
     /// Makes tab `id` active, if it is here.

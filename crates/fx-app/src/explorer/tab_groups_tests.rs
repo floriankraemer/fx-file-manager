@@ -567,3 +567,19 @@ fn bad_saved_groups_are_dropped_without_spoiling_the_state_file() {
     assert_eq!(explorer.tabs().len(), 4);
     assert!(!dir.path().join("state.toml.corrupt").exists());
 }
+
+#[test]
+fn closing_the_active_tab_passes_over_collapsed_neighbors() {
+    let mut explorer = explorer_with("abcd");
+    let middle = group(&mut explorer, "bc");
+    explorer.toggle_group_collapsed(middle);
+    explorer.set_active(0);
+    explorer.close_tab(0);
+    assert_eq!(strip(&explorer), "[bc]D");
+    explorer.new_tab(folder('e'));
+    explorer.set_active(2);
+    explorer.close_tab(3);
+    explorer.close_tab(2);
+    // Nothing visible to the right: go left, past the group, or into it when it is all there is.
+    assert_eq!(strip(&explorer), "[bC]");
+}
