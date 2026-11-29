@@ -1,4 +1,5 @@
 use super::*;
+use crate::state::WindowState;
 use crate::tab::Tab;
 use crate::tab_groups::{GroupColor, TabGroup};
 
@@ -364,4 +365,102 @@ fn cycle_tab_skips_hidden_tabs_and_wraps() {
     explorer.set_active(2);
     explorer.cycle_tab(-1);
     assert_eq!(strip(&explorer), "A[bc]d", "leaving a collapsed group");
+}
+
+fn state_of(path: &std::path::Path) -> Explorer {
+    Explorer::with_state(
+        None,
+        folder('z'),
+        Settings::default(),
+        State::load_from(path),
+        Some(path.to_path_buf()),
+        || {},
+    )
+}
+
+/// A state file with the tabs a to d in one window, followed by `groups`.
+fn state_file(dir: &std::path::Path, groups: &str) -> PathBuf {
+    let tabs: Vec<_> = "abcd".chars().map(folder).collect();
+    let state = State {
+        windows: vec![WindowState {
+            tabs,
+            ..WindowState::default()
+        }],
+        ..State::default()
+    };
+    let path = dir.join("state.toml");
+    state.save_to(&path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let text = text.replace("groups = []\n", "");
+    std::fs::write(&path, text + groups).unwrap();
+    path
+}
+
+#[test]
+fn open_groups_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.toml");
+    let mut explorer = explorer_with("abcd");
+    explorer.state_path = Some(path.clone());
+    let g = group(&mut explorer, "bc");
+    explorer.rename_group(g, "Work".to_owned());
+    explorer.set_group_color(g, GroupColor::Cyan);
+    explorer.toggle_group_collapsed(g);
+    explorer.save_session();
+
+    let restored = state_of(&path);
+    assert_eq!(strip(&restored), "a[bc]D");
+    let [group] = restored.groups() else {
+        panic!("one group")
+    };
+    assert_eq!(group.name, "Work");
+    assert_eq!(group.color, GroupColor::Cyan);
+    assert!(group.collapsed);
+}
+
+#[test]
+fn hand_edited_groups_never_spoil_the_state_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = |body: &str| format!("[[windows.groups]]\n{body}\n");
+    let groups = [
+        entry("first = 0\nlen = 2\ncolor = \"mauve\"\nname = \"kept\""),
+        entry("first = 1\nlen = 2\nname = \"overlap\""),
+        entry("first = 3\nlen = 2\nname = \"too long\""),
+        entry("first = 2\nlen = 0\nname = \"empty\""),
+        entry("first = -1\nlen = 1\nname = \"negative\""),
+        entry("first = 9223372036854775807\nlen = 9223372036854775807"),
+        entry("first = 3\nlen = 1\ncolor = 7"),
+    ];
+    let path = state_file(dir.path(), &groups.concat());
+    let restored = state_of(&path);
+    assert_eq!(strip(&restored), "[Ab]c[d]");
+    let loaded: Vec<_> = restored
+        .groups()
+        .iter()
+        .map(|g| (g.name.as_str(), g.color))
+        .collect();
+    assert_eq!(loaded, [("kept", GroupColor::Gray), ("", GroupColor::Gray)]);
+    assert!(!dir.path().join("state.toml.corrupt").exists());
+}
+
+#[test]
+fn groups_of_the_wrong_type_are_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = state_file(dir.path(), "groups = \"none\"\n");
+    assert_eq!(state_of(&path).tabs().len(), 4);
+    assert!(!dir.path().join("state.toml.corrupt").exists());
+}
+
+#[test]
+fn a_missing_tab_folder_prunes_its_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = state_file(
+        dir.path(),
+        "[[windows.groups]]\nfirst = 1\nlen = 1\ncolor = \"red\"\n",
+    );
+    let mut explorer = state_of(&path);
+    assert_eq!(explorer.groups().len(), 1);
+    super::tests::wait_tab_checks(&mut explorer);
+    assert!(explorer.groups().is_empty());
+    check_invariant(&explorer);
 }

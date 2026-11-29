@@ -2,7 +2,9 @@
 //! A separate file keeps tab churn out of the settings file the user edits by hand.
 
 use crate::settings::{config_dir, quarantine_corrupt, warn_no_config_dir, write_atomic};
-use serde::{Deserialize, Serialize};
+use crate::tab_groups::{GroupColor, or_default};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,12 +16,26 @@ pub struct Bookmark {
     pub path: PathBuf,
 }
 
+/// An open group: the `len` tabs of its window starting at tab `first`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GroupState {
+    pub name: String,
+    #[serde(deserialize_with = "or_default")]
+    pub color: GroupColor,
+    pub collapsed: bool,
+    pub first: usize,
+    pub len: usize,
+}
+
 /// The tabs of one window.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WindowState {
     pub tabs: Vec<PathBuf>,
     pub active_tab: usize,
+    #[serde(deserialize_with = "valid_entries")]
+    pub groups: Vec<GroupState>,
 }
 
 /// Everything persisted besides the settings. Windows are in creation order; the first is the root window.
@@ -28,6 +44,19 @@ pub struct WindowState {
 pub struct State {
     pub bookmarks: Vec<Bookmark>,
     pub windows: Vec<WindowState>,
+}
+
+/// Drops the list entries that do not parse; see [`or_default`].
+fn valid_entries<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let values: Vec<toml::Value> = or_default(deserializer)?;
+    Ok(values
+        .into_iter()
+        .filter_map(|value| value.try_into().ok())
+        .collect())
 }
 
 impl State {
@@ -83,10 +112,18 @@ mod tests {
                 WindowState {
                     tabs: vec![PathBuf::from("/home/me/src"), PathBuf::from("/mnt/data")],
                     active_tab: 1,
+                    groups: vec![GroupState {
+                        name: "Work".to_owned(),
+                        color: GroupColor::Purple,
+                        collapsed: true,
+                        first: 1,
+                        len: 1,
+                    }],
                 },
                 WindowState {
                     tabs: vec![PathBuf::from("/tmp")],
                     active_tab: 0,
+                    groups: Vec::new(),
                 },
             ],
         }

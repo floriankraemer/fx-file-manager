@@ -134,7 +134,7 @@ fn with_state_in(
 }
 
 /// Waits until the startup checks of the restored tabs have been applied.
-fn wait_tab_checks(explorer: &mut Explorer) {
+pub(super) fn wait_tab_checks(explorer: &mut Explorer) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while explorer.pending_tab_checks > 0 {
         assert!(Instant::now() < deadline, "tab checks did not finish");
@@ -147,6 +147,7 @@ fn saved(tabs: &[&Path], active_tab: usize) -> WindowState {
     WindowState {
         tabs: tabs.iter().map(|p| p.to_path_buf()).collect(),
         active_tab,
+        groups: Vec::new(),
     }
 }
 

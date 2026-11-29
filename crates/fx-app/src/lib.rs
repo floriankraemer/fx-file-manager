@@ -41,7 +41,7 @@ pub use settings::{
     MAX_FONT_SIZE, MAX_ICON_SIZE, MIN_FONT_SIZE, MIN_ICON_SIZE, MIN_RESULT_CAP, SearchSettings,
     Settings, ViewMode, start_dir,
 };
-pub use state::{Bookmark, State, WindowState};
+pub use state::{Bookmark, GroupState, State, WindowState};
 pub use tab::{LoadState, Tab};
 pub use tab_groups::{GroupColor, TabGroup};
 pub use thumbnails::ThumbKey;

@@ -26,6 +26,7 @@ impl Explorer {
             for path in window.tabs {
                 self.add_tab(w, path);
             }
+            self.restore_groups(w, window.groups);
             let tabs = &mut self.windows[w];
             tabs.active = window.active_tab.min(tabs.tabs.len() - 1);
             self.ensure_loaded(w);
@@ -48,6 +49,7 @@ impl Explorer {
                 .map(|w| WindowState {
                     tabs: w.tabs.iter().map(|t| t.path().to_path_buf()).collect(),
                     active_tab: w.active,
+                    groups: w.group_states(),
                 })
                 .collect()
         } else {
