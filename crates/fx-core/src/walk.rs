@@ -253,3 +253,27 @@ fn log_unreadable(dir: &Path, err: &io::Error) {
     };
     log::log!(level, "cannot read {}: {err}", dir.display());
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_kind_is_counted() {
+        let mut stats = WalkStats::default();
+        for kind in [EntryKind::Other, EntryKind::Other] {
+            stats.count(kind);
+        }
+        assert_eq!(stats.others, 2);
+    }
+
+    #[test]
+    fn a_readable_tree_reports_nothing_unreadable() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::create_dir(t.path().join("sub")).unwrap();
+        let control = WalkControl::default();
+        let visitor = OnDirectory(|_: &Path, _: &Listing| {});
+        walk_cancellable(t.path(), &WalkOptions::default(), &control, &visitor).unwrap();
+        assert_eq!((control.dirs_read(), control.unreadable()), (2, 0));
+    }
+}

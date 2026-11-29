@@ -13,6 +13,8 @@ mod links;
 mod moves;
 mod preflight;
 mod streaming;
+#[cfg(test)]
+mod tests;
 mod two_phase;
 
 pub(crate) use backend::{Copied, FileCtx, Meter};

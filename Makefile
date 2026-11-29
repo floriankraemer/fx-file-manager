@@ -1,6 +1,11 @@
 CARGO  ?= cargo
 ARGS   ?=
 DOCKER ?= docker
+# Mutants in code this host does not compile always survive, so leave those files out.
+HOST := $(shell uname -s)
+MUTANTS_SKIP_Linux := macos.rs windows.rs windows_copy.rs std_copy.rs
+MUTANTS_SKIP_Darwin := linux.rs windows.rs windows_copy.rs std_copy.rs
+MUTANTS_EXCLUDE = $(foreach file,$(MUTANTS_SKIP_$(HOST)),--exclude '**/sys/$(file)')
 DOCKERFILE := docker/Dockerfile
 LINUX_IMAGE := fx-linux-builder
 
@@ -67,7 +72,7 @@ coverage:
 
 ## Mutation tests (needs cargo-mutants), slow: make mutants ARGS="-p fx-core"
 mutants:
-	$(CARGO) mutants $(ARGS)
+	$(CARGO) mutants $(MUTANTS_EXCLUDE) $(ARGS)
 
 ## Clippy with warnings as errors
 lint:

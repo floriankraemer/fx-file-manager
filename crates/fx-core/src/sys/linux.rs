@@ -406,4 +406,28 @@ mod tests {
         assert_eq!(kind_from_fs_magic(0xEF53), None); // ext4
         assert_eq!(kind_from_fs_magic(0x9123_683E), None); // btrfs
     }
+
+    #[test]
+    fn tmpfs_is_recognised_by_its_magic() {
+        let shm = Path::new("/dev/shm");
+        if statfs(shm).is_ok_and(|fs| fs.f_type as u64 == 0x0102_1994) {
+            assert_eq!(volume_info(shm).fs, FsKind::Tmpfs);
+        }
+    }
+
+    #[test]
+    fn block_attributes_are_read_from_sysfs() {
+        // Containers may expose no block devices.
+        let devices = std::fs::read_dir("/sys/dev/block")
+            .into_iter()
+            .flatten()
+            .flatten();
+        for device in devices {
+            let id = device.file_name().into_string().unwrap();
+            let (major, minor) = id.split_once(':').unwrap();
+            let dev = block_attr(major.parse().unwrap(), minor.parse().unwrap(), "dev");
+            assert_eq!(dev.as_deref().map(str::trim), Some(id.as_str()));
+        }
+        assert_eq!(block_attr(0, 0, "dev"), None);
+    }
 }

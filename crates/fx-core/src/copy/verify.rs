@@ -80,4 +80,11 @@ mod tests {
             io::ErrorKind::InvalidData
         );
     }
+
+    #[test]
+    fn a_read_error_is_returned_instead_of_retried() {
+        let t = tempfile::tempdir().unwrap();
+        let sh = Shared::new(Box::new(|| {}));
+        assert!(check(&sh, t.path(), t.path()).is_err());
+    }
 }

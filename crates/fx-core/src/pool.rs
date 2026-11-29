@@ -45,3 +45,16 @@ pub(crate) fn copy_pool(threads: usize) -> rayon::ThreadPool {
         .build()
         .expect("failed to build copy pool")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn work_runs_on_a_pool_of_the_requested_size() {
+        // An unusual size, so neither the caller nor rayon's global pool can pass by chance.
+        assert_eq!(run_in_pool(3, rayon::current_num_threads), 3);
+        let name = run_in_pool(3, || std::thread::current().name().map(str::to_owned));
+        assert!(name.is_some_and(|n| n.starts_with("fx-worker-")));
+    }
+}

@@ -118,3 +118,24 @@ pub fn list_dir(path: &Path, opts: &ListOptions) -> Result<Listed, ListError> {
         strategy,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_name_the_path_and_reason_and_keep_the_cause() {
+        let error = |kind| ListError::new(Path::new("p"), io::Error::new(kind, "boom"));
+        for (kind, text) in [
+            (io::ErrorKind::NotFound, "p: no such file or directory"),
+            (io::ErrorKind::PermissionDenied, "p: permission denied"),
+            (io::ErrorKind::NotADirectory, "p: not a directory"),
+        ] {
+            assert_eq!(error(kind).to_string(), text);
+            assert!(error(kind).source().is_none());
+        }
+        let other = error(io::ErrorKind::Other);
+        assert_eq!(other.to_string(), "p: boom");
+        assert_eq!(other.source().unwrap().to_string(), "boom");
+    }
+}

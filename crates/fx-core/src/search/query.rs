@@ -277,4 +277,16 @@ mod tests {
         let range = q("é").match_range("CAFé").unwrap();
         assert_eq!(&"CAFé"[range], "é");
     }
+
+    #[test]
+    fn question_mark_spans_three_and_four_byte_characters() {
+        assert!(q("a?c").matches_name("a日c".as_bytes()));
+        assert!(q("a?c").matches_name("a\u{1F600}c".as_bytes()));
+        assert!(q("ab?d").matches_name(b"abcd"));
+    }
+
+    #[test]
+    fn a_stray_lead_byte_is_one_character() {
+        assert!(q("??b").matches_name(b"\xE9ab"));
+    }
 }

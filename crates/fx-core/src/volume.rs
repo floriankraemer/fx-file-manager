@@ -239,4 +239,44 @@ mod tests {
         assert!(!none.same_volume(&VolumeInfo::unknown(None)));
         assert!(!none.same_volume(&a));
     }
+
+    #[test]
+    fn displayed_names_parse_back() {
+        use FsKind::*;
+        for fs in [
+            Btrfs, Xfs, Zfs, Ext4, Tmpfs, Apfs, Hfs, Ntfs, Refs, Fat, Exfat, Nfs, Fuse,
+        ] {
+            assert_eq!(FsKind::from_name(&fs.to_string()), fs, "{fs:?}");
+        }
+        for alias in ["ext2", "ext3"] {
+            assert_eq!(FsKind::from_name(alias), FsKind::Ext4, "{alias}");
+        }
+    }
+
+    #[test]
+    fn metadata_capabilities_per_filesystem() {
+        use FsKind::*;
+        // (filesystem, posix perms and xattrs, case insensitive, mtime step in ns)
+        for (fs, posix, folds_case, step) in [
+            (Ext4, true, false, 1),
+            (Btrfs, true, false, 1),
+            (Apfs, true, true, 1),
+            (Hfs, true, true, 1_000_000_000),
+            (Ntfs, false, true, 100),
+            (Refs, false, true, 100),
+            (Fat, false, true, 2_000_000_000),
+            (Exfat, false, true, 10_000_000),
+            (Smb, false, true, 100),
+        ] {
+            let caps = FsCaps::for_fs(fs);
+            assert_eq!((caps.posix_perms, caps.xattrs), (posix, posix), "{fs}");
+            assert_eq!(caps.case_insensitive, folds_case, "{fs}");
+            assert_eq!(caps.mtime_granularity_ns, step, "{fs}");
+        }
+    }
+
+    #[test]
+    fn fat32_files_are_limited_to_a_32_bit_size() {
+        assert_eq!(FAT32_MAX_FILE_SIZE, u64::from(u32::MAX));
+    }
 }

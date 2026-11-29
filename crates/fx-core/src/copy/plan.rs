@@ -614,4 +614,64 @@ mod tests {
         let probed = vol(1, F::Ext4, S::Ssd);
         assert!(CopyPlan::for_pair(&probed, &probed, Op::Move, 8).renames());
     }
+
+    #[test]
+    fn size_thresholds_keep_small_files_on_the_plain_path() {
+        let a = vol(1, F::Ext4, S::Ssd);
+        let [linux, windows] =
+            [Os::Linux, Os::Windows].map(|os| CopyPlan::for_pair_on(os, &a, &a, Op::Copy, 8));
+        for plan in [linux, windows] {
+            assert!(plan.buf_size >= 64 * 1024, "{plan:?}");
+            assert!(plan.large_file >= 16 << 20, "{plan:?}");
+            assert!(plan.uncached_from >= Some(plan.large_file), "{plan:?}");
+        }
+        // Unbuffered I/O on Windows starts where the large-file path does, later than on Linux.
+        assert!(windows.large_file > linux.large_file);
+        assert_eq!(windows.uncached_from, Some(windows.large_file));
+    }
+
+    #[test]
+    fn network_and_slow_clone_pairs_do_not_follow_the_core_count_or_default_buffer() {
+        let ssd = vol(1, F::Ext4, S::Ssd);
+        let net = vol(2, F::Smb, S::Network);
+        let one_core = CopyPlan::for_pair_on(Os::Linux, &ssd, &net, Op::Copy, 1);
+        let many_cores = CopyPlan::for_pair_on(Os::Linux, &ssd, &net, Op::Copy, 64);
+        assert_eq!(one_core.workers, many_cores.workers);
+        let hdd = vol(3, F::Btrfs, S::Hdd);
+        let clone = CopyPlan::for_pair_on(Os::Linux, &hdd, &hdd, Op::Copy, 8);
+        assert_eq!(clone.buf_size, 8 * MIB);
+    }
+
+    #[test]
+    fn only_a_two_phase_override_without_workers_forces_one_worker() {
+        let a = vol(1, F::Ext4, S::Ssd);
+        let planned = CopyPlan::for_pair_on(Os::Linux, &a, &a, Op::Copy, 8);
+        let with = |schedule, workers| {
+            planned
+                .with(&Overrides {
+                    schedule: Some(schedule),
+                    workers,
+                    ..Overrides::default()
+                })
+                .workers
+        };
+        assert_eq!(with(Streaming, None), planned.workers);
+        assert_eq!(with(TWO_PHASE, Some(3)), 3);
+        assert_eq!(with(TWO_PHASE, None), 1);
+    }
+
+    #[test]
+    fn disabling_reports_only_the_first_time() {
+        let cache = MethodCache::default();
+        assert!(cache.disable(Ficlone));
+        assert!(cache.disable(CopyFileRange));
+        assert!(!cache.disable(Ficlone));
+        assert!(!cache.disable(CopyFileRange));
+    }
+
+    #[test]
+    fn extent_sharing_methods_count_as_clones() {
+        let clones: Vec<_> = Method::ALL.into_iter().filter(|m| m.clones()).collect();
+        assert_eq!(clones, [Ficlone, CloneFileAt, DuplicateExtents]);
+    }
 }

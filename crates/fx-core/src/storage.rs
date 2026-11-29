@@ -101,4 +101,14 @@ mod tests {
     fn zero_cores_still_has_a_thread() {
         assert_eq!(Strategy::for_kind(StorageKind::Ssd, 0).stat_threads, 1);
     }
+
+    #[test]
+    fn every_kind_displays_a_distinct_name() {
+        use StorageKind::*;
+        let names: std::collections::HashSet<String> = [Ssd, Hdd, Network, Removable, Unknown]
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(names.len(), 5);
+    }
 }

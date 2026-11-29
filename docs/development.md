@@ -32,7 +32,12 @@ make mutants ARGS="-f crates/fx-core/src/copy/plan.rs"
 ```
 
 Results land in `mutants.out/`.
-It is a manual tool and not part of CI.
+On Linux and macOS the target skips the backend files of other operating systems.
+Platform-specific functions inside shared files are still mutated and always survive.
+Not every survivor needs a test: leave equivalent mutants, tuning constants and log output.
+It is a manual tool and not part of CI, also not with `--in-diff` on pull requests.
+Survivors that are equivalent or belong to another platform would fail such a check although nothing is wrong, and a check that is allowed to fail gets ignored.
+Run it locally on the files a change touches when that change affects copying, moving or deleting.
 
 ## Copy benchmarks
 
