@@ -126,6 +126,15 @@ mod tests {
         assert!(!is_transient(&io::ErrorKind::PermissionDenied.into()));
     }
 
+    /// ENFILE and EMFILE pass once other workers close their files.
+    #[cfg(unix)]
+    #[test]
+    fn running_out_of_descriptors_is_transient() {
+        for code in [23, 24] {
+            assert!(is_transient(&io::Error::from_raw_os_error(code)), "{code}");
+        }
+    }
+
     #[test]
     fn error_classes() {
         assert!(is_transient(&io::ErrorKind::TimedOut.into()));

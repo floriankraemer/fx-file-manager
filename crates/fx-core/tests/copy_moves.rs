@@ -55,6 +55,7 @@ fn finished_totals_match_what_was_copied() {
         let end = handle.snapshot();
         assert_eq!((end.files_total, end.files_done), (3, 3), "{schedule:?}");
         assert_eq!((end.bytes_total, end.bytes_done), (8, 8), "{schedule:?}");
+        assert!(end.bytes_complete, "{schedule:?}");
     }
 }
 

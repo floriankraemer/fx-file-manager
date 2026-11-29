@@ -310,6 +310,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_handle_pauses_and_resumes_its_transfer() {
+        let handle = TransferHandle::new(|| {});
+        handle.pause();
+        assert_eq!(handle.snapshot().state, RunState::Paused);
+        handle.resume();
+        assert_eq!(handle.snapshot().state, RunState::Running);
+    }
+
+    #[test]
     fn times_round_trip_through_system_time() {
         for t in [
             Time {

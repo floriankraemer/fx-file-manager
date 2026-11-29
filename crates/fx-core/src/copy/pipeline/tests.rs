@@ -10,7 +10,7 @@ use std::fs;
 use std::time::{Duration, SystemTime};
 
 /// Runs `f` on the job of a cross-volume style move inside `dir`.
-fn with_move_job(dir: &Path, f: impl FnOnce(&mut Job<'_>)) {
+pub(super) fn with_move_job(dir: &Path, f: impl FnOnce(&mut Job<'_>)) {
     let sh = Shared::new(Box::new(|| {}));
     let items: Vec<Arc<ItemState>> = vec![Arc::default()];
     let vol = volume_info(dir);
@@ -266,6 +266,12 @@ fn a_shortfall_is_warned_per_destination_for_the_sum_of_its_files() {
     let warned = |tops: &[Top]| space_warnings(t.path(), |job| job.early_space_check(tops));
     assert_eq!(warned(&together), 1);
     assert_eq!(warned(&apart), 0);
+    // Sizes on one destination are added up, not multiplied.
+    let small = |dst: &str| Top {
+        known_bytes: 1 << 28,
+        ..top(&src, &t.path().join(dst))
+    };
+    assert_eq!(warned(&[small("d"), small("e")]), 0);
 }
 
 #[test]
