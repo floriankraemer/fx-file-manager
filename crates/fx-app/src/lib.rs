@@ -43,7 +43,7 @@ pub use settings::{
 };
 pub use state::{Bookmark, GroupState, State, WindowState};
 pub use tab::{LoadState, Tab};
-pub use tab_groups::{GroupColor, TabGroup};
+pub use tab_groups::{GroupColor, SavedGroup, TabGroup};
 pub use thumbnails::ThumbKey;
 pub use transfers::{TransferInfo, TransferState};
 pub use tree::{Children, FolderTree, TreeNode};

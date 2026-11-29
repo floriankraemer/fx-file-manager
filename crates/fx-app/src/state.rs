@@ -2,7 +2,7 @@
 //! A separate file keeps tab churn out of the settings file the user edits by hand.
 
 use crate::settings::{config_dir, quarantine_corrupt, warn_no_config_dir, write_atomic};
-use crate::tab_groups::{GroupColor, or_default};
+use crate::tab_groups::{GroupColor, SavedGroup, or_default};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::fs;
@@ -44,6 +44,8 @@ pub struct WindowState {
 pub struct State {
     pub bookmarks: Vec<Bookmark>,
     pub windows: Vec<WindowState>,
+    #[serde(deserialize_with = "valid_entries")]
+    pub saved_groups: Vec<SavedGroup>,
 }
 
 /// Drops the list entries that do not parse; see [`or_default`].
@@ -126,6 +128,11 @@ mod tests {
                     groups: Vec::new(),
                 },
             ],
+            saved_groups: vec![SavedGroup {
+                name: "Later".to_owned(),
+                color: GroupColor::Red,
+                tabs: vec![PathBuf::from("/srv")],
+            }],
         }
     }
 
@@ -178,7 +185,7 @@ mod tests {
                     path: PathBuf::from(format!("/mnt/data/projects/folder-{i}")),
                 })
                 .collect(),
-            windows: Vec::new(),
+            ..State::default()
         };
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("state.toml");

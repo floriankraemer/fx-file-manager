@@ -176,6 +176,8 @@ impl Explorer {
             Vec::new()
         };
         let mut explorer = Self::build(settings, state, state_path, wake);
+        // A group without folders cannot be reopened; a hand edit can leave one.
+        explorer.state.saved_groups.retain(|g| !g.tabs.is_empty());
         explorer.restore_fallback = absolute(fallback.clone());
         if explorer.restore_windows(saved) == 0 {
             explorer.new_tab(start.unwrap_or(fallback));

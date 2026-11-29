@@ -3,7 +3,7 @@
 use super::{Explorer, Window, WindowId};
 use crate::state::GroupState;
 use crate::tab::Tab;
-use crate::tab_groups::{GroupColor, TabGroup};
+use crate::tab_groups::{GroupColor, SavedGroup, TabGroup};
 
 impl Explorer {
     /// The current window's groups, in no particular order; see [`Tab::group`](crate::Tab::group) for membership.
@@ -128,6 +128,56 @@ impl Explorer {
         let end = window.span(group).map_or(index, |span| span.end);
         window.relocate(index, end, Some(group));
         self.ensure_loaded(w);
+    }
+
+    /// The closed groups that can be reopened, oldest first.
+    pub fn saved_groups(&self) -> &[SavedGroup] {
+        &self.state.saved_groups
+    }
+
+    /// Like [`Explorer::delete_group`], but remembers the group's name, color and folders.
+    pub fn save_and_close_group(&mut self, group: u64) {
+        let Some(w) = self.group_window(group) else {
+            return;
+        };
+        let window = &self.windows[w];
+        let Some(record) = window.groups.iter().find(|g| g.id == group) else {
+            return;
+        };
+        let members = window.tabs.iter().filter(|t| t.group() == Some(group));
+        let saved = SavedGroup {
+            name: record.name.clone(),
+            color: record.color,
+            tabs: members.map(|t| t.path().to_path_buf()).collect(),
+        };
+        self.state.saved_groups.push(saved);
+        self.delete_group(group);
+    }
+
+    /// Opens saved group `index` at the end of the current window, activates its first tab
+    /// and forgets the saved copy. Out-of-range indices are ignored.
+    pub fn reopen_saved_group(&mut self, index: usize) {
+        if index >= self.state.saved_groups.len() {
+            return;
+        }
+        let saved = self.state.saved_groups.remove(index);
+        let w = self.current;
+        let first = self.windows[w].tabs.len();
+        let group = self.push_group(w, saved.name, saved.color);
+        for path in saved.tabs {
+            let at = self.add_tab(w, path);
+            self.windows[w].tabs[at].set_group(Some(group));
+        }
+        self.windows[w].active = first;
+        self.ensure_loaded(w);
+    }
+
+    pub fn delete_saved_group(&mut self, index: usize) {
+        if index >= self.state.saved_groups.len() {
+            return;
+        }
+        self.state.saved_groups.remove(index);
+        self.session_dirty = true;
     }
 
     /// Moves a whole group into the gap before position `gap` of window `to`, never into another group.

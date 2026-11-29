@@ -1,7 +1,7 @@
 use super::*;
 use crate::state::WindowState;
 use crate::tab::Tab;
-use crate::tab_groups::{GroupColor, TabGroup};
+use crate::tab_groups::{GroupColor, SavedGroup, TabGroup};
 
 /// An explorer with one tab per letter, each in a folder that need not exist.
 fn explorer_with(letters: &str) -> Explorer {
@@ -391,8 +391,9 @@ fn state_file(dir: &std::path::Path, groups: &str) -> PathBuf {
     let path = dir.join("state.toml");
     state.save_to(&path).unwrap();
     let text = std::fs::read_to_string(&path).unwrap();
-    let text = text.replace("groups = []\n", "");
-    std::fs::write(&path, text + groups).unwrap();
+    let kept = text.lines().filter(|line| !line.ends_with("groups = []"));
+    let kept: String = kept.map(|line| format!("{line}\n")).collect();
+    std::fs::write(&path, kept + groups).unwrap();
     path
 }
 
@@ -463,4 +464,97 @@ fn a_missing_tab_folder_prunes_its_group() {
     super::tests::wait_tab_checks(&mut explorer);
     assert!(explorer.groups().is_empty());
     check_invariant(&explorer);
+}
+
+#[test]
+fn save_and_close_then_reopen_a_group() {
+    let mut explorer = explorer_with("abcd");
+    let g = group(&mut explorer, "bc");
+    explorer.rename_group(g, "Work".to_owned());
+    explorer.set_group_color(g, GroupColor::Green);
+    explorer.toggle_group_collapsed(g);
+    explorer.session_dirty = false;
+    explorer.save_and_close_group(g);
+    explorer.save_and_close_group(999);
+    assert!(std::mem::take(&mut explorer.session_dirty));
+    assert_eq!(strip(&explorer), "aD");
+    let saved = SavedGroup {
+        name: "Work".to_owned(),
+        color: GroupColor::Green,
+        tabs: vec![folder('b'), folder('c')],
+    };
+    assert_eq!(explorer.saved_groups(), [saved]);
+
+    explorer.reopen_saved_group(7);
+    explorer.reopen_saved_group(0);
+    assert!(explorer.session_dirty);
+    assert_eq!(strip(&explorer), "ad[Bc]");
+    assert!(explorer.saved_groups().is_empty());
+    let [reopened] = explorer.groups() else {
+        panic!("one group")
+    };
+    assert_eq!(reopened.name, "Work");
+    assert_eq!(reopened.color, GroupColor::Green);
+    assert!(!reopened.collapsed);
+    assert!(explorer.active().generation() > 0, "loading");
+    assert_eq!(explorer.tabs()[3].generation(), 0, "loaded on first use");
+}
+
+#[test]
+fn save_and_close_of_every_tab_leaves_a_fresh_one() {
+    let mut explorer = explorer_with("ab");
+    let g = group(&mut explorer, "ab");
+    explorer.save_and_close_group(g);
+    assert_eq!(strip(&explorer), "B");
+    assert_eq!(explorer.saved_groups()[0].tabs.len(), 2);
+}
+
+#[test]
+fn delete_saved_group_forgets_it() {
+    let mut explorer = explorer_with("abc");
+    for letter in ["a", "b"] {
+        let g = group(&mut explorer, letter);
+        explorer.save_and_close_group(g);
+    }
+    explorer.session_dirty = false;
+    explorer.delete_saved_group(9);
+    assert!(!explorer.session_dirty);
+    explorer.delete_saved_group(0);
+    assert!(explorer.session_dirty);
+    assert_eq!(explorer.saved_groups()[0].tabs, [folder('b')]);
+}
+
+#[test]
+fn saved_groups_persist_without_session_restore() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.toml");
+    let mut explorer = explorer_with("ab");
+    explorer.settings.restore_session = false;
+    explorer.state_path = Some(path.clone());
+    let g = group(&mut explorer, "a");
+    explorer.save_and_close_group(g);
+    explorer.save_session();
+
+    let state = State::load_from(&path);
+    assert!(state.windows.is_empty());
+    assert_eq!(state.saved_groups, explorer.saved_groups());
+    assert_eq!(state_of(&path).saved_groups(), explorer.saved_groups());
+}
+
+#[test]
+fn bad_saved_groups_are_dropped_without_spoiling_the_state_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = state_file(
+        dir.path(),
+        "[[saved_groups]]\ncolor = \"mauve\"\ntabs = [\"/x\"]\n\
+         [[saved_groups]]\nname = \"no tabs\"\n\
+         [[saved_groups]]\ntabs = 4\n",
+    );
+    let explorer = state_of(&path);
+    let [saved] = explorer.saved_groups() else {
+        panic!("one saved group")
+    };
+    assert_eq!(saved.color, GroupColor::Gray);
+    assert_eq!(explorer.tabs().len(), 4);
+    assert!(!dir.path().join("state.toml.corrupt").exists());
 }
