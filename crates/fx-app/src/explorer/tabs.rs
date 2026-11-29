@@ -119,7 +119,7 @@ impl Explorer {
         self.settle_source(from);
     }
 
-    fn settle_source(&mut self, from: usize) {
+    pub(super) fn settle_source(&mut self, from: usize) {
         if self.windows[from].tabs.is_empty() {
             self.close_window(self.windows[from].id);
         } else {

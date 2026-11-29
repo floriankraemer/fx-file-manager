@@ -1,6 +1,7 @@
 //! Group membership and editing. Every operation leaves each group contiguous and non-empty.
 
-use super::Explorer;
+use super::{Explorer, WindowId};
+use crate::tab::Tab;
 use crate::tab_groups::{GroupColor, TabGroup};
 
 impl Explorer {
@@ -110,10 +111,7 @@ impl Explorer {
             let path = window.tabs[window.active].path().to_path_buf();
             self.add_tab(w, path);
         }
-        while let Some(span) = self.windows[w].span(group) {
-            self.take_tab(w, span.start);
-        }
-        self.windows[w].prune_groups();
+        self.take_group(w, group);
         self.ensure_loaded(w);
     }
 
@@ -129,6 +127,59 @@ impl Explorer {
         let end = window.span(group).map_or(index, |span| span.end);
         window.relocate(index, end, Some(group));
         self.ensure_loaded(w);
+    }
+
+    /// Moves a whole group into the gap before position `gap` of window `to`, never into another group.
+    /// An active member stays active; otherwise window `to` keeps its active tab.
+    /// A window left without tabs is closed. Unknown ids are ignored.
+    pub fn move_group(&mut self, group: u64, to: WindowId, gap: usize) {
+        let (Some(from), Some(target)) = (self.group_window(group), self.window_index(to)) else {
+            return;
+        };
+        let source = &self.windows[from];
+        let carried = source.tabs[source.active].id();
+        let kept = self.windows[target].tabs.get(self.windows[target].active);
+        let kept = kept.map(|t| t.id());
+        // Taking the members out shifts the gaps behind them to the left.
+        let ahead = if from == target {
+            let before = source.tabs.iter().take(gap);
+            before.filter(|t| t.group() == Some(group)).count()
+        } else {
+            0
+        };
+        let (record, members) = self.take_group(from, group);
+        let moved_active = members.iter().any(|t| t.id() == carried);
+        let focus = if moved_active { Some(carried) } else { kept };
+        let window = &mut self.windows[target];
+        let at = window.fit_gap(gap.min(window.tabs.len() + ahead) - ahead, None);
+        window.tabs.splice(at..at, members);
+        window.groups.extend(record);
+        if let Some(tab) = focus {
+            window.focus(tab);
+        }
+        self.ensure_loaded(target);
+        self.settle_source(from);
+    }
+
+    /// Moves a group into a window of its own and returns that window's id.
+    /// The current window does not change unless it is left without tabs.
+    pub fn move_group_to_new_window(&mut self, group: u64) -> Option<WindowId> {
+        self.group_window(group)?;
+        let w = self.push_window();
+        let window = self.windows[w].id;
+        self.move_group(group, window, 0);
+        Some(window)
+    }
+
+    /// Detaches a group and its tabs from window `w`.
+    fn take_group(&mut self, w: usize, group: u64) -> (Option<TabGroup>, Vec<Tab>) {
+        let mut members = Vec::new();
+        while let Some(span) = self.windows[w].span(group) {
+            members.push(self.take_tab(w, span.start));
+        }
+        let groups = &mut self.windows[w].groups;
+        let record = groups.iter().position(|g| g.id == group);
+        (record.map(|i| groups.remove(i)), members)
     }
 
     /// Registers a group in window `w`; the caller must give it a member.
