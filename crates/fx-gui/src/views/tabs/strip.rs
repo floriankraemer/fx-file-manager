@@ -3,10 +3,11 @@
 use super::intent::Intent;
 use super::layout::{self, Item};
 use super::overflow::{self, BUTTON, GAP};
-use super::{chip, tab, tab_menu};
+use super::{chip, list, tab, tab_menu};
 use crate::command::{Command, tip};
 use crate::views::menu::bar_button;
 use crate::views::tab_drag::{self, Dragged, DraggedItem, Slot, Span, Strip};
+use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{
     self, Align, DragAndDrop, Id, PointerButton, Rect, Response, Sense, Ui, UiBuilder, pos2, vec2,
 };
@@ -20,6 +21,8 @@ const TAB_HEIGHT: f32 = 28.0;
 struct Plan {
     items: Vec<(Item, f32)>,
     scrolls: bool,
+    /// Whether the "List all tabs" button shows.
+    lists: bool,
     /// The area the chips and tabs are shown in.
     view: Rect,
 }
@@ -44,22 +47,27 @@ fn plan(ui: &Ui, explorer: &Explorer, row: Rect) -> Plan {
     let is_tab = |item: &Item| matches!(item, Item::Tab(_));
     let chips: f32 = items.iter().filter(|i| !is_tab(&i.0)).map(|i| i.1).sum();
     let natural: Vec<f32> = items.iter().filter(|i| is_tab(&i.0)).map(|i| i.1).collect();
-    let taken = chips + GAP * items.len() as f32 + BUTTON;
+    let side = BUTTON + GAP;
+    let saved = !explorer.saved_groups().is_empty();
+    // "List all tabs" always shows once the strip scrolls, and before that only for saved groups.
+    let list = if saved { side } else { 0.0 };
+    let taken = chips + GAP * items.len() as f32 + BUTTON + list;
     let fit = layout::fit(&natural, row.width() - taken);
     let tabs = items.iter_mut().filter(|i| is_tab(&i.0));
     for ((_, width), fitted) in tabs.zip(fit.widths) {
         *width = fitted;
     }
-    let view = if fit.scrolls {
-        // An arrow on the left; an arrow and "+" on the right.
-        let side = BUTTON + GAP;
-        Rect::from_x_y_ranges(row.left() + side..=row.right() - 2.0 * side, row.y_range())
+    let (left, right) = if fit.scrolls {
+        // An arrow on the left; an arrow, "+" and "List all tabs" on the right.
+        (side, 3.0 * side)
     } else {
-        row
+        (0.0, list)
     };
+    let view = Rect::from_x_y_ranges(row.left() + left..=row.right() - right, row.y_range());
     Plan {
         items,
         scrolls: fit.scrolls,
+        lists: fit.scrolls || saved,
         view,
     }
 }
@@ -82,20 +90,38 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, intents: &mut Vec<Intent>) -> Vec<
             new_tab_button(ui, area.right_top() - vec2(BUTTON, 0.0), intents);
         }
     });
-    if plan.scrolls {
-        let plus = overflow::button_rect(row, row.right());
-        let right = overflow::button_rect(row, plus.left() - GAP);
-        let left = overflow::button_rect(row, row.left() + BUTTON);
-        overflow::arrows(ui, left, right, &output);
-        new_tab_button(ui, plus.min, intents);
-    }
+    pinned_buttons(ui, explorer, row, &plan, &output, intents);
     let slots: Vec<Slot> = slots.into_iter().map(|(_, slot)| slot).collect();
     record(ui, explorer, row, &plan, slots.clone());
     slots
 }
 
+/// The buttons beside the scrolled part: arrows and "+" once it scrolls, and "List all tabs".
+fn pinned_buttons(
+    ui: &mut Ui,
+    explorer: &Explorer,
+    row: Rect,
+    plan: &Plan,
+    output: &ScrollAreaOutput<()>,
+    intents: &mut Vec<Intent>,
+) {
+    let mut edge = row.right();
+    if plan.lists {
+        list::button(ui, overflow::button_rect(row, edge), explorer, intents);
+        edge -= BUTTON + GAP;
+    }
+    if !plan.scrolls {
+        return;
+    }
+    let plus = overflow::button_rect(row, edge);
+    let right = overflow::button_rect(row, plus.left() - GAP);
+    let left = overflow::button_rect(row, row.left() + BUTTON);
+    overflow::arrows(ui, left, right, output);
+    new_tab_button(ui, plus.min, intents);
+}
+
 fn record(ui: &Ui, explorer: &Explorer, row: Rect, plan: &Plan, slots: Vec<Slot>) {
-    // The whole width of the panel takes a drop, not only the part the tabs cover.
+    // Unless it scrolls, the whole width of the panel takes a drop, not only the part the tabs cover.
     let rect = Rect::from_x_y_ranges(ui.max_rect().x_range(), row.y_range());
     let strip = Strip {
         rect,

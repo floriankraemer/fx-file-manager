@@ -512,6 +512,13 @@ details = "Details"
 icons = "Symbole"
 
 [tabs]
+list_all = "Alle Tabs auflisten"
+open = "Offene Tabs"
+saved = "Gespeicherte Gruppen"
+active = "aktiv"
+delete_saved = "Gespeicherte Gruppe löschen"
+count.one = "{n} Tab"
+count.other = "{n} Tabs"
 scroll_left = "Tabs nach links scrollen"
 scroll_right = "Tabs nach rechts scrollen"
 

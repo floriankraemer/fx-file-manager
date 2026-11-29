@@ -21,12 +21,12 @@ const LINE: f32 = 2.0;
 /// How much shorter than the chip the line under a lone chip is on each side.
 const LINE_INSET: f32 = 4.0;
 
-/// The name of `group` as shown in lists, menus and to assistive tech.
-pub fn display_name(group: &TabGroup) -> &str {
-    if group.name.is_empty() {
+/// A group's name as shown in lists, menus and to assistive tech.
+pub fn display_name(name: &str) -> &str {
+    if name.is_empty() {
         t("tab_group.unnamed")
     } else {
-        &group.name
+        name
     }
 }
 
@@ -55,7 +55,7 @@ pub fn show(ui: &mut Ui, slot: Rect, group: &TabGroup) -> Response {
     let rect = Rect::from_center_size(slot.center(), vec2(slot.width(), height));
     let id = ui.scope_id().with(("chip", group.id));
     let response = ui.interact(rect, id, Sense::click_and_drag());
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, display_name(group)));
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, display_name(&group.name)));
     let corner = if named { 6.0 } else { 4.0 };
     let fill = theme::group_color(group.color);
     ui.painter().rect_filled(rect, corner, fill);
