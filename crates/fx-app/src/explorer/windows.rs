@@ -1,8 +1,10 @@
 use super::{Explorer, REVALIDATE_INTERVAL};
 use crate::tab::Tab;
+use crate::tab_groups::TabGroup;
 use crate::tree::FolderTree;
 use crate::view::DirView;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -17,6 +19,7 @@ pub(super) struct Window {
     pub(super) id: WindowId,
     pub(super) tabs: Vec<Tab>,
     pub(super) active: usize,
+    pub(super) groups: Vec<TabGroup>,
     pub(super) tree: FolderTree,
     /// Listings of the active folder's subfolders; only an optimistic first paint, a fresh load always follows.
     pub(super) preloaded: HashMap<PathBuf, DirView>,
@@ -36,6 +39,7 @@ impl Window {
             id,
             tabs: Vec::new(),
             active: 0,
+            groups: Vec::new(),
             tree: FolderTree::default(),
             preloaded: HashMap::new(),
             preload_gen: Arc::new(AtomicU64::new(0)),
@@ -43,6 +47,81 @@ impl Window {
             stat_in_flight: None,
             next_tick: Instant::now() + REVALIDATE_INTERVAL,
         }
+    }
+}
+
+/// Tab list edits that keep the `active` index and the group invariant right.
+impl Window {
+    pub(super) fn position(&self, tab: u64) -> Option<usize> {
+        self.tabs.iter().position(|t| t.id() == tab)
+    }
+
+    pub(super) fn has_group(&self, group: u64) -> bool {
+        self.groups.iter().any(|g| g.id == group)
+    }
+
+    /// The positions of `group`'s members, if it has any.
+    pub(super) fn span(&self, group: u64) -> Option<Range<usize>> {
+        let member = |t: &Tab| t.group() == Some(group);
+        let start = self.tabs.iter().position(member)?;
+        let end = self.tabs.iter().rposition(member)? + 1;
+        Some(start..end)
+    }
+
+    /// The gap nearest to `gap` where a tab of `group` keeps every group contiguous:
+    /// inside or beside its own members, otherwise never between the members of another group.
+    pub(super) fn fit_gap(&self, gap: usize, group: Option<u64>) -> usize {
+        let gap = gap.min(self.tabs.len());
+        match group.and_then(|g| self.span(g)) {
+            Some(span) => gap.clamp(span.start, span.end),
+            None => self.leave_group(gap),
+        }
+    }
+
+    fn leave_group(&self, gap: usize) -> usize {
+        let group_at = |i: usize| self.tabs.get(i).and_then(Tab::group);
+        match group_at(gap) {
+            Some(g) if gap > 0 && group_at(gap - 1) == Some(g) => {
+                self.span(g).map_or(gap, |span| span.end)
+            }
+            _ => gap,
+        }
+    }
+
+    /// Takes tab `index` out; the same tab stays active unless it was the one taken.
+    pub(super) fn detach(&mut self, index: usize) -> Tab {
+        let tab = self.tabs.remove(index);
+        if index < self.active {
+            self.active -= 1;
+        } else {
+            self.active = self.active.min(self.tabs.len().saturating_sub(1));
+        }
+        tab
+    }
+
+    /// Makes tab `id` active, if it is here.
+    pub(super) fn focus(&mut self, id: u64) {
+        if let Some(index) = self.position(id) {
+            self.active = index;
+        }
+    }
+
+    /// Moves tab `index` into `group`, as near as that allows to the gap `gap` counted without it.
+    /// The active tab stays the same.
+    pub(super) fn relocate(&mut self, index: usize, gap: usize, group: Option<u64>) {
+        let active = self.tabs[self.active].id();
+        let mut tab = self.tabs.remove(index);
+        tab.set_group(group);
+        let at = self.fit_gap(gap, group);
+        self.tabs.insert(at, tab);
+        self.focus(active);
+    }
+
+    /// Drops the groups that lost their last member.
+    pub(super) fn prune_groups(&mut self) {
+        let tabs = &self.tabs;
+        self.groups
+            .retain(|g| tabs.iter().any(|t| t.group() == Some(g.id)));
     }
 }
 
@@ -75,7 +154,7 @@ impl Explorer {
         if self.windows.len() <= 1 {
             return;
         }
-        let Some(index) = self.windows.iter().position(|w| w.id == id) else {
+        let Some(index) = self.window_index(id) else {
             return;
         };
         let current_id = self.win().id;
@@ -87,6 +166,10 @@ impl Explorer {
             .iter()
             .position(|w| w.id == current_id)
             .unwrap_or(0);
+    }
+
+    pub(super) fn window_index(&self, id: WindowId) -> Option<usize> {
+        self.windows.iter().position(|w| w.id == id)
     }
 
     /// All windows in creation order.
@@ -107,7 +190,7 @@ impl Explorer {
 
     /// Makes `id` the window the rest of the API acts on. Unknown ids are ignored.
     pub fn set_window(&mut self, id: WindowId) {
-        if let Some(index) = self.windows.iter().position(|w| w.id == id) {
+        if let Some(index) = self.window_index(id) {
             self.current = index;
         }
     }

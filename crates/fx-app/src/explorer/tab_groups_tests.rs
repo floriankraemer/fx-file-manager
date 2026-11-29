@@ -1,0 +1,275 @@
+use super::*;
+use crate::tab::Tab;
+use crate::tab_groups::{GroupColor, TabGroup};
+
+/// An explorer with one tab per letter, each in a folder that need not exist.
+fn explorer_with(letters: &str) -> Explorer {
+    let mut explorer = Explorer::new(folder('a'), || {});
+    explorer.state_path = None;
+    for letter in letters.chars().skip(1) {
+        explorer.new_tab(folder(letter));
+    }
+    explorer
+}
+
+fn folder(letter: char) -> PathBuf {
+    std::env::temp_dir()
+        .join("fx-tab-groups")
+        .join(letter.to_string())
+}
+
+fn id(explorer: &Explorer, letter: char) -> u64 {
+    let path = folder(letter);
+    let mut tabs = explorer.windows.iter().flat_map(|w| &w.tabs);
+    tabs.find(|t| t.path() == path).unwrap().id()
+}
+
+fn letter(path: &std::path::Path) -> String {
+    path.file_name().unwrap().to_string_lossy().into_owned()
+}
+
+/// The current window as text: members of a group in brackets, the active tab upper case.
+fn strip(explorer: &Explorer) -> String {
+    let mut out = String::new();
+    let mut open = None;
+    for (i, tab) in explorer.tabs().iter().enumerate() {
+        if tab.group() != open {
+            out.push_str(if open.is_some() { "]" } else { "" });
+            out.push_str(if tab.group().is_some() { "[" } else { "" });
+            open = tab.group();
+        }
+        let name = letter(tab.path());
+        let active = i == explorer.active_index();
+        out.push_str(&if active { name.to_uppercase() } else { name });
+    }
+    out.push_str(if open.is_some() { "]" } else { "" });
+    check_invariant(explorer);
+    out
+}
+
+fn check_invariant(explorer: &Explorer) {
+    for window in &explorer.windows {
+        assert!(window.active < window.tabs.len(), "active out of range");
+        let mut runs: Vec<_> = window.tabs.iter().map(Tab::group).collect();
+        runs.dedup();
+        let mut grouped: Vec<u64> = runs.into_iter().flatten().collect();
+        grouped.sort_unstable();
+        let mut known: Vec<u64> = window.groups.iter().map(|g| g.id).collect();
+        known.sort_unstable();
+        assert_eq!(grouped, known, "split, empty or unknown group");
+    }
+}
+
+/// Puts the tabs named by `letters` into one new group.
+fn group(explorer: &mut Explorer, letters: &str) -> u64 {
+    let mut chars = letters.chars();
+    let first = id(explorer, chars.next().unwrap());
+    let group = explorer.create_group(first).unwrap();
+    for letter in chars {
+        let tab = id(explorer, letter);
+        explorer.add_to_group(tab, group);
+    }
+    group
+}
+
+#[test]
+fn create_group_wraps_one_tab_and_picks_an_unused_color() {
+    let mut explorer = explorer_with("abc");
+    let first = group(&mut explorer, "a");
+    let second = group(&mut explorer, "b");
+    assert_ne!(first, second);
+    assert_eq!(strip(&explorer), "[a][b]C");
+    let colors: Vec<_> = explorer.groups().iter().map(|g| g.color).collect();
+    assert_eq!(colors, [GroupColor::Blue, GroupColor::Purple]);
+    assert_eq!(explorer.create_group(999), None);
+}
+
+#[test]
+fn create_group_from_a_grouped_tab_takes_it_out_without_splitting() {
+    let mut explorer = explorer_with("abcd");
+    group(&mut explorer, "abc");
+    let b = id(&explorer, 'b');
+    explorer.create_group(b).unwrap();
+    assert_eq!(strip(&explorer), "[ac][b]D");
+}
+
+#[test]
+fn add_to_group_appends_and_keeps_the_active_tab() {
+    let mut explorer = explorer_with("abcd");
+    explorer.set_active(1);
+    let g = group(&mut explorer, "c");
+    let (a, d) = (id(&explorer, 'a'), id(&explorer, 'd'));
+    explorer.add_to_group(a, g);
+    assert_eq!(strip(&explorer), "B[ca]d");
+    explorer.add_to_group(d, g);
+    explorer.add_to_group(d, g);
+    explorer.add_to_group(d, 999);
+    assert_eq!(strip(&explorer), "B[cad]");
+}
+
+#[test]
+fn group_tabs_drops_one_tab_onto_another() {
+    let mut explorer = explorer_with("abcd");
+    let (a, b, c) = (id(&explorer, 'a'), id(&explorer, 'b'), id(&explorer, 'c'));
+    assert_eq!(explorer.group_tabs(a, a), None);
+    assert_eq!(explorer.group_tabs(999, a), None);
+    assert!(explorer.group_tabs(a, c).is_some());
+    assert_eq!(strip(&explorer), "b[cA]d");
+    assert_eq!(explorer.group_tabs(b, c), None, "target already grouped");
+    assert_eq!(strip(&explorer), "b[cA]d");
+}
+
+#[test]
+fn group_tabs_across_windows_closes_an_emptied_source() {
+    let mut explorer = explorer_with("a");
+    let first = explorer.window();
+    let second = explorer.open_window(folder('b'));
+    let (a, b) = (id(&explorer, 'a'), id(&explorer, 'b'));
+    assert!(explorer.group_tabs(a, b).is_some());
+    assert_eq!(explorer.window_ids(), [second]);
+    assert_ne!(explorer.window(), first);
+    assert_eq!(strip(&explorer), "[bA]");
+}
+
+#[test]
+fn remove_from_group_puts_the_tab_after_the_group() {
+    let mut explorer = explorer_with("abcd");
+    group(&mut explorer, "abc");
+    explorer.set_active(1);
+    let b = id(&explorer, 'b');
+    explorer.remove_from_group(b);
+    assert_eq!(strip(&explorer), "[ac]Bd");
+    explorer.remove_from_group(b);
+    assert_eq!(strip(&explorer), "[ac]Bd");
+    for letter in ['c', 'a'] {
+        let tab = id(&explorer, letter);
+        explorer.remove_from_group(tab);
+    }
+    assert_eq!(strip(&explorer), "acBd");
+    assert!(explorer.groups().is_empty(), "empty group pruned");
+}
+
+#[test]
+fn rename_recolor_collapse_and_ungroup() {
+    let mut explorer = explorer_with("abc");
+    let g = group(&mut explorer, "ab");
+    explorer.session_dirty = false;
+    explorer.rename_group(g, "Work ".to_owned());
+    assert!(std::mem::take(&mut explorer.session_dirty));
+    explorer.set_group_color(g, GroupColor::Red);
+    assert!(std::mem::take(&mut explorer.session_dirty));
+    explorer.toggle_group_collapsed(g);
+    assert!(std::mem::take(&mut explorer.session_dirty));
+    let expected = TabGroup {
+        id: g,
+        name: "Work ".to_owned(),
+        color: GroupColor::Red,
+        collapsed: true,
+    };
+    assert_eq!(explorer.groups(), [expected]);
+    explorer.ungroup(g);
+    assert!(explorer.session_dirty);
+    assert_eq!(strip(&explorer), "abC");
+    assert!(explorer.groups().is_empty());
+}
+
+#[test]
+fn collapsed_members_are_hidden_except_the_active_tab() {
+    let mut explorer = explorer_with("abc");
+    let g = group(&mut explorer, "ab");
+    explorer.set_active(1);
+    assert!(!explorer.tab_hidden(0));
+    explorer.toggle_group_collapsed(g);
+    assert!(explorer.tab_hidden(0));
+    assert!(!explorer.tab_hidden(1), "active");
+    assert!(!explorer.tab_hidden(2), "ungrouped");
+    assert!(!explorer.tab_hidden(9));
+}
+
+#[test]
+fn delete_group_removes_its_tabs_and_keeps_the_active_one() {
+    let mut explorer = explorer_with("abcd");
+    let g = group(&mut explorer, "bc");
+    explorer.delete_group(g);
+    assert_eq!(strip(&explorer), "aD");
+}
+
+#[test]
+fn delete_group_holding_every_tab_leaves_a_fresh_one() {
+    let mut explorer = explorer_with("ab");
+    let g = group(&mut explorer, "ab");
+    let old = [id(&explorer, 'a'), id(&explorer, 'b')];
+    explorer.delete_group(g);
+    assert_eq!(strip(&explorer), "B");
+    assert!(!old.contains(&explorer.active().id()));
+    assert_eq!(explorer.active().group(), None);
+    assert!(explorer.active().generation() > 0, "loading");
+}
+
+#[test]
+fn new_tab_in_group_goes_after_the_last_member() {
+    let mut explorer = explorer_with("abc");
+    let g = group(&mut explorer, "ab");
+    explorer.new_tab_in_group(g);
+    explorer.new_tab_in_group(999);
+    assert_eq!(strip(&explorer), "[abC]c");
+    assert!(explorer.active().generation() > 0, "loading");
+}
+
+#[test]
+fn closing_the_last_member_prunes_the_group() {
+    let mut explorer = explorer_with("ab");
+    group(&mut explorer, "a");
+    explorer.close_tab(0);
+    assert_eq!(strip(&explorer), "B");
+    assert!(explorer.groups().is_empty());
+}
+
+#[test]
+fn move_tab_joins_and_leaves_groups() {
+    let mut explorer = explorer_with("abcd");
+    let g = group(&mut explorer, "bc");
+    let (window, a) = (explorer.window(), id(&explorer, 'a'));
+    explorer.move_tab(a, window, 2, Some(g));
+    assert_eq!(strip(&explorer), "[bAc]d");
+    explorer.move_tab(a, window, 4, None);
+    assert_eq!(strip(&explorer), "[bc]dA");
+}
+
+#[test]
+fn move_tab_repairs_inconsistent_drops() {
+    let mut explorer = explorer_with("abcde");
+    let g = group(&mut explorer, "bcd");
+    let window = explorer.window();
+    let (a, e) = (id(&explorer, 'a'), id(&explorer, 'e'));
+    explorer.move_tab(e, window, 2, None);
+    assert_eq!(strip(&explorer), "a[bcd]E", "never splits a group");
+    explorer.move_tab(a, window, 5, Some(g));
+    assert_eq!(strip(&explorer), "[bcdA]e", "stays with its group");
+    explorer.move_tab(e, window, 0, Some(999));
+    assert_eq!(strip(&explorer), "E[bcda]", "unknown group");
+}
+
+#[test]
+fn move_tab_keeps_the_group_of_its_only_member() {
+    let mut explorer = explorer_with("abcd");
+    let g = group(&mut explorer, "a");
+    group(&mut explorer, "cd");
+    let (window, a) = (explorer.window(), id(&explorer, 'a'));
+    explorer.move_tab(a, window, 3, Some(g));
+    assert_eq!(strip(&explorer), "b[cd][A]");
+    assert_eq!(explorer.groups().len(), 2);
+}
+
+#[test]
+fn move_tab_to_another_window_ignores_a_foreign_group() {
+    let mut explorer = explorer_with("ab");
+    let g = group(&mut explorer, "a");
+    let second = explorer.open_window(folder('c'));
+    let a = id(&explorer, 'a');
+    explorer.move_tab(a, second, 0, Some(g));
+    assert_eq!(strip(&explorer), "B");
+    assert!(explorer.groups().is_empty());
+    explorer.set_window(second);
+    assert_eq!(strip(&explorer), "Ac");
+}

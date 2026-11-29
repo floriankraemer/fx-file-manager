@@ -1,0 +1,169 @@
+//! Group membership and editing. Every operation leaves each group contiguous and non-empty.
+
+use super::Explorer;
+use crate::tab_groups::{GroupColor, TabGroup};
+
+impl Explorer {
+    /// The current window's groups, in no particular order; see [`Tab::group`](crate::Tab::group) for membership.
+    pub fn groups(&self) -> &[TabGroup] {
+        &self.win().groups
+    }
+
+    /// True for a member of a collapsed group, unless it is the active tab.
+    pub fn tab_hidden(&self, index: usize) -> bool {
+        let w = self.win();
+        let Some(group) = w.tabs.get(index).and_then(|t| t.group()) else {
+            return false;
+        };
+        index != w.active && w.groups.iter().any(|g| g.id == group && g.collapsed)
+    }
+
+    /// Puts tab `tab` alone into a new unnamed group, leaving any group it was in.
+    /// Returns the group's id, or `None` for an unknown tab.
+    pub fn create_group(&mut self, tab: u64) -> Option<u64> {
+        let (w, index) = self.find_tab(tab)?;
+        let color = self.unused_color(w);
+        let id = self.push_group(w, String::new(), color);
+        let window = &mut self.windows[w];
+        window.relocate(index, index, Some(id));
+        window.prune_groups();
+        Some(id)
+    }
+
+    /// Groups `tab` with the ungrouped tab `onto`, as dropping the one on the other does:
+    /// `tab` moves right behind `onto`, from another window if need be, and becomes active.
+    pub fn group_tabs(&mut self, tab: u64, onto: u64) -> Option<u64> {
+        let (w, index) = self.find_tab(onto)?;
+        let grouped = self.windows[w].tabs[index].group().is_some();
+        if tab == onto || grouped || self.find_tab(tab).is_none() {
+            return None;
+        }
+        let group = self.create_group(onto)?;
+        self.move_tab(tab, self.windows[w].id, index + 1, Some(group));
+        Some(group)
+    }
+
+    /// Moves a tab to the end of a group of the same window. Anything else is ignored.
+    pub fn add_to_group(&mut self, tab: u64, group: u64) {
+        let Some((w, index)) = self.find_tab(tab) else {
+            return;
+        };
+        let window = &mut self.windows[w];
+        let Some(span) = window.span(group) else {
+            return;
+        };
+        if window.tabs[index].group() == Some(group) {
+            return;
+        }
+        // The end of the group shifts left when the tab is taken from before it.
+        window.relocate(index, span.end - usize::from(index < span.end), Some(group));
+        window.prune_groups();
+        self.session_dirty = true;
+    }
+
+    /// Takes a tab out of its group and puts it right behind the group.
+    pub fn remove_from_group(&mut self, tab: u64) {
+        let Some((w, index)) = self.find_tab(tab) else {
+            return;
+        };
+        let window = &mut self.windows[w];
+        let Some(span) = window.tabs[index].group().and_then(|g| window.span(g)) else {
+            return;
+        };
+        window.relocate(index, span.end - 1, None);
+        window.prune_groups();
+        self.session_dirty = true;
+    }
+
+    pub fn rename_group(&mut self, group: u64, name: String) {
+        self.edit_group(group, |g| g.name = name);
+    }
+
+    pub fn set_group_color(&mut self, group: u64, color: GroupColor) {
+        self.edit_group(group, |g| g.color = color);
+    }
+
+    pub fn toggle_group_collapsed(&mut self, group: u64) {
+        self.edit_group(group, |g| g.collapsed = !g.collapsed);
+    }
+
+    /// Dissolves the group; its tabs stay where they are.
+    pub fn ungroup(&mut self, group: u64) {
+        let Some(w) = self.group_window(group) else {
+            return;
+        };
+        let window = &mut self.windows[w];
+        for tab in window.tabs.iter_mut().filter(|t| t.group() == Some(group)) {
+            tab.set_group(None);
+        }
+        window.prune_groups();
+        self.session_dirty = true;
+    }
+
+    /// Closes the group with all its tabs. A window that would be left empty gets a fresh tab first.
+    pub fn delete_group(&mut self, group: u64) {
+        let Some(w) = self.group_window(group) else {
+            return;
+        };
+        let window = &self.windows[w];
+        if window.tabs.iter().all(|t| t.group() == Some(group)) {
+            let path = window.tabs[window.active].path().to_path_buf();
+            self.add_tab(w, path);
+        }
+        while let Some(span) = self.windows[w].span(group) {
+            self.take_tab(w, span.start);
+        }
+        self.windows[w].prune_groups();
+        self.ensure_loaded(w);
+    }
+
+    /// Opens an active tab at the end of the group, on the folder its window shows.
+    pub fn new_tab_in_group(&mut self, group: u64) {
+        let Some(w) = self.group_window(group) else {
+            return;
+        };
+        let window = &self.windows[w];
+        let path = window.tabs[window.active].path().to_path_buf();
+        let index = self.add_tab(w, path);
+        let window = &mut self.windows[w];
+        let end = window.span(group).map_or(index, |span| span.end);
+        window.relocate(index, end, Some(group));
+        self.ensure_loaded(w);
+    }
+
+    /// Registers a group in window `w`; the caller must give it a member.
+    fn push_group(&mut self, w: usize, name: String, color: GroupColor) -> u64 {
+        let id = self.next_group_id;
+        self.next_group_id += 1;
+        self.windows[w].groups.push(TabGroup {
+            id,
+            name,
+            color,
+            collapsed: false,
+        });
+        self.session_dirty = true;
+        id
+    }
+
+    fn unused_color(&self, w: usize) -> GroupColor {
+        let groups = &self.windows[w].groups;
+        GroupColor::ALL
+            .into_iter()
+            .find(|&color| groups.iter().all(|g| g.color != color))
+            .unwrap_or(GroupColor::Blue)
+    }
+
+    /// The index of the window holding `group`.
+    fn group_window(&self, group: u64) -> Option<usize> {
+        self.windows.iter().position(|w| w.has_group(group))
+    }
+
+    fn edit_group(&mut self, group: u64, edit: impl FnOnce(&mut TabGroup)) {
+        let mut groups = self.windows.iter_mut().flat_map(|w| &mut w.groups);
+        let Some(found) = groups.find(|g| g.id == group) else {
+            return;
+        };
+        edit(found);
+        self.session_dirty = true;
+    }
+}
