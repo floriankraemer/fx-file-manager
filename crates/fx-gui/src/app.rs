@@ -375,8 +375,8 @@ fn run_on_explorer(ex: &mut Explorer, command: Command, row: usize) -> bool {
     match command {
         Command::NewTab => ex.new_tab(ex.active().path().to_path_buf()),
         Command::CloseTab => ex.close_tab(ex.active_index()),
-        Command::NextTab => cycle_tab(ex, 1),
-        Command::PrevTab => cycle_tab(ex, -1),
+        Command::NextTab => ex.cycle_tab(1),
+        Command::PrevTab => ex.cycle_tab(-1),
         Command::Refresh => ex.refresh(),
         Command::Back => ex.back(),
         Command::Forward => ex.forward(),
@@ -392,14 +392,6 @@ fn run_on_explorer(ex: &mut Explorer, command: Command, row: usize) -> bool {
         _ => {}
     }
     false
-}
-
-fn cycle_tab(ex: &mut Explorer, step: isize) {
-    let n = ex.tabs().len() as isize;
-    if n == 0 {
-        return;
-    }
-    ex.set_active((ex.active_index() as isize + step).rem_euclid(n) as usize);
 }
 
 /// Executes the actions that only touch the explorer.

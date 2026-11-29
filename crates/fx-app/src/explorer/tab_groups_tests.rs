@@ -348,3 +348,20 @@ fn move_group_to_new_window_returns_its_id() {
     assert!(explorer.active().generation() > 0, "loading");
     assert_eq!(explorer.move_group_to_new_window(999), None);
 }
+
+#[test]
+fn cycle_tab_skips_hidden_tabs_and_wraps() {
+    let mut explorer = explorer_with("abcd");
+    let g = group(&mut explorer, "bc");
+    explorer.toggle_group_collapsed(g);
+    explorer.set_active(0);
+    explorer.cycle_tab(1);
+    assert_eq!(strip(&explorer), "a[bc]D");
+    explorer.cycle_tab(1);
+    assert_eq!(strip(&explorer), "A[bc]d");
+    explorer.cycle_tab(-1);
+    assert_eq!(strip(&explorer), "a[bc]D");
+    explorer.set_active(2);
+    explorer.cycle_tab(-1);
+    assert_eq!(strip(&explorer), "A[bc]d", "leaving a collapsed group");
+}

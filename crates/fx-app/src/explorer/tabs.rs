@@ -35,6 +35,17 @@ impl Explorer {
         self.ensure_loaded(self.current);
     }
 
+    /// Switches `step` tabs to the right (negative: left), wrapping around and passing over hidden tabs.
+    pub fn cycle_tab(&mut self, step: isize) {
+        let active = self.active_index();
+        // The active tab is never hidden, so it is always found.
+        let shown: Vec<usize> = (0..self.tabs().len())
+            .filter(|&i| !self.tab_hidden(i))
+            .collect();
+        let at = shown.iter().position(|&i| i == active).unwrap_or(0) as isize;
+        self.set_active(shown[(at + step).rem_euclid(shown.len() as isize) as usize]);
+    }
+
     /// Starts the first load of window `w`'s active tab if it was restored without one.
     pub(super) fn ensure_loaded(&mut self, w: usize) {
         let window = &self.windows[w];
