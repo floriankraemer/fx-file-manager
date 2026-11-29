@@ -477,3 +477,14 @@ fn the_list_reopens_and_deletes_saved_groups() {
     assert_eq!(titles(harness.state()), ["d", "b", "c"]);
     assert!(harness.query_by_label("List all tabs").is_none());
 }
+
+#[test]
+fn only_cut_off_tabs_carry_their_full_path() {
+    // egui names the tab's own node after its tooltip.
+    let has_path = |harness: &Harness<'_, Explorer>| {
+        let path = harness.state().active().path().display().to_string();
+        harness.query_all_by_label(&path).next().is_some()
+    };
+    assert!(has_path(&crowded()));
+    assert!(!has_path(&harness()));
+}
