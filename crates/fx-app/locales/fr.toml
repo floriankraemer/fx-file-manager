@@ -513,3 +513,6 @@ icons = "Icônes"
 [tabs]
 scroll_left = "Faire défiler les onglets vers la gauche"
 scroll_right = "Faire défiler les onglets vers la droite"
+
+[tab_group]
+unnamed = "Groupe sans nom"

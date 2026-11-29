@@ -483,3 +483,6 @@ icons = "图标"
 [tabs]
 scroll_left = "向左滚动标签页"
 scroll_right = "向右滚动标签页"
+
+[tab_group]
+unnamed = "未命名分组"

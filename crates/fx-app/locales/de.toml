@@ -513,3 +513,6 @@ icons = "Symbole"
 [tabs]
 scroll_left = "Tabs nach links scrollen"
 scroll_right = "Tabs nach rechts scrollen"
+
+[tab_group]
+unnamed = "Unbenannte Gruppe"

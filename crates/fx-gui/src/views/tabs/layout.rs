@@ -1,5 +1,32 @@
 //! Tab widths: tabs shrink evenly down to a minimum, and the strip scrolls below that.
 
+use fx_app::{Explorer, Tab};
+
+/// One thing in the strip, left to right.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Item {
+    /// The chip heading the group with this id.
+    Chip(u64),
+    /// The tab at this index.
+    Tab(usize),
+}
+
+/// Every group gets a chip in front of its first tab; hidden tabs get nothing.
+pub fn items(explorer: &Explorer) -> Vec<Item> {
+    let mut items = Vec::new();
+    let mut open = None;
+    for (index, group) in explorer.tabs().iter().map(Tab::group).enumerate() {
+        if group != open {
+            items.extend(group.map(Item::Chip));
+            open = group;
+        }
+        if !explorer.tab_hidden(index) {
+            items.push(Item::Tab(index));
+        }
+    }
+    items
+}
+
 /// Below this width a tab does not shrink; a title that is naturally shorter keeps its own width.
 pub const MIN_TAB_WIDTH: f32 = 84.0;
 

@@ -2,7 +2,7 @@
 //! Colors are functions because they follow the active theme.
 
 use eframe::egui::{self, Color32, CornerRadius, FontId, Stroke, TextStyle};
-use fx_app::{AgeBucket, DEFAULT_THEME, Settings};
+use fx_app::{AgeBucket, DEFAULT_THEME, GroupColor, Settings};
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
@@ -64,8 +64,7 @@ fn parse_hex(s: &str) -> Option<Color32> {
     if h.len() != 6 || !h.is_ascii() {
         return None;
     }
-    let v = u32::from_str_radix(h, 16).ok()?;
-    Some(Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
+    u32::from_str_radix(h, 16).ok().map(rgb)
 }
 
 /// Which egui `Visuals` a theme starts from.
@@ -283,6 +282,36 @@ pub fn age_color(bucket: AgeBucket) -> Color32 {
         AgeBucket::Months => p.age_months,
         AgeBucket::Years => p.age_years,
     }
+}
+
+/// Tab group colors, the same in every theme apart from a variant for light ones.
+pub fn group_color(color: GroupColor) -> Color32 {
+    let (dark, light) = match color {
+        GroupColor::Blue => (0x7AB8FF, 0x0060DF),
+        GroupColor::Purple => (0xC69BFF, 0x8A3FE0),
+        GroupColor::Cyan => (0x5FD4E6, 0x00798A),
+        GroupColor::Orange => (0xFFA95C, 0xB85200),
+        GroupColor::Yellow => (0xF5D65C, 0xF5C400),
+        GroupColor::Pink => (0xFF8FC4, 0xC4307A),
+        GroupColor::Green => (0x7FD98F, 0x1A7F37),
+        GroupColor::Gray => (0xB4BCC8, 0x5B6474),
+        GroupColor::Red => (0xFF8A85, 0xC9252D),
+    };
+    rgb(if is_light() { light } else { dark })
+}
+
+/// Text on a fill of `group_color(color)`.
+pub fn group_ink(color: GroupColor) -> Color32 {
+    rgb(match (is_light(), color) {
+        (false, _) => 0x1D2330,
+        // Light yellow is too pale for white text.
+        (true, GroupColor::Yellow) => 0x2E3440,
+        (true, _) => 0xFFFFFF,
+    })
+}
+
+fn rgb(v: u32) -> Color32 {
+    Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
 pub fn list_style() -> TextStyle {
@@ -580,6 +609,14 @@ mod tests {
         let nord_light = all.iter().find(|t| t.id == "nord-light").unwrap();
         assert_eq!(user[0].palette.accent, Color32::from_rgb(255, 0, 0));
         assert_eq!(user[0].palette.bg, nord_light.palette.bg);
+    }
+
+    #[test]
+    fn group_chips_are_readable_in_both_variants() {
+        for color in GroupColor::ALL {
+            let ratio = contrast(group_color(color), group_ink(color));
+            assert!(ratio >= 3.0, "{color:?}: {ratio}");
+        }
     }
 
     #[test]
