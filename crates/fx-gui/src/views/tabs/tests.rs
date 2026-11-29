@@ -513,3 +513,22 @@ fn right_clicking_another_chip_switches_the_editor() {
     let names: Vec<_> = harness.state().groups().iter().map(|g| &g.name).collect();
     assert_eq!(names, ["Other"]);
 }
+
+#[test]
+fn collapsing_a_group_keeps_the_active_tab_in_view() {
+    let mut harness = crowded();
+    harness.state_mut().set_active(0);
+    harness.run();
+    harness.state_mut().set_active(6);
+    harness.run();
+    let tabs: Vec<u64> = harness.state().tabs().iter().map(|t| t.id()).collect();
+    let group = harness.state_mut().create_group(tabs[0]).unwrap();
+    for &tab in &tabs[1..6] {
+        harness.state_mut().add_to_group(tab, group);
+    }
+    harness.run();
+    assert!(visible(&harness, "golf-folder"));
+    harness.state_mut().toggle_group_collapsed(group);
+    harness.run();
+    assert!(visible(&harness, "golf-folder"));
+}
