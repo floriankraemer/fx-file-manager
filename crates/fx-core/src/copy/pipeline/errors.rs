@@ -122,6 +122,11 @@ mod tests {
     }
 
     #[test]
+    fn permission_errors_are_permanent() {
+        assert!(!is_transient(&io::ErrorKind::PermissionDenied.into()));
+    }
+
+    #[test]
     fn error_classes() {
         assert!(is_transient(&io::ErrorKind::TimedOut.into()));
         assert!(is_transient(&io::ErrorKind::ConnectionReset.into()));
