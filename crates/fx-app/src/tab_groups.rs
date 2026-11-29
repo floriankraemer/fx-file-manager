@@ -1,7 +1,11 @@
 //! Named, colored groups of adjacent tabs, as in Firefox.
 
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
+
 /// The nine colors a group can have.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum GroupColor {
     Blue,
     Purple,
@@ -37,4 +41,14 @@ pub struct TabGroup {
     pub name: String,
     pub color: GroupColor,
     pub collapsed: bool,
+}
+
+/// For hand-editable files: a value that does not parse becomes the default instead of failing the file.
+pub(crate) fn or_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned + Default,
+{
+    let value = toml::Value::deserialize(deserializer)?;
+    Ok(value.try_into().unwrap_or_default())
 }

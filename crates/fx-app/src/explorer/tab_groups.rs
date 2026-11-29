@@ -1,6 +1,7 @@
 //! Group membership and editing. Every operation leaves each group contiguous and non-empty.
 
-use super::{Explorer, WindowId};
+use super::{Explorer, Window, WindowId};
+use crate::state::GroupState;
 use crate::tab::Tab;
 use crate::tab_groups::{GroupColor, TabGroup};
 
@@ -182,6 +183,30 @@ impl Explorer {
         (record.map(|i| groups.remove(i)), members)
     }
 
+    /// Reopens saved groups over window `w`'s restored tabs.
+    /// An entry that is empty, out of range or overlaps an earlier one is dropped.
+    pub(super) fn restore_groups(&mut self, w: usize, saved: Vec<GroupState>) {
+        for state in saved {
+            self.restore_group(w, state);
+        }
+    }
+
+    fn restore_group(&mut self, w: usize, state: GroupState) {
+        let range = state.first..state.first.saturating_add(state.len);
+        let free = |tabs: &[Tab]| !tabs.is_empty() && tabs.iter().all(|t| t.group().is_none());
+        if !self.windows[w].tabs.get(range.clone()).is_some_and(free) {
+            return;
+        }
+        let id = self.push_group(w, state.name, state.color);
+        let window = &mut self.windows[w];
+        for tab in &mut window.tabs[range] {
+            tab.set_group(Some(id));
+        }
+        if let Some(group) = window.groups.last_mut() {
+            group.collapsed = state.collapsed;
+        }
+    }
+
     /// Registers a group in window `w`; the caller must give it a member.
     fn push_group(&mut self, w: usize, name: String, color: GroupColor) -> u64 {
         let id = self.next_group_id;
@@ -216,5 +241,27 @@ impl Explorer {
         };
         edit(found);
         self.session_dirty = true;
+    }
+}
+
+impl Window {
+    /// The groups as persisted, in tab order.
+    pub(super) fn group_states(&self) -> Vec<GroupState> {
+        let mut states: Vec<_> = self
+            .groups
+            .iter()
+            .filter_map(|group| {
+                let span = self.span(group.id)?;
+                Some(GroupState {
+                    name: group.name.clone(),
+                    color: group.color,
+                    collapsed: group.collapsed,
+                    first: span.start,
+                    len: span.len(),
+                })
+            })
+            .collect();
+        states.sort_by_key(|state| state.first);
+        states
     }
 }
