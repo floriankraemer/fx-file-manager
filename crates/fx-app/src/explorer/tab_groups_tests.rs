@@ -380,7 +380,10 @@ fn state_of(path: &std::path::Path) -> Explorer {
 
 /// A state file with the tabs a to d in one window, followed by `groups`.
 fn state_file(dir: &std::path::Path, groups: &str) -> PathBuf {
-    let tabs: Vec<_> = "abcd".chars().map(folder).collect();
+    state_file_with(dir, "abcd".chars().map(folder).collect(), groups)
+}
+
+fn state_file_with(dir: &std::path::Path, tabs: Vec<PathBuf>, groups: &str) -> PathBuf {
     let state = State {
         windows: vec![WindowState {
             tabs,
@@ -455,8 +458,14 @@ fn groups_of_the_wrong_type_are_ignored() {
 #[test]
 fn a_missing_tab_folder_prunes_its_group() {
     let dir = tempfile::tempdir().unwrap();
-    let path = state_file(
+    // Only the grouped tab's folder is missing: which of several missing tabs survives is a race.
+    let tabs: Vec<_> = ["a", "b", "c", "d"].map(|n| dir.path().join(n)).into();
+    for tab in tabs.iter().filter(|t| !t.ends_with("b")) {
+        std::fs::create_dir(tab).unwrap();
+    }
+    let path = state_file_with(
         dir.path(),
+        tabs,
         "[[windows.groups]]\nfirst = 1\nlen = 1\ncolor = \"red\"\n",
     );
     let mut explorer = state_of(&path);
