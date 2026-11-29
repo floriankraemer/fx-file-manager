@@ -135,6 +135,7 @@ Plain keys (no Ctrl or Alt) do not fire while a text field has focus.
 | `close_tab` | `ctrl+w` |
 | `next_tab` | `ctrl+tab` |
 | `prev_tab` | `ctrl+shift+tab` |
+| `add_tab_to_new_group` | none |
 | `refresh` | `f5` |
 | `back` | `alt+left`, `backspace` |
 | `forward` | `alt+right` |
@@ -181,9 +182,26 @@ path = "/home/me/src/project"
 [[windows]]
 active_tab = 1
 tabs = ["/home/me/src", "/mnt/data"]
+
+[[windows.groups]]
+name = "Work"
+color = "blue"
+collapsed = false
+first = 0
+len = 2
+
+[[saved_groups]]
+name = "Holiday"
+color = "pink"
+tabs = ["/home/me/Pictures"]
 ```
 
 - Each `[[windows]]` entry is one window with its tabs and the index of the active tab.
+- Each `[[windows.groups]]` entry is a tab group of that window: the `len` tabs starting at tab `first` (counted from 0).
+  Groups that are empty, out of range or overlap an earlier one are dropped.
+- Each `[[saved_groups]]` entry is a saved and closed group with its folders.
+  They are kept also when `restore_session` is off.
+- `color` is `blue`, `purple`, `cyan`, `orange`, `yellow`, `pink`, `green`, `gray` or `red`; anything else loads as `gray`.
 - Saved folders that no longer exist are skipped when restoring.
   fx falls back to the start folder when none is left.
 - A bookmark whose folder is missing or unmounted stays in the list and is shown dimmed.
