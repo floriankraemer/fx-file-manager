@@ -1,4 +1,4 @@
-//! fx-core: fast directory listing, copying and archive browsing. No CLI knowledge.
+//! fx-core: fast directory listing, copying and archives. No CLI knowledge.
 
 mod archive;
 mod copy;
@@ -13,7 +13,10 @@ mod volume;
 mod walk;
 mod watch;
 
-pub use archive::{Format as ArchiveFormat, Limits as ArchiveLimits, split as split_archive_path};
+pub use archive::{
+    ExtractRequest, Format as ArchiveFormat, Limits as ArchiveLimits, extract,
+    split as split_archive_path,
+};
 pub use copy::{
     Conflict, ConflictPolicy, CopyError, CopyPlan, Durability, ErrorOp, Item, Method, Op, Order,
     Os, Overrides, Request, Resolution, RunState, Schedule, Snapshot, Summary, Transfer,

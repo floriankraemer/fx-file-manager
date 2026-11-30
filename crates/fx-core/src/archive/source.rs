@@ -9,7 +9,8 @@ use std::io::{self, BufReader, Read};
 use std::path::Path;
 use std::time::SystemTime;
 use zip::ZipArchive;
-use zip::read::ZipFileEntry;
+use zip::extra_fields::ExtraField;
+use zip::read::{ZipFile, ZipFileEntry};
 
 const TYPE_MASK: u32 = 0o170_000;
 const TYPE_SYMLINK: u32 = 0o120_000;
@@ -82,6 +83,15 @@ fn zip_mtime(entry: &ZipFileEntry<'_>) -> Option<SystemTime> {
         t.minute(),
         t.second(),
     ))
+}
+
+/// The exact UTC time, if recorded. Needs the local header, so only extraction asks for it.
+pub(super) fn exact_zip_mtime<R: Read>(file: &ZipFile<'_, R>) -> Option<SystemTime> {
+    let secs = file.extra_data_fields().find_map(|field| match field {
+        ExtraField::ExtendedTimestamp(t) => t.mod_time(),
+        _ => None,
+    })?;
+    time::from_unix_secs(u64::from(secs))
 }
 
 /// The uncompressed tar stream of a compressed or plain tar file.
