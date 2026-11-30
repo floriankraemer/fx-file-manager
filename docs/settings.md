@@ -125,9 +125,12 @@ rename = ["f2", "ctrl+r"]
 open_settings = []
 ```
 
-A shortcut is `+`-separated, case-insensitive, with the modifiers `ctrl`, `shift` and `alt` and the key last, for example `ctrl+shift+n`, `alt+left`, `f5` or `ctrl+comma`.
+A shortcut is `+`-separated, case-insensitive, with the modifiers `ctrl`, `cmd` (the macOS Command key), `shift` and `alt` and the key last, for example `ctrl+shift+n`, `alt+left`, `f5` or `ctrl+comma`.
 Unknown command ids and unreadable shortcuts are ignored and shown in a notice at startup.
-Plain keys (no Ctrl or Alt) do not fire while a text field has focus.
+Plain keys (no Ctrl, Cmd or Alt) do not fire while a text field has focus.
+
+On macOS the defaults use `cmd` wherever the table says `ctrl`, except for `next_tab` and `prev_tab`.
+**Record** captures Command and Control separately, so either can be assigned.
 
 | Command id | Default shortcuts |
 | --- | --- |

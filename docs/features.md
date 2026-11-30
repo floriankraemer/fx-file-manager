@@ -168,7 +168,9 @@ Items go to the Trash by default.
 ### Copy, cut and paste
 
 Ctrl+C, Ctrl+X and Ctrl+V work on the selected files, also to and from other file managers through the system clipboard.
-Cut is remembered by fx only: another program pastes a file cut in fx as a copy, and a file cut elsewhere is copied when pasted into fx.
+On Windows and Linux, cut works across programs too: a file cut in fx is moved by the file manager you paste it into, and the other way round.
+The macOS pasteboard has no notion of cut, so there it is remembered by fx only: other programs paste a copy.
+On macOS the shortcuts use Cmd instead of Ctrl.
 
 ### Drag and drop
 
