@@ -3,6 +3,7 @@
 
 mod action;
 mod app;
+mod clipboard;
 mod command;
 #[cfg(test)]
 mod test_support;
@@ -26,6 +27,8 @@ fn main() -> eframe::Result {
                 eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png"))
                     .expect("embedded app icon is a valid PNG"),
             ),
+        // Otherwise Ctrl+C/X/V never reach the keymap; see `clipboard::TextShortcuts`.
+        clipboard_shortcuts: false,
         ..Default::default()
     };
     eframe::run_native(

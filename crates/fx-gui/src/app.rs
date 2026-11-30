@@ -1,6 +1,7 @@
 //! eframe::App: polls the explorer, maps input to its methods, lays out the views.
 
 use crate::action::{Action, Pane};
+use crate::clipboard::{TextShortcuts, system_text};
 use crate::command::{self, Command};
 use crate::views::dialogs::{self, Dialog};
 use crate::views::search::{self, Follow};
@@ -101,6 +102,9 @@ impl App {
         let applied_look = look(&settings);
         theme::apply(&cc.egui_ctx, &settings);
         let ctx = cc.egui_ctx.clone();
+        cc.egui_ctx.add_plugin(TextShortcuts {
+            read_text: system_text,
+        });
         let explorer =
             Explorer::with_state(start, fallback, settings, state, State::path(), move || {
                 ctx.request_repaint()
