@@ -153,7 +153,12 @@ pub fn show(
     }
     out.column_widths = store_header_layout(ui, layout_key, &last, settings, spans);
     let empty = entries::below_content(&scroll);
-    entries::background(ui, empty, settings.show_hidden, can_paste, actions);
+    let menu = entries::BackgroundMenu {
+        show_hidden: settings.show_hidden,
+        can_paste,
+        archive: explorer.active_archive().map(Path::to_path_buf),
+    };
+    entries::background(ui, empty, menu, actions);
     apply_columns(explorer, &out);
     entries::apply(ui, explorer, out.entries, modifiers);
     if let Some(column) = out.sort {

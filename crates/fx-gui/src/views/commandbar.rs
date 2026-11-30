@@ -11,11 +11,12 @@ const HEIGHT: f32 = 28.0;
 
 pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
     let selected = explorer.active().selection_len();
-    let has_selection = selected > 0;
-    let one_selected = selected == 1;
+    let writable = explorer.active_archive().is_none();
+    let has_selection = writable && selected > 0;
+    let one_selected = writable && selected == 1;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
-        if command(ui, Glyph::NewFolder, t("cmd.new_folder"), true, false)
+        if command(ui, Glyph::NewFolder, t("cmd.new_folder"), writable, false)
             .on_hover_text(tip("tip.new_folder", Command::NewFolder))
             .clicked()
         {

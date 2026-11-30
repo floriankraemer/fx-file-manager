@@ -15,11 +15,13 @@ use std::sync::Arc;
 pub struct Dragged {
     pub paths: Vec<PathBuf>,
     pub from: WindowId,
+    /// The paths lie inside an archive: no other program can open them, and a drop only copies.
+    pub in_archive: bool,
 }
 
-pub fn start(ctx: &Context, from: WindowId, paths: Vec<PathBuf>) {
-    if !paths.is_empty() {
-        DragAndDrop::set_payload(ctx, Dragged { paths, from });
+pub fn start(ctx: &Context, dragged: Dragged) {
+    if !dragged.paths.is_empty() {
+        DragAndDrop::set_payload(ctx, dragged);
     }
 }
 
@@ -348,7 +350,7 @@ pub fn feedback(ctx: &Context, modifier: DragModifier) {
     let Some(pos) = ctx.pointer_interact_pos() else {
         return;
     };
-    let copy = copying(ctx, modifier);
+    let copy = dragged.in_archive || copying(ctx, modifier);
     ctx.set_cursor_icon(if copy {
         CursorIcon::Copy
     } else {

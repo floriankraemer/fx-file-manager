@@ -292,6 +292,9 @@ impl App {
         if ex.search().is_some() && command::needs_folder_listing(command) {
             return false;
         }
+        if ex.active_archive().is_some() && command::opens_ui(command) {
+            return false;
+        }
         if let Some(action) = search::command_action(command, ex) {
             actions.push(Action::Search(action));
             return false;
@@ -746,7 +749,7 @@ impl App {
         let Some(dragged) = DragAndDrop::payload::<Dragged>(ctx) else {
             return;
         };
-        if dragged.from != self.windows[index].id {
+        if dragged.from != self.windows[index].id || dragged.in_archive {
             return;
         }
         let Some(pointer) = dnd::screen_pointer(ctx) else {

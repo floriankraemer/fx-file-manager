@@ -14,7 +14,8 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
                 actions.push(Action::NewWindow);
                 ui.close();
             }
-            if menu::item(ui, t("command.search"), &hint(Command::Search), true) {
+            let searchable = explorer.active_archive().is_none();
+            if menu::item(ui, t("command.search"), &hint(Command::Search), searchable) {
                 actions.push(Action::Search(SearchAction::Open));
                 ui.close();
             }

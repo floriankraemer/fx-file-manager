@@ -512,12 +512,42 @@ pub fn needs_folder_listing(command: Command) -> bool {
     )
 }
 
+/// Commands that would change an archive or need a real file; archives are browsed read-only.
+pub fn blocked_in_archive(command: Command) -> bool {
+    matches!(
+        command,
+        Command::Rename
+            | Command::Delete
+            | Command::DeletePermanent
+            | Command::Cut
+            | Command::Paste
+            | Command::NewFolder
+            | Command::Properties
+            | Command::Search
+    )
+}
+
+/// Commands that open a dialog or panel before the explorer could refuse them.
+pub fn opens_ui(command: Command) -> bool {
+    matches!(
+        command,
+        Command::Rename
+            | Command::Delete
+            | Command::DeletePermanent
+            | Command::NewFolder
+            | Command::Search
+    )
+}
+
 /// Whether `command` applies to the active tab now. Inapplicable commands are shown disabled.
 pub fn enabled(command: Command, explorer: &Explorer) -> bool {
     let tab = explorer.active();
     let selected = tab.selection_len();
     let search = explorer.search();
     if search.is_some() && needs_folder_listing(command) {
+        return false;
+    }
+    if explorer.active_archive().is_some() && blocked_in_archive(command) {
         return false;
     }
     match command {
@@ -719,6 +749,20 @@ mod tests {
             .collect();
         let (_, problems) = resolve(&o);
         assert_eq!(problems.len(), 100);
+    }
+
+    #[test]
+    fn changing_commands_are_disabled_inside_an_archive() {
+        let (mut explorer, dir) = crate::test_support::archive_explorer("commands");
+        assert!(enabled(Command::NewFolder, &explorer));
+        explorer.navigate(dir.join("alpha.zip"));
+        crate::test_support::wait_for(&mut explorer, |e| e.active_archive().is_some());
+        explorer.active_mut().select_all();
+        for command in [Command::NewFolder, Command::Delete, Command::Cut] {
+            assert!(!enabled(command, &explorer), "{command:?}");
+        }
+        assert!(enabled(Command::Copy, &explorer));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
