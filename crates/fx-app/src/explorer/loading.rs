@@ -3,7 +3,7 @@
 use super::Explorer;
 use crate::tab::{LoadState, Tab};
 use crate::view::DirView;
-use fx_core::{ListError, ListOptions, list_dir};
+use fx_core::{ListError, ListOptions, list_dir, split_archive_path};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -159,11 +159,19 @@ pub(super) fn list_view(path: PathBuf) -> Result<DirView, ListError> {
     let listed_at = SystemTime::now();
     let mtime = dir_mtime(&path);
     let started = Instant::now();
-    list_dir(&path, &list_options())
-        .map(|listed| DirView::new(path, listed, started.elapsed(), mtime, listed_at))
+    let archive = split_archive_path(&path).map(|(file, _)| file);
+    list_dir(&path, &list_options()).map(|listed| DirView {
+        archive,
+        ..DirView::new(path, listed, started.elapsed(), mtime, listed_at)
+    })
 }
 
+/// A folder inside an archive changes when the archive file does.
 pub(super) fn dir_mtime(path: &Path) -> Option<SystemTime> {
+    modified(path).or_else(|| modified(&split_archive_path(path)?.0))
+}
+
+fn modified(path: &Path) -> Option<SystemTime> {
     fs::metadata(path).and_then(|meta| meta.modified()).ok()
 }
 

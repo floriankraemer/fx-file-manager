@@ -18,7 +18,9 @@ impl Explorer {
         let LoadState::Loaded(view) = tab.state() else {
             return None;
         };
-        if view.storage == StorageKind::Network && !self.settings.thumbnails_on_network {
+        // Entries of an archive are not files a thumbnailer could read.
+        let slow = view.storage == StorageKind::Network && !self.settings.thumbnails_on_network;
+        if view.archive.is_some() || slow {
             return None;
         }
         let entry = &view.listing.entries[*tab.order().get(row)? as usize];

@@ -1,6 +1,7 @@
 //! Properties of a row, read in the background so a slow mount cannot stall the window.
 
 use super::Explorer;
+use crate::location::inside_archive;
 use crate::ops::{EntryDetails, details};
 use crate::probe::timed;
 use std::sync::Arc;
@@ -27,6 +28,9 @@ impl Explorer {
         let Some(path) = self.entry_path(row) else {
             return false;
         };
+        if self.refuse_unavailable(inside_archive(&path)) {
+            return false;
+        }
         self.details_generation += 1;
         self.details = Some(DetailsState::Loading);
         let generation = self.details_generation;

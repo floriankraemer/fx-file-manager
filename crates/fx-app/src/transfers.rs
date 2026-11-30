@@ -1,11 +1,11 @@
-//! Copy and move jobs as the UI sees them: a device-aware queue, throughput/ETA, and the finished notice.
+//! Copy, move and archive jobs as the UI sees them: a device-aware queue, throughput/ETA, and the finished notice.
 
+use crate::jobs::{self, Finished, Then, Work};
 use crate::ops::{Notice, Outcome};
 use fx_core::{
-    Conflict, CopyError, Op, Request, Resolution, RunState, Snapshot, StorageKind, Summary,
-    Transfer, TransferHandle, VolumeInfo, volume_info,
+    Conflict, CopyError, Op, Resolution, RunState, Snapshot, StorageKind, Summary, Transfer,
+    TransferHandle, VolumeInfo, volume_info,
 };
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -99,13 +99,35 @@ struct Entry {
     volumes: Vec<VolumeInfo>,
     /// Directories whose listings change, reloaded when the transfer ends.
     touched: Vec<PathBuf>,
-    queued: Option<Request>,
+    then: Then,
+    queued: Option<Work>,
     running: Option<Transfer>,
     summary: Option<Arc<Summary>>,
     rate: Rate,
 }
 
 impl Entry {
+    fn finished(&self, summary: &Summary) -> Finished {
+        let mut created = None;
+        let notice = match &self.then {
+            Then::Report => notice(summary, &self.label),
+            Then::Extracted { archive } => jobs::extracted(summary, &self.label, archive),
+            Then::Compressed { archive } => {
+                created = jobs::was_created(summary).then(|| archive.clone());
+                jobs::compressed(summary, &self.label, archive)
+            }
+            Then::Open { folder, file } => {
+                return jobs::opened(summary, &self.label, folder, file.clone());
+            }
+        };
+        Finished::Apply(Outcome {
+            notice,
+            touched: self.touched.clone(),
+            created,
+            removed: Vec::new(),
+        })
+    }
+
     /// The report of a finished transfer, shared with its summary; empty while queued.
     fn final_errors(&self) -> Arc<Vec<CopyError>> {
         self.summary
@@ -122,13 +144,9 @@ pub(crate) struct Transfers {
 }
 
 impl Transfers {
-    /// Queues `req`; it starts at the next `poll` unless it has to wait for its volumes.
-    pub(crate) fn submit(&mut self, req: Request, label: String) {
-        let mut dirs: BTreeSet<PathBuf> = BTreeSet::new();
-        for item in &req.items {
-            dirs.extend(item.src.parent().map(PathBuf::from));
-            dirs.extend(item.dst.parent().map(PathBuf::from));
-        }
+    /// Queues `work`; it starts at the next `poll` unless it has to wait for its volumes.
+    pub(crate) fn submit(&mut self, work: Work, label: String) {
+        let dirs = work.dirs();
         let volumes = dirs.iter().map(|d| volume_info(d)).collect();
         let id = self.next_id;
         self.next_id += 1;
@@ -137,17 +155,18 @@ impl Transfers {
             label,
             volumes,
             touched: dirs.into_iter().collect(),
-            queued: Some(req),
+            then: work.then(),
+            queued: Some(work),
             running: None,
             summary: None,
             rate: Rate::default(),
         });
     }
 
-    /// Starts what may start, collects what finished. Returns outcomes to apply and whether anything changed.
-    pub(crate) fn poll(&mut self, wake: &Arc<dyn Fn() + Send + Sync>) -> (Vec<Outcome>, bool) {
+    /// Starts what may start, collects what finished. Returns what to act on and whether anything changed.
+    pub(crate) fn poll(&mut self, wake: &Arc<dyn Fn() + Send + Sync>) -> (Vec<Finished>, bool) {
         let now = Instant::now();
-        let mut outcomes = Vec::new();
+        let mut finished = Vec::new();
         let mut changed = false;
         for e in &mut self.entries {
             let Some(t) = &e.running else { continue };
@@ -158,12 +177,7 @@ impl Transfers {
             }
             let summary = e.running.take().expect("checked above").join();
             log_finished(e.id, &e.label, &summary);
-            outcomes.push(Outcome {
-                notice: notice(&summary, &e.label),
-                touched: e.touched.clone(),
-                created: None,
-                removed: Vec::new(),
-            });
+            finished.push(e.finished(&summary));
             e.summary = Some(Arc::new(summary));
             changed = true;
         }
@@ -187,13 +201,13 @@ impl Transfers {
                 continue;
             }
             let e = &mut self.entries[i];
-            let req = e.queued.take().expect("checked above");
+            let work = e.queued.take().expect("checked above");
             let wake = Arc::clone(wake);
             log::info!("transfer {} started: {}", e.id, e.label);
-            e.running = Some(Transfer::start(req, move || wake()));
+            e.running = Some(work.start(move || wake()));
             changed = true;
         }
-        (outcomes, changed)
+        (finished, changed)
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -346,20 +360,7 @@ pub(crate) fn notice(s: &Summary, label: &str) -> Notice {
         };
         return Notice::info(crate::tn(key, s.items as u64, &[]) + &extra);
     }
-    let mut first = vec![crate::tn("notice.transfer.errors", errors as u64, &[])];
-    if !s.kept_sources.is_empty() {
-        first.push(crate::tn(
-            "notice.transfer.kept",
-            s.kept_sources.len() as u64,
-            &[],
-        ));
-    }
-    if let Some(e) = s.errors.iter().find(|e| !e.warning) {
-        first.push(crate::tr(
-            "notice.transfer.first_error",
-            &[("error", &e.to_string())],
-        ));
-    }
+    let first = jobs::error_sentences(s);
     let key = match s.op {
         Op::Copy => "notice.copy_partial",
         Op::Move => "notice.move_partial",
@@ -384,6 +385,7 @@ pub(crate) fn notice(s: &Summary, label: &str) -> Notice {
 mod tests {
     use super::*;
     use fx_core::{ErrorOp, FsCaps, FsKind};
+    use std::path::PathBuf;
 
     fn vol(id: u64, storage: StorageKind) -> VolumeInfo {
         VolumeInfo {

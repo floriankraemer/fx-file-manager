@@ -1,6 +1,7 @@
 //! The per-window folder tree: expanding, revealing and loading subfolders in the background.
 
 use super::Explorer;
+use crate::location::is_archive_folder;
 use crate::tree::{Children, FolderTree, TreeNode, list_children};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -63,11 +64,12 @@ impl Explorer {
         else {
             return;
         };
-        for dir in path.ancestors().skip(1) {
-            if !dir.starts_with(root) {
-                break;
+        // The tree shows real folders only, so nothing inside an archive is expanded.
+        let ancestors = path.ancestors().skip(1);
+        for dir in ancestors.take_while(|dir| dir.starts_with(root)) {
+            if !is_archive_folder(dir) {
+                self.tree_expand(dir.to_path_buf());
             }
-            self.tree_expand(dir.to_path_buf());
         }
     }
 

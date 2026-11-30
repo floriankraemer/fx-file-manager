@@ -1,5 +1,6 @@
 //! Owns the tabs and the background loader. Navigation goes through here because only Explorer can start loads.
 
+mod archive;
 mod bookmarks;
 mod chooser;
 mod details;
@@ -44,6 +45,7 @@ use crate::settings::Settings;
 use crate::state::State;
 use crate::thumbnails::Thumbnails;
 use crate::transfers::Transfers;
+use archive::{SYSTEM_OPEN, SystemOpen};
 use bookmarks::BookmarkChecked;
 use details::DetailsLoaded;
 use loading::Completed;
@@ -88,6 +90,8 @@ pub struct Explorer {
     /// Bumped when cached children become invalid wholesale; older tree results are dropped.
     tree_generation: u64,
     wake: Arc<dyn Fn() + Send + Sync>,
+    /// Replaced by tests, which must not start applications.
+    system_open: SystemOpen,
     settings: Settings,
     /// Where `set_settings` persists. `None` when the platform has no config directory.
     settings_path: Option<PathBuf>,
@@ -228,6 +232,7 @@ impl Explorer {
             tree_rx,
             tree_generation: 0,
             wake: Arc::clone(&wake),
+            system_open: SYSTEM_OPEN,
             settings,
             settings_path: Settings::path(),
             notices: VecDeque::new(),

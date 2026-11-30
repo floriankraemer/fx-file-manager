@@ -1,6 +1,7 @@
 //! Background check that the tabs opened at startup still point at folders. Startup never waits for it.
 
 use super::Explorer;
+use crate::location::is_browsable;
 use crate::probe::timed;
 use crate::settings::home_dir;
 use std::collections::HashSet;
@@ -8,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
-/// Result of the background `is_dir` check of one startup tab path.
+/// Result of the background folder check of one startup tab path.
 pub(super) struct TabChecked {
     path: PathBuf,
     is_dir: bool,
@@ -28,7 +29,7 @@ impl Explorer {
             let tx = self.tab_check_tx.clone();
             let wake = Arc::clone(&self.wake);
             thread::spawn(move || {
-                let is_dir = timed("tab folder check", path.display(), || path.is_dir());
+                let is_dir = timed("tab folder check", path.display(), || is_browsable(&path));
                 let _ = tx.send(TabChecked { path, is_dir });
                 wake();
             });
