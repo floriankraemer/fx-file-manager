@@ -348,7 +348,8 @@ fn session_and_bookmarks_accept_archive_locations() {
         || {},
     );
     let deadline = Instant::now() + Duration::from_secs(10);
-    while explorer.pending_tab_checks > 0 || explorer.bookmark_available(1).is_none() {
+    let unchecked = |e: &Explorer| (0..2).any(|i| e.bookmark_available(i).is_none());
+    while explorer.pending_tab_checks > 0 || unchecked(&explorer) {
         assert!(Instant::now() < deadline, "checks did not finish");
         explorer.poll();
         thread::sleep(Duration::from_millis(1));
