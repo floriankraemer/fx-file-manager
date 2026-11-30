@@ -39,6 +39,17 @@ pub enum Action {
     OpenInNewTab(usize),
     /// Let the user pick the app for the file at this row of the active tab.
     OpenWith(usize),
+    /// Hand the file at this row of the active tab to the system, also when it is an archive.
+    OpenInSystem(usize),
+    /// Extract the selection, or with `whole` the entire archive being browsed.
+    Extract {
+        to_folder: bool,
+        whole: bool,
+    },
+    /// Compress the selection into a zip file named after it.
+    CompressZip,
+    /// Ask how to compress the selection.
+    Compress,
     CopyPath,
     Copy,
     Cut,

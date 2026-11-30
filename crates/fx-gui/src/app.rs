@@ -177,6 +177,7 @@ impl App {
             Action::Delete { permanent } => self.delete_selection(index, permanent),
             Action::DeletePaths(paths) => self.delete(index, paths, false),
             Action::Properties => self.open_properties(index),
+            Action::Compress => self.open_dialog(index, Dialog::compress(&self.explorer)),
             Action::OpenSettings => self.open_settings(ctx, index),
             Action::NewWindow => self.new_window(ctx),
             Action::MoveGroupToNewWindow(group) => self.move_group_to_new_window(group),
@@ -374,6 +375,10 @@ fn command_action(command: Command) -> Option<Action> {
         Command::Paste => Action::Paste,
         Command::NewFolder => Action::NewFolder,
         Command::Properties => Action::Properties,
+        Command::ExtractHere => extract_selection(false),
+        Command::ExtractToFolder => extract_selection(true),
+        Command::CompressZip => Action::CompressZip,
+        Command::Compress => Action::Compress,
         Command::NewWindow => Action::NewWindow,
         Command::AddTabToNewGroup => Action::NewTabGroup,
         Command::OpenSettings => Action::OpenSettings,
@@ -382,6 +387,27 @@ fn command_action(command: Command) -> Option<Action> {
         Command::Exit => Action::Exit,
         _ => return None,
     })
+}
+
+fn extract_selection(to_folder: bool) -> Action {
+    Action::Extract {
+        to_folder,
+        whole: false,
+    }
+}
+
+/// With nothing in `rows`, an archive being browsed is extracted entirely.
+fn extract(ex: &mut Explorer, to_folder: bool, whole: bool) {
+    let rows = if whole {
+        Vec::new()
+    } else {
+        ex.active().selection()
+    };
+    if to_folder {
+        ex.extract_to_folder(&rows);
+    } else {
+        ex.extract_here(&rows);
+    }
 }
 
 /// Runs the commands that act on the explorer directly; `row` is how many entries a grid row holds.
@@ -421,6 +447,9 @@ fn dispatch_explorer(ctx: &Context, ex: &mut Explorer, action: Action) {
         Action::OpenInNewTab(row) => ex.open_in_new_tab(row),
         Action::ToggleBookmark(row) => toggle_bookmark(ex, row),
         Action::OpenWith(row) => ex.open_with(row),
+        Action::OpenInSystem(row) => ex.open_in_system(row),
+        Action::Extract { to_folder, whole } => extract(ex, to_folder, whole),
+        Action::CompressZip => ex.compress_to_zip(&ex.active().selection()),
         Action::CopyPath => copy_paths(ctx, ex),
         Action::Copy => ex.copy_to_clipboard(&ex.active().selection(), false),
         Action::Cut => ex.copy_to_clipboard(&ex.active().selection(), true),

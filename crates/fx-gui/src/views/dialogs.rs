@@ -1,12 +1,10 @@
 //! Modal dialogs: delete confirmation, rename, new folder, properties, paste conflicts.
 
-use super::modal::{button_row, default_focus, modal};
+use super::compress;
+use super::modal::{button_row, default_focus, modal, name_field};
 use super::search;
 use crate::theme;
-use eframe::egui::{
-    self, Button, Context, Key, RichText, TextEdit, Ui,
-    text::{CCursor, CCursorRange},
-};
+use eframe::egui::{self, Button, Context, RichText, TextEdit, Ui};
 use fx_app::{
     DetailsState, EntryDetails, Explorer, format_size, format_time, stem_chars, t, tn, tr,
     validate_name,
@@ -41,6 +39,8 @@ pub enum Dialog {
     },
     /// Shows [`Explorer::details`], which a background read fills in.
     Properties,
+    /// How to compress the selection into a new archive.
+    Compress(compress::State),
     /// Searching from a filesystem root; the explorer holds the query that waits for the answer.
     SearchRoot,
     /// A paste found an existing item; only that item waits, the rest of the transfer goes on.
@@ -85,6 +85,10 @@ impl Dialog {
         }
     }
 
+    pub fn compress(explorer: &Explorer) -> Option<Self> {
+        compress::State::new(explorer).map(Self::Compress)
+    }
+
     pub fn properties(explorer: &mut Explorer) -> Option<Self> {
         let row = explorer.active().selected()?;
         explorer.request_details(row).then_some(Self::Properties)
@@ -120,6 +124,7 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, explorer: &mut Explorer) -> bool
             fresh,
         } => rename_bookmark(ctx, explorer, *index, path, text, fresh),
         Dialog::Properties => properties(ctx, explorer),
+        Dialog::Compress(state) => compress::show(ctx, explorer, state),
         Dialog::SearchRoot => search::root_notice(ctx, explorer),
         Dialog::Conflict {
             transfer,
@@ -347,10 +352,10 @@ impl NameOutcome {
 fn name_dialog(ctx: &Context, form: &NameForm, text: &mut String, fresh: &mut bool) -> NameOutcome {
     let mut outcome = NameOutcome::Open;
     let closed = modal(ctx, form.id, |ui| {
-        ui.heading(t(form.heading));
+        let heading = ui.heading(t(form.heading)).id;
         ui.add_space(6.0);
         let select = form.select_stem.then(|| stem_chars(text));
-        let submit = name_field(ui, text, fresh, select);
+        let submit = name_field(ui, text, fresh, select, heading);
         let error = (form.validate)(text);
         if let Some(message) = error.as_deref().filter(|m| !m.is_empty()) {
             ui.colored_label(theme::error(), message);
@@ -443,34 +448,6 @@ fn new_folder(ctx: &Context, explorer: &mut Explorer, text: &mut String, fresh: 
         explorer.create_folder(text);
     }
     outcome.closes()
-}
-
-/// A name field that grabs focus and pre-selects `select_chars` characters (all if `None`) when fresh.
-/// Returns true when Enter was pressed in it.
-fn name_field(
-    ui: &mut Ui,
-    text: &mut String,
-    fresh: &mut bool,
-    select_chars: Option<usize>,
-) -> bool {
-    let id = ui.make_persistent_id("name-field");
-    let mut out = TextEdit::singleline(text)
-        .id(id)
-        .desired_width(f32::INFINITY)
-        .show(ui);
-    if std::mem::take(fresh) {
-        out.response.request_focus();
-        let end = select_chars.unwrap_or_else(|| text.chars().count());
-        out.state
-            .cursor
-            .set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(end))));
-        out.state.store(ui.ctx(), id);
-    }
-    let submit = out.response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-    if submit {
-        out.response.request_focus();
-    }
-    submit
 }
 
 fn properties(ctx: &Context, explorer: &Explorer) -> bool {

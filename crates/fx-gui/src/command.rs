@@ -38,6 +38,10 @@ pub enum Command {
     Paste,
     NewFolder,
     Properties,
+    ExtractHere,
+    ExtractToFolder,
+    CompressZip,
+    Compress,
     ViewDetails,
     ViewIcons,
     NewWindow,
@@ -270,6 +274,38 @@ pub const COMMANDS: &[Def] = &[
         "command.properties",
         "command_group.file_ops",
         &["alt+enter"],
+        false,
+    ),
+    def(
+        Command::ExtractHere,
+        "extract_here",
+        "command.extract_here",
+        "command_group.file_ops",
+        &[],
+        false,
+    ),
+    def(
+        Command::ExtractToFolder,
+        "extract_to_folder",
+        "command.extract_to_folder",
+        "command_group.file_ops",
+        &[],
+        false,
+    ),
+    def(
+        Command::CompressZip,
+        "compress_zip",
+        "command.compress_zip",
+        "command_group.file_ops",
+        &[],
+        false,
+    ),
+    def(
+        Command::Compress,
+        "compress",
+        "command.compress",
+        "command_group.file_ops",
+        &[],
         false,
     ),
     def(
@@ -509,6 +545,10 @@ pub fn needs_folder_listing(command: Command) -> bool {
             | Command::Paste
             | Command::NewFolder
             | Command::Properties
+            | Command::ExtractHere
+            | Command::ExtractToFolder
+            | Command::CompressZip
+            | Command::Compress
     )
 }
 
@@ -524,6 +564,8 @@ pub fn blocked_in_archive(command: Command) -> bool {
             | Command::NewFolder
             | Command::Properties
             | Command::Search
+            | Command::CompressZip
+            | Command::Compress
     )
 }
 
@@ -563,11 +605,24 @@ pub fn enabled(command: Command, explorer: &Explorer) -> bool {
         | Command::DeletePermanent
         | Command::Copy
         | Command::Cut
-        | Command::Properties => selected > 0,
+        | Command::Properties
+        | Command::CompressZip
+        | Command::Compress => selected > 0,
+        Command::ExtractHere | Command::ExtractToFolder => can_extract(explorer),
         Command::Paste => explorer.can_paste(),
         Command::MoveLeft | Command::MoveRight => tab.view_mode() == fx_app::ViewMode::Icons,
         _ => true,
     }
+}
+
+/// Inside an archive there is always something to extract; elsewhere an archive must be selected.
+fn can_extract(explorer: &Explorer) -> bool {
+    explorer.active_archive().is_some()
+        || explorer
+            .active()
+            .selection()
+            .into_iter()
+            .any(|row| explorer.is_archive_row(row))
 }
 
 /// Other commands that share a shortcut with `command`.
@@ -758,7 +813,13 @@ mod tests {
         explorer.navigate(dir.join("alpha.zip"));
         crate::test_support::wait_for(&mut explorer, |e| e.active_archive().is_some());
         explorer.active_mut().select_all();
-        for command in [Command::NewFolder, Command::Delete, Command::Cut] {
+        assert!(enabled(Command::ExtractHere, &explorer));
+        for command in [
+            Command::NewFolder,
+            Command::Delete,
+            Command::Cut,
+            Command::CompressZip,
+        ] {
             assert!(!enabled(command, &explorer), "{command:?}");
         }
         assert!(enabled(Command::Copy, &explorer));

@@ -2,6 +2,7 @@
 
 pub mod about;
 pub mod commandbar;
+pub mod compress;
 pub mod dialogs;
 pub mod dnd;
 mod entries;

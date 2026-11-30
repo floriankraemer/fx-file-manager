@@ -6,7 +6,7 @@ use crate::action::Action;
 use crate::command::{Command, hint};
 use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{self, Modifiers, Sense, Ui};
-use fx_app::{DirView, Explorer, Tab, t};
+use fx_app::{DirView, Explorer, Tab, archive_folder_name, t, tr};
 use fx_core::EntryKind;
 use std::path::{Path, PathBuf};
 
@@ -47,9 +47,23 @@ pub(super) fn respond(
     }
     let is_dir = kind == EntryKind::Dir;
     resp.context_menu(|ui| {
+        let rows = if is_selected {
+            ctx.tab.selection()
+        } else {
+            vec![row]
+        };
+        let read_only = ctx.explorer.active_archive().is_some();
+        let is_archive = ctx.explorer.is_archive_row(row);
+        let extract_folder = match ctx.explorer.active_archive() {
+            Some(archive) => Some(folder_label(archive)),
+            None => is_archive.then(|| folder_label(Path::new(name))),
+        };
         let menu = RowMenu {
             row,
             is_dir,
+            is_archive,
+            extract_folder,
+            zip_name: (!read_only).then(|| ctx.explorer.quick_zip_name(&rows)),
             bookmarked: is_dir && ctx.explorer.is_bookmarked(&ctx.folder.join(name)),
             selected: if is_selected {
                 ctx.tab.selection_len()
@@ -57,7 +71,7 @@ pub(super) fn respond(
                 1
             },
             can_paste: ctx.can_paste,
-            read_only: ctx.explorer.active_archive().is_some(),
+            read_only,
         };
         row_menu(ui, &menu, actions);
     });
@@ -180,11 +194,21 @@ struct RowMenu {
     can_paste: bool,
     /// Inside an archive, where nothing can be changed.
     read_only: bool,
+    /// The clicked entry is a file that opens as an archive.
+    is_archive: bool,
+    /// The folder "Extract to" would create; `None` when there is nothing to extract.
+    extract_folder: Option<String>,
+    zip_name: Option<String>,
+}
+
+fn folder_label(archive: &Path) -> String {
+    archive_folder_name(archive).to_string_lossy().into_owned()
 }
 
 fn row_menu(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     open_items(ui, menu, actions);
     ui.separator();
+    archive_items(ui, menu, actions);
     clipboard_items(ui, menu, actions);
     ui.separator();
     if !menu.read_only {
@@ -224,11 +248,53 @@ fn open_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     if menu::item(ui, t("cmd.open"), "Enter", true) {
         actions.push(Action::Open(menu.row));
     }
-    if menu.is_dir && menu::item(ui, t("cmd.open_new_tab"), "", true) {
+    let enterable = menu.is_dir || (menu.is_archive && !menu.read_only);
+    if enterable && menu::item(ui, t("cmd.open_new_tab"), "", true) {
         actions.push(Action::OpenInNewTab(menu.row));
     }
     if !menu.is_dir && !menu.read_only && menu::item(ui, t("cmd.open_with"), "", true) {
         actions.push(Action::OpenWith(menu.row));
+    }
+    if menu.is_archive && menu::item(ui, t("cmd.open_system"), "", true) {
+        actions.push(Action::OpenInSystem(menu.row));
+    }
+}
+
+fn archive_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
+    if let Some(folder) = &menu.extract_folder {
+        extract_items(ui, folder, false, actions);
+    }
+    if let Some(name) = &menu.zip_name {
+        compress_items(ui, name, actions);
+    }
+    if menu.extract_folder.is_some() || menu.zip_name.is_some() {
+        ui.separator();
+    }
+}
+
+fn extract_items(ui: &mut Ui, folder: &str, whole: bool, actions: &mut Vec<Action>) {
+    if menu::item(ui, t("cmd.extract_here"), &hint(Command::ExtractHere), true) {
+        actions.push(Action::Extract {
+            to_folder: false,
+            whole,
+        });
+    }
+    let label = tr("cmd.extract_to", &[("name", folder)]);
+    if menu::item(ui, &label, &hint(Command::ExtractToFolder), true) {
+        actions.push(Action::Extract {
+            to_folder: true,
+            whole,
+        });
+    }
+}
+
+fn compress_items(ui: &mut Ui, zip_name: &str, actions: &mut Vec<Action>) {
+    let label = tr("cmd.compress_zip", &[("name", zip_name)]);
+    if menu::item(ui, &label, &hint(Command::CompressZip), true) {
+        actions.push(Action::CompressZip);
+    }
+    if menu::item(ui, t("cmd.compress"), &hint(Command::Compress), true) {
+        actions.push(Action::Compress);
     }
 }
 
@@ -256,8 +322,9 @@ fn clipboard_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
 }
 
 fn background_menu(ui: &mut Ui, menu: &BackgroundMenu, actions: &mut Vec<Action>) {
-    if menu.archive.is_none() {
-        create_items(ui, menu.can_paste, actions);
+    match &menu.archive {
+        Some(archive) => extract_items(ui, &folder_label(archive), true, actions),
+        None => create_items(ui, menu.can_paste, actions),
     }
     if menu::item(ui, t("cmd.refresh"), &hint(Command::Refresh), true) {
         actions.push(Action::Refresh);
