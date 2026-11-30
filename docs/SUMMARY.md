@@ -5,6 +5,7 @@
 # User guide
 
 - [Features](features.md)
+- [Archives](archives.md)
 - [Layout](layout.md)
 - [Settings](settings.md)
 - [Themes](themes.md)
