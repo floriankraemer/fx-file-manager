@@ -1,5 +1,8 @@
-//! Archives as read-only folders (listing, extraction).
+//! Archives as read-only folders (listing, extraction) and as outputs (compression).
 
+mod create;
+mod create_walk;
+mod create_writers;
 mod destination;
 mod extract;
 mod format;
@@ -10,6 +13,7 @@ mod names;
 mod source;
 mod time;
 
+pub use create::{CreateRequest, Level, compress};
 pub use extract::{ExtractRequest, extract};
 pub use format::{Format, split};
 pub(crate) use index::fill;

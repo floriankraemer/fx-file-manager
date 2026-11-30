@@ -14,8 +14,8 @@ mod walk;
 mod watch;
 
 pub use archive::{
-    ExtractRequest, Format as ArchiveFormat, Limits as ArchiveLimits, extract,
-    split as split_archive_path,
+    CreateRequest, ExtractRequest, Format as ArchiveFormat, Level, Limits as ArchiveLimits,
+    compress, extract, split as split_archive_path,
 };
 pub use copy::{
     Conflict, ConflictPolicy, CopyError, CopyPlan, Durability, ErrorOp, Item, Method, Op, Order,
