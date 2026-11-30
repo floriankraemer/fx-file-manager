@@ -3,6 +3,96 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-11-30
+
+### Added
+
+- Tab groups: group tabs from the tab menu, name and color them, and drag tabs into, out of and between groups (#78).
+  Open groups are restored after a restart, and groups can be saved, closed and reopened.
+- A list at the end of the tab strip with all tabs and saved groups (#78).
+- Drag and drop tabs to reorder them or move them to another window (#71).
+- 20 built-in themes based on popular editor color schemes (#70).
+
+### Changed
+
+- Tabs shrink to fit, and the tab strip scrolls when they do not (#78).
+- Transfers, thumbnails, icons, listings and search use less memory (#75).
+
+### Fixed
+
+- Copied FIFOs and device files keep their permissions (#76).
+- Link lengths no longer count towards the byte total of a transfer (#76).
+
+## [0.10.1] - 2026-11-27
+
+### Fixed
+
+- Icon tiles keep their size while the window resizes, and Ctrl+wheel zooms the icon view smoothly (#68).
+- Names of selected icon tiles are readable in all built-in themes (#68).
+  Themes gain a `selection_text` color.
+
+## [0.10.0] - 2026-11-27
+
+### Added
+
+- Icons view with thumbnails, next to the Details view (#67).
+  Switch with Ctrl+1 and Ctrl+2, the command bar or the View menu, and resize the tiles with Ctrl+wheel.
+  Thumbnails come from the operating system's thumbnail service where available.
+- Settings for the default view, icon size and thumbnails, including thumbnails on network drives.
+
+## [0.9.1] - 2026-11-26
+
+### Fixed
+
+- Files and folders added, changed or removed outside fx show up right away in all tabs and in the folder tree (#66).
+
+## [0.9.0] - 2026-11-26
+
+### Added
+
+- Match case in the recursive search, as a toggle in the search bar, a setting and `fx find --case-sensitive` (#60).
+- Search results highlight the matched part of the name, and unreadable folders are listed (#60).
+- Type to select entries in the file list and the folder tree (#62).
+- A feature page with screenshots (#65).
+
+### Fixed
+
+- The transfer progress bar no longer shows as full while file sizes are still unknown (#63).
+- The path in the properties dialog lines up with the other values (#64).
+
+## [0.8.1] - 2026-11-25
+
+### Added
+
+- The documentation is published as a website on GitHub Pages (#58).
+
+### Fixed
+
+- Text in the filter, path and search inputs is vertically centered (#59).
+
+## [0.8.0] - 2026-11-22
+
+### Added
+
+- Recursive file search with streamed results, opened with Ctrl+F or Ctrl+E, and the `fx find` command (#51).
+- Size-capped diagnostic log files and crash logging, with the level set by `FX_LOG` (#57).
+
+### Changed
+
+- Slow filesystem checks run in the background, so slow or unreachable drives no longer block the window (#57).
+
+### Fixed
+
+- Many crash and stability fixes (#57).
+- Overwriting a file verifies and flushes the new copy before it replaces the old one (#57).
+- A corrupt settings or state file is kept as `.corrupt` instead of being overwritten (#57).
+
+## [0.7.0] - 2026-11-22
+
+### Added
+
+- The folder tree in the sidebar draws the path to the active folder (#52).
+
 ## [0.6.0] - 2026-11-22
 
 ### Added
@@ -109,6 +199,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 First release.
 
+[0.11.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.10.1...v0.11.0
+[0.10.1]: https://github.com/floriankraemer/fx-file-manager/compare/v0.10.0...v0.10.1
+[0.10.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.9.1...v0.10.0
+[0.9.1]: https://github.com/floriankraemer/fx-file-manager/compare/v0.9.0...v0.9.1
+[0.9.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.8.1...v0.9.0
+[0.8.1]: https://github.com/floriankraemer/fx-file-manager/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.5.1...v0.6.0
+[0.5.1]: https://github.com/floriankraemer/fx-file-manager/compare/v0.5.0...v0.5.1
+[0.5.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.1.0...v0.2.0
