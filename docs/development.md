@@ -14,6 +14,9 @@ CI fails when code crosses these thresholds:
   A nesting of 4 counts every block, so `impl { fn { for { if } } }` is the deepest a method may go.
 - Coupling: `make coupling` runs [cargo-coupling](https://crates.io/crates/cargo-coupling) per crate and fails on any circular module dependency or a health grade below C.
   Install it with `cargo install --locked cargo-coupling`; settings live in `.coupling.toml`.
+- Dependencies: `make audit` runs [cargo-audit](https://crates.io/crates/cargo-audit), which checks `Cargo.lock` against the [RustSec advisory database](https://rustsec.org).
+  A known vulnerability fails the build; unmaintained and unsound crates are only reported.
+  Install it with `cargo install --locked cargo-audit`.
 
 Fix a finding by splitting the code, not by raising a threshold or adding `#[allow]`.
 

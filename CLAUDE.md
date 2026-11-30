@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-CI (`.github/workflows/test.yml`, also called by the release workflows) runs on Linux, Windows and macOS: fmt check, clippy with `-D warnings`, tests, then a release `fx` smoke run.
+CI (`.github/workflows/test.yml`, also called by the release workflows) runs on Linux, Windows and macOS: fmt check, clippy with `-D warnings`, tests, then a release `fx` smoke run. Separate Linux jobs run the coupling gate and the dependency audit.
 
 ```
-make check                    # cargo fmt --check + clippy -D warnings + tests + coupling (host)
+make check                    # cargo fmt --check + clippy -D warnings + tests + coupling + audit (host)
 make coupling                 # cargo-coupling gate per crate (cargo install --locked cargo-coupling)
+make audit                    # RustSec advisories for Cargo.lock (cargo install --locked cargo-audit)
 make mutants ARGS="-p fx-core"   # mutation tests, manual, not in CI (cargo install --locked cargo-mutants)
 cargo test --workspace
 cargo test -p fx-core --test oracle          # one integration test file

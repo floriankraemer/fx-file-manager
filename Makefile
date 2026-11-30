@@ -25,7 +25,7 @@ COUPLING_CRATES := fx-core fx-thumbs fx-app fx-gui fx-cli icon-theme
 
 RUN_LINUX = $(DOCKER) run --rm --init $(DOCKER_USER) $(DOCKER_MOUNTS) $(LINUX_IMAGE)
 
-.PHONY: help all debug build build-linux build-windows build-osx release gui cli test lint coupling fmt check coverage mutants \
+.PHONY: help all debug build build-linux build-windows build-osx release gui cli test lint coupling audit fmt check coverage mutants \
 	linux-image test-container e2e screenshots clean
 
 .DEFAULT_GOAL := help
@@ -87,6 +87,10 @@ coupling:
 		$(CARGO) coupling --check --no-git --max-critical=0 --max-circular=0 --min-grade=C crates/$$crate/src || exit 1; \
 	done
 
+## Known vulnerabilities in Cargo.lock (needs cargo-audit and network access)
+audit:
+	$(CARGO) audit
+
 ## Format all crates
 fmt:
 	$(CARGO) fmt --all
@@ -94,7 +98,7 @@ fmt:
 ## Everything CI checks (host)
 check:
 	$(CARGO) fmt --all --check
-	$(MAKE) lint test coupling
+	$(MAKE) lint test coupling audit
 
 ## fmt, clippy and tests inside the Linux image
 test-container: linux-image

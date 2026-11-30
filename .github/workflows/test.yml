@@ -50,3 +50,14 @@ jobs:
         with:
           tool: cargo-coupling@0.4.0
       - run: make coupling
+
+  audit:
+    name: audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit@0.23.0
+      - run: make audit
