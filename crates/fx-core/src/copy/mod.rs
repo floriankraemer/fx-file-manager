@@ -190,6 +190,10 @@ impl TransferHandle {
         pipeline::run(req, &self.0)
     }
 
+    pub(crate) fn shared(&self) -> &Arc<Shared> {
+        &self.0
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         self.0.snapshot()
     }
@@ -242,13 +246,23 @@ enum Worker {
 
 impl Transfer {
     pub fn start(req: Request, notify: impl Fn() + Send + Sync + 'static) -> Self {
-        let handle = TransferHandle::new(notify);
         let (op, items) = (req.op, req.items.clone());
+        Self::spawn(op, items, notify, move |handle| handle.run(&req))
+    }
+
+    /// Runs `job` on a new transfer thread; `items` are reported as failed if there is none.
+    pub(crate) fn spawn(
+        op: Op,
+        items: Vec<Item>,
+        notify: impl Fn() + Send + Sync + 'static,
+        job: impl FnOnce(&TransferHandle) -> Summary + Send + 'static,
+    ) -> Self {
+        let handle = TransferHandle::new(notify);
         let runner = handle.clone();
         let spawned = thread::Builder::new()
             .name("fx-transfer".into())
             .spawn(move || {
-                let summary = runner.run(&req);
+                let summary = job(&runner);
                 runner.0.notify();
                 summary
             });
