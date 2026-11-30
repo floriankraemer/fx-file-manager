@@ -10,6 +10,11 @@ help = "帮助"
 about = "关于 fx"
 
 [cmd]
+extract_here = "解压到此处"
+extract_to = "解压到“{name}/”"
+open_system = "用系统默认程序打开"
+compress_zip = "压缩为 {name}"
+compress = "压缩…"
 view = "查看"
 open = "打开"
 open_new_tab = "在新标签页中打开"
@@ -94,6 +99,7 @@ months = "{n}月"
 years = "{n}年"
 
 [button]
+compress = "压缩"
 ok = "确定"
 cancel = "取消"
 apply = "应用"
@@ -103,6 +109,16 @@ create = "创建"
 rename = "重命名"
 delete_permanently = "永久删除"
 move_to_trash = "移到回收站"
+
+[dialog.compress]
+title = "压缩"
+name = "名称"
+format = "格式"
+level = "压缩级别"
+level_store = "不压缩"
+level_fast = "快速"
+level_normal = "标准"
+level_best = "最佳"
 
 [dialog.delete]
 permanent_single = "永久删除“{name}”？此操作无法撤销。"
@@ -404,6 +420,10 @@ clipboard = "剪贴板"
 application = "应用程序"
 
 [command]
+extract_here = "解压到此处"
+extract_to_folder = "解压到新文件夹"
+compress_zip = "压缩为 zip"
+compress = "压缩…"
 add_tab_to_new_group = "将标签页添加到新分组"
 move_left = "向左移动选择"
 move_right = "向右移动选择"

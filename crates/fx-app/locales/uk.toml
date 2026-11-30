@@ -10,6 +10,11 @@ help = "Довідка"
 about = "Про fx"
 
 [cmd]
+extract_here = "Видобути сюди"
+extract_to = "Видобути в «{name}/»"
+open_system = "Відкрити системною програмою"
+compress_zip = "Стиснути в {name}"
+compress = "Стиснути…"
 view = "Вигляд"
 open = "Відкрити"
 open_new_tab = "Відкрити в новій вкладці"
@@ -109,6 +114,7 @@ months = "{n} міс"
 years = "{n} р"
 
 [button]
+compress = "Стиснути"
 ok = "OK"
 cancel = "Скасувати"
 apply = "Застосувати"
@@ -118,6 +124,16 @@ create = "Створити"
 rename = "Перейменувати"
 delete_permanently = "Видалити назавжди"
 move_to_trash = "Перемістити до смітника"
+
+[dialog.compress]
+title = "Стиснути"
+name = "Назва"
+format = "Формат"
+level = "Стиснення"
+level_store = "Без стиснення"
+level_fast = "Швидке"
+level_normal = "Звичайне"
+level_best = "Максимальне"
 
 [dialog.delete]
 permanent_single = "Видалити «{name}» назавжди? Цю дію неможливо скасувати."
@@ -479,6 +495,10 @@ clipboard = "Буфер обміну"
 application = "Застосунок"
 
 [command]
+extract_here = "Видобути сюди"
+extract_to_folder = "Видобути в нову теку"
+compress_zip = "Стиснути в zip"
+compress = "Стиснути…"
 add_tab_to_new_group = "Додати вкладку в нову групу"
 move_left = "Перемістити виділення ліворуч"
 move_right = "Перемістити виділення праворуч"

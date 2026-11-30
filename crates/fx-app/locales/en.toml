@@ -11,6 +11,11 @@ help = "Help"
 about = "About fx"
 
 [cmd]
+extract_here = "Extract here"
+extract_to = "Extract to \"{name}/\""
+open_system = "Open with system handler"
+compress_zip = "Compress to {name}"
+compress = "Compress…"
 view = "View"
 open = "Open"
 open_new_tab = "Open in new tab"
@@ -100,6 +105,7 @@ months = "{n}mo"
 years = "{n}y"
 
 [button]
+compress = "Compress"
 ok = "OK"
 cancel = "Cancel"
 apply = "Apply"
@@ -109,6 +115,16 @@ create = "Create"
 rename = "Rename"
 delete_permanently = "Delete permanently"
 move_to_trash = "Move to Trash"
+
+[dialog.compress]
+title = "Compress"
+name = "Name"
+format = "Format"
+level = "Compression"
+level_store = "None"
+level_fast = "Fast"
+level_normal = "Normal"
+level_best = "Best"
 
 [dialog.delete]
 permanent_single = "Permanently delete \"{name}\"? This cannot be undone."
@@ -430,6 +446,10 @@ clipboard = "Clipboard"
 application = "Application"
 
 [command]
+extract_here = "Extract here"
+extract_to_folder = "Extract to a new folder"
+compress_zip = "Compress to zip"
+compress = "Compress…"
 add_tab_to_new_group = "Add tab to new group"
 move_left = "Move selection left"
 move_right = "Move selection right"

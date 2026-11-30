@@ -10,6 +10,11 @@ help = "Aide"
 about = "À propos de fx"
 
 [cmd]
+extract_here = "Extraire ici"
+extract_to = "Extraire vers « {name}/ »"
+open_system = "Ouvrir avec l’application système"
+compress_zip = "Compresser en {name}"
+compress = "Compresser…"
 view = "Affichage"
 open = "Ouvrir"
 open_new_tab = "Ouvrir dans un nouvel onglet"
@@ -99,6 +104,7 @@ months = "{n} mois"
 years = "{n} a"
 
 [button]
+compress = "Compresser"
 ok = "OK"
 cancel = "Annuler"
 apply = "Appliquer"
@@ -108,6 +114,16 @@ create = "Créer"
 rename = "Renommer"
 delete_permanently = "Supprimer définitivement"
 move_to_trash = "Mettre à la corbeille"
+
+[dialog.compress]
+title = "Compresser"
+name = "Nom"
+format = "Format"
+level = "Compression"
+level_store = "Aucune"
+level_fast = "Rapide"
+level_normal = "Normale"
+level_best = "Maximale"
 
 [dialog.delete]
 permanent_single = "Supprimer définitivement « {name} » ? Cette action est irréversible."
@@ -429,6 +445,10 @@ clipboard = "Presse-papiers"
 application = "Application"
 
 [command]
+extract_here = "Extraire ici"
+extract_to_folder = "Extraire dans un nouveau dossier"
+compress_zip = "Compresser en zip"
+compress = "Compresser…"
 add_tab_to_new_group = "Ajouter l’onglet à un nouveau groupe"
 move_left = "Déplacer la sélection à gauche"
 move_right = "Déplacer la sélection à droite"
