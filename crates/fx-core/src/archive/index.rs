@@ -1,20 +1,24 @@
 //! The folder tree of an archive, built once per archive version and kept for navigation.
 
 use super::format::Format;
-use super::meter::Limits;
+use super::meter::{self, Limits};
 use super::names::safe_join;
 use super::source::{self, RawEntry};
+use super::tar_stream::{self, Capped};
+use crate::copy::Shared;
 use crate::listing::{EntryKind, Listing};
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 /// Enough for a few tabs and the way back.
 const CACHED_ARCHIVES: usize = 4;
+/// Bytes of names one index holds, as deep paths repeat their folders in every key.
+const MAX_NAME_BYTES: usize = 256 << 20;
 
 #[derive(Clone, Copy)]
 struct Node {
@@ -28,6 +32,8 @@ struct Index {
     dirs: HashMap<PathBuf, HashMap<OsString, Node>>,
     nodes: u64,
     max_nodes: u64,
+    name_bytes: usize,
+    max_name_bytes: usize,
 }
 
 impl Index {
@@ -36,6 +42,8 @@ impl Index {
             dirs: HashMap::from([(PathBuf::new(), HashMap::new())]),
             nodes: 0,
             max_nodes,
+            name_bytes: 0,
+            max_name_bytes: MAX_NAME_BYTES,
         }
     }
 
@@ -66,21 +74,27 @@ impl Index {
             self.insert(parent, implied)?;
         }
         if node.kind == EntryKind::Dir {
-            self.dirs.entry(path.to_path_buf()).or_default();
+            self.add_folder(path);
         } else if self.dirs.contains_key(path) {
             return Ok(());
         }
         let children = self.dirs.entry(parent.to_path_buf()).or_default();
         if children.insert(name.to_os_string(), node).is_none() {
             self.nodes += 1;
+            self.name_bytes += name.len();
         }
-        if self.nodes > self.max_nodes {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("the archive holds more than {} entries", self.max_nodes),
-            ));
+        check_count(self.nodes, self.max_nodes)?;
+        if self.name_bytes > self.max_name_bytes {
+            return Err(meter::limit("the names in the archive are too long".into()));
         }
         Ok(())
+    }
+
+    fn add_folder(&mut self, path: &Path) {
+        if !self.dirs.contains_key(path) {
+            self.name_bytes += path.as_os_str().len();
+            self.dirs.insert(path.to_path_buf(), HashMap::new());
+        }
     }
 
     fn contains(&self, path: &Path) -> bool {
@@ -91,12 +105,21 @@ impl Index {
     }
 }
 
-fn build(path: &Path, format: Format, max_nodes: u64) -> io::Result<Index> {
-    let mut index = Index::new(max_nodes);
+fn check_count(entries: u64, max: u64) -> io::Result<()> {
+    if entries <= max {
+        return Ok(());
+    }
+    Err(meter::limit(format!(
+        "more than {max} entries (max_entries)"
+    )))
+}
+
+fn build(path: &Path, format: Format, limits: Limits) -> io::Result<Index> {
+    let mut index = Index::new(limits.max_entries);
     match format {
         Format::Zip => scan_zip(path, &mut index)?,
         Format::Tar => scan_plain_tar(path, &mut index)?,
-        Format::TarGz | Format::TarZst => scan_compressed_tar(path, format, &mut index)?,
+        Format::TarGz | Format::TarZst => scan_compressed_tar(path, format, limits, &mut index)?,
     }
     Ok(index)
 }
@@ -117,25 +140,52 @@ fn scan_plain_tar(path: &Path, index: &mut Index) -> io::Result<()> {
     let bad = |e: io::Error| source::invalid(Format::Tar, e);
     let file = File::open(path)?;
     let len = file.metadata()?.len();
+    let (file, allowance) = Capped::new(BufReader::new(file));
     let mut tar = tar::Archive::new(file);
     for entry in tar.entries_with_seek().map_err(bad)? {
         let entry = entry.map_err(bad)?;
-        if entry.raw_file_position().saturating_add(entry.size()) > len {
+        allowance.entry(&entry);
+        let stored = tar_stream::stored_size(&entry);
+        if entry.raw_file_position().saturating_add(stored) > len {
             return Err(source::invalid(Format::Tar, "unexpected end of file"));
         }
-        index.add(&source::tar_entry(&entry))?;
+        add_tar_entry(index, &entry)?;
     }
     Ok(())
 }
 
-fn scan_compressed_tar(path: &Path, format: Format, index: &mut Index) -> io::Result<()> {
-    let bad = |e: io::Error| source::invalid(format, e);
-    let stream = source::decoder(format, File::open(path)?)?;
-    let mut tar = tar::Archive::new(stream);
-    for entry in tar.entries().map_err(bad)? {
-        index.add(&source::tar_entry(&entry.map_err(bad)?))?;
+fn scan_compressed_tar(
+    path: &Path,
+    format: Format,
+    limits: Limits,
+    index: &mut Index,
+) -> io::Result<()> {
+    // Nothing cancels a listing; the limits are what ends a hostile one.
+    let shared = Arc::new(Shared::new(Box::new(|| {})));
+    let file = File::open(path)?;
+    let mut stream = tar_stream::open(format, file, &shared, limits, limits.max_total_bytes)?;
+    let result = read_stream(&mut stream, index);
+    result.map_err(|e| match stream.tripped.get() {
+        Some(trip) => trip.error(&limits),
+        None if meter::is_limit(&e) => e,
+        None => source::invalid(format, e),
+    })
+}
+
+fn read_stream(stream: &mut tar_stream::Stream, index: &mut Index) -> io::Result<()> {
+    for entry in stream.tar.entries()? {
+        let entry = entry?;
+        stream.allowance.entry(&entry);
+        add_tar_entry(index, &entry)?;
     }
     Ok(())
+}
+
+fn add_tar_entry<R: Read>(index: &mut Index, entry: &tar::Entry<'_, R>) -> io::Result<()> {
+    if tar_stream::is_metadata(entry) {
+        return Ok(());
+    }
+    index.add(&source::tar_entry(entry))
 }
 
 #[derive(PartialEq)]
@@ -148,7 +198,7 @@ struct Version {
 /// Most recently used last.
 static CACHE: Mutex<Vec<(Version, Arc<Index>)>> = Mutex::new(Vec::new());
 
-fn cached(path: &Path) -> io::Result<Arc<Index>> {
+fn cached(path: &Path, limits: Limits) -> io::Result<Arc<Index>> {
     let meta = fs::metadata(path)?;
     let version = Version {
         path: path.to_path_buf(),
@@ -156,11 +206,13 @@ fn cached(path: &Path) -> io::Result<Arc<Index>> {
         len: meta.len(),
     };
     if let Some(index) = lookup(&version) {
+        // Built under whatever the limit was then.
+        check_count(index.nodes, limits.max_entries)?;
         return Ok(index);
     }
     let format = Format::from_path(path).ok_or(io::ErrorKind::Unsupported)?;
     // Built outside the lock: a slow scan must not block other archives.
-    let index = Arc::new(build(path, format, Limits::default().max_entries)?);
+    let index = Arc::new(build(path, format, limits)?);
     let mut cache = CACHE.lock().unwrap_or_else(|p| p.into_inner());
     cache.retain(|(v, _)| v.path != version.path);
     if cache.len() >= CACHED_ARCHIVES {
@@ -180,8 +232,13 @@ fn lookup(version: &Version) -> Option<Arc<Index>> {
 }
 
 /// Appends the direct children of the folder `inner` of `archive`.
-pub(crate) fn fill(archive: &Path, inner: &Path, listing: &mut Listing) -> io::Result<()> {
-    let index = cached(archive)?;
+pub(crate) fn fill(
+    archive: &Path,
+    inner: &Path,
+    limits: Limits,
+    listing: &mut Listing,
+) -> io::Result<()> {
+    let index = cached(archive, limits)?;
     let Some(children) = index.dirs.get(inner) else {
         return Err(match index.contains(inner) {
             true => io::ErrorKind::NotADirectory.into(),
@@ -239,5 +296,15 @@ mod tests {
         index.add(&entry("a/b", EntryKind::File)).unwrap();
         let err = index.add(&entry("c", EntryKind::File)).unwrap_err();
         assert!(err.to_string().contains("more than 2 entries"), "{err}");
+    }
+
+    #[test]
+    fn the_name_bytes_are_capped() {
+        let mut index = Index::new(100);
+        index.max_name_bytes = 20;
+        index.add(&entry("abc/def", EntryKind::File)).unwrap();
+        let name = "g".repeat(20);
+        let err = index.add(&entry(&name, EntryKind::File)).unwrap_err();
+        assert!(err.to_string().contains("too long"), "{err}");
     }
 }

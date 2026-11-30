@@ -1,5 +1,6 @@
 //! Use case: detect storage, enumerate, enrich, sort.
 
+use crate::archive::Limits;
 use crate::listing::Listing;
 use crate::storage::{StorageKind, Strategy};
 use crate::{archive, sort, sys};
@@ -22,6 +23,8 @@ pub struct ListOptions {
     pub backend: Backend,
     /// Overrides storage detection.
     pub storage: Option<StorageKind>,
+    /// What stops the listing of a hostile archive.
+    pub archive_limits: Limits,
 }
 
 impl Default for ListOptions {
@@ -31,6 +34,7 @@ impl Default for ListOptions {
             sort: true,
             backend: Backend::Native,
             storage: None,
+            archive_limits: Limits::default(),
         }
     }
 }
@@ -109,7 +113,7 @@ pub fn list_dir(path: &Path, opts: &ListOptions) -> Result<Listed, ListError> {
         Backend::Std => sys::std_fs::enumerate,
     };
     match &inside {
-        Some((file, inner)) => archive::fill(file, inner, &mut listing),
+        Some((file, inner)) => archive::fill(file, inner, opts.archive_limits, &mut listing),
         None => enumerate(path, &strategy, opts.metadata, &mut listing),
     }
     .map_err(|e| ListError::new(path, e))?;

@@ -4,13 +4,14 @@
 use super::destination::{Attributes, Destination};
 use super::format::Format;
 use super::job;
-use super::meter::{self, Counted, Limits, Watched};
-use super::names::safe_join;
+use super::meter::{self, Limits};
+use super::names::{is_selected, safe_join};
+use super::origin::Origin;
 use super::source::{self, RawEntry};
+use super::tar_stream::{self, Stream};
 use crate::copy::progress::{ErrorOp, Progress};
 use crate::copy::{Item, Shared, Transfer};
 use crate::listing::EntryKind;
-use std::cell::Cell;
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -100,6 +101,9 @@ struct Extraction<'a> {
     dest: Destination,
     budget: Budget,
     written: u64,
+    /// Size of the archive file: what a tar's output is measured against.
+    archive_len: u64,
+    origin: Origin,
     selected: HashSet<&'a Path>,
     found: HashSet<PathBuf>,
 }
@@ -125,9 +129,11 @@ impl<'a> Extraction<'a> {
         Ok(Self {
             req,
             shared,
-            dest: Destination::new(&req.dest, folder)?,
+            dest: Destination::new(&req.dest, folder)?.limit_folders(req.limits.max_entries),
             budget: Budget::new(&req.limits, free),
             written: 0,
+            archive_len: fs::metadata(&req.archive).map_or(0, |m| m.len()),
+            origin: Origin::of(&req.archive),
             selected: req.entries.iter().map(PathBuf::as_path).collect(),
             found: HashSet::new(),
         })
@@ -176,7 +182,7 @@ impl<'a> Extraction<'a> {
 
     /// The output path of `entry`, if it is selected and safe to write.
     fn target(&mut self, entry: &RawEntry) -> Option<PathBuf> {
-        if entry.is_root() {
+        if entry.is_root() || !is_selected(&entry.name, &self.req.base, &self.selected) {
             return None;
         }
         let safe = match safe_join(&entry.name) {
@@ -229,10 +235,8 @@ impl<'a> Extraction<'a> {
         match entry.kind {
             EntryKind::File => {}
             EntryKind::Dir => {
-                if let Err(e) = self.dest.add_dir(rel, attributes) {
-                    self.fail(entry, ErrorOp::CreateDir, &e);
-                }
-                return Ok(());
+                let added = self.dest.add_dir(rel, attributes);
+                return self.or_report(entry, ErrorOp::CreateDir, added);
             }
             EntryKind::Symlink => {
                 self.skip(entry, "symbolic links are not extracted", true);
@@ -245,10 +249,7 @@ impl<'a> Extraction<'a> {
         }
         let (mut file, path) = match self.dest.create_file(rel) {
             Ok(created) => created,
-            Err(e) => {
-                self.fail(entry, ErrorOp::Copy, &e);
-                return Ok(());
-            }
+            Err(e) => return self.or_report(entry, ErrorOp::Copy, Err(e)),
         };
         self.shared.progress.set_current(&path, entry.size);
         let copied = self
@@ -261,11 +262,27 @@ impl<'a> Extraction<'a> {
             }
             return Err(e);
         }
+        // Before the mode and time: the mark needs write access and touches the file.
+        if let Err(e) = self.origin.mark(&path) {
+            self.shared.record(&path, ErrorOp::Metadata, &e, true);
+        }
         if let Err(e) = attributes.apply_to_file(&file, &path) {
             self.shared.record(&path, ErrorOp::Metadata, &e, true);
         }
         Progress::add(&self.shared.progress.files_done, 1);
         Ok(())
+    }
+
+    /// Records a failure of one entry; a limit still ends the job.
+    fn or_report(&self, entry: &RawEntry, op: ErrorOp, result: io::Result<()>) -> io::Result<()> {
+        match result {
+            Err(e) if meter::is_limit(&e) => Err(e),
+            Err(e) => {
+                self.fail(entry, op, &e);
+                Ok(())
+            }
+            Ok(()) => Ok(()),
+        }
     }
 
     /// Limits count the bytes actually written: declared sizes are not trusted.
@@ -286,9 +303,12 @@ impl<'a> Extraction<'a> {
             size += n as u64;
             self.written += n as u64;
             self.budget.check(self.written)?;
-            if let Some(compressed) = compressed {
-                meter::check_ratio(size, compressed, self.req.limits.max_ratio)?;
-            }
+            // Zip entries compress on their own; a tar (sparse files too) is measured as a whole.
+            let (output, input) = match compressed {
+                Some(compressed) => (size, compressed),
+                None => (self.written, self.archive_len),
+            };
+            meter::check_ratio(output, input, &self.req.limits)?;
             to.write_all(&buf[..n])?;
             Progress::add(&self.shared.progress.bytes_done, n as u64);
         }
@@ -359,33 +379,28 @@ impl<'a> Extraction<'a> {
 
     /// One pass over the stream, whatever is selected.
     fn untar(&mut self, format: Format) -> io::Result<()> {
-        let (file, compressed) = Counted::new(File::open(&self.req.archive)?);
-        let tripped = Rc::new(Cell::new(false));
-        let max_ratio = self.req.limits.max_ratio;
-        let watched = Watched {
-            stream: source::decoder(format, file)?,
-            shared: Arc::clone(self.shared),
-            compressed,
-            output: 0,
-            max_ratio,
-            tripped: Rc::clone(&tripped),
-        };
-        self.read_tar(watched).map_err(|e| {
-            if tripped.get() {
-                meter::limit(format!("compression ratio above {max_ratio}:1 (max_ratio)"))
-            } else if self.ends_job(&e) {
-                e
-            } else {
-                source::invalid(format, e)
-            }
+        let file = File::open(&self.req.archive)?;
+        let limits = self.req.limits;
+        // Skipped content is not capped: the budget counts what is written.
+        let stream = tar_stream::open(format, file, self.shared, limits, u64::MAX)?;
+        let tripped = Rc::clone(&stream.tripped);
+        self.read_tar(stream).map_err(|e| match tripped.get() {
+            Some(trip) => trip.error(&limits),
+            None if self.ends_job(&e) => e,
+            None => source::invalid(format, e),
         })
     }
 
-    fn read_tar(&mut self, stream: Watched) -> io::Result<()> {
-        let mut tar = tar::Archive::new(stream);
-        for (i, item) in tar.entries()?.enumerate() {
-            self.check_count(i as u64 + 1)?;
+    fn read_tar(&mut self, mut stream: Stream) -> io::Result<()> {
+        let mut count = 0;
+        for item in stream.tar.entries()? {
             let mut content = item?;
+            stream.allowance.entry(&content);
+            if tar_stream::is_metadata(&content) {
+                continue;
+            }
+            count += 1;
+            self.check_count(count)?;
             let entry = source::tar_entry(&content);
             let Some(rel) = self.target(&entry) else {
                 continue;

@@ -461,6 +461,7 @@ fn each_limit_aborts_and_removes_what_was_created() {
     // zstd shrinks zeros far past the default ratio, which would mask the other limits.
     let defaults = ArchiveLimits {
         max_ratio: u64::MAX,
+        ratio_floor: 1 << 20,
         ..ArchiveLimits::default()
     };
     let cases = [
@@ -518,6 +519,7 @@ fn the_ratio_also_covers_entries_that_are_not_selected() {
         entries: vec!["wanted".into()],
         limits: ArchiveLimits {
             max_ratio: 10,
+            ratio_floor: 1 << 20,
             ..ArchiveLimits::default()
         },
         ..f.request()
@@ -627,4 +629,307 @@ fn bench_listing_100k_entries() {
             first.0, cached.0, folder.1, folder.0
         );
     }
+}
+
+/// A tar of raw entries: (type, name, content).
+fn raw_tar(entries: &[(tar::EntryType, &str, &[u8])]) -> Vec<u8> {
+    let mut tar = tar::Builder::new(Vec::new());
+    for (kind, name, content) in entries {
+        let header = tar_header(*kind, name, "", content.len());
+        tar.append(&header, *content).unwrap();
+    }
+    tar.into_inner().unwrap()
+}
+
+#[test]
+fn oversized_tar_header_data_is_refused() {
+    use tar::EntryType as T;
+    let huge = vec![b'a'; 4 << 20];
+    for kind in [T::GNULongName, T::GNULongLink, T::XHeader] {
+        let tar = raw_tar(&[(kind, "././@LongLink", &huge), (T::Regular, "x", b"x")]);
+        for format in [ArchiveFormat::Tar, ArchiveFormat::TarGz] {
+            let f = Fixture::new(format, &compressed(format, tar.clone()));
+            let error = list(&f.archive).unwrap_err().to_string();
+            assert!(
+                error.contains("not a valid"),
+                "{kind:?} {format:?}: {error}"
+            );
+            assert!(f.extract().error_count() > 0, "{kind:?} {format:?}");
+            assert!(tree(&f.out).is_empty(), "{kind:?} {format:?}");
+        }
+    }
+}
+
+#[test]
+fn large_entries_do_not_use_up_the_header_allowance() {
+    let big = vec![1u8; 3 << 20];
+    let long = "n".repeat(200);
+    let entries: Entries = &[("big", &big), ("more", &big)];
+    for format in [ArchiveFormat::Tar, ArchiveFormat::TarGz] {
+        let mut tar = tar::Builder::new(tar_bytes(entries)[..2 * (512 + big.len())].to_vec());
+        let mut header = tar_header(tar::EntryType::Regular, "", "", 1);
+        tar.append_data(&mut header, &long, &b"x"[..]).unwrap();
+        let f = Fixture::new(format, &compressed(format, tar.into_inner().unwrap()));
+        assert_eq!(list(&f.archive).unwrap().listing.len(), 3, "{format:?}");
+        let request = ExtractRequest {
+            entries: vec![long.clone().into()],
+            ..f.request()
+        };
+        assert_eq!(messages(&extract(request, || {}).join()), "", "{format:?}");
+    }
+}
+
+#[test]
+fn overlong_names_are_skipped() {
+    let mut tar = tar::Builder::new(Vec::new());
+    let mut header = tar_header(tar::EntryType::Regular, "", "", 1);
+    let long = ["d"; 200].map(|d| d.repeat(30)).join("/");
+    tar.append_data(&mut header, long, &b"x"[..]).unwrap();
+    let f = Fixture::new(ArchiveFormat::Tar, &tar.into_inner().unwrap());
+    assert_eq!(list(&f.archive).unwrap().listing.len(), 0);
+    assert_eq!(f.extract().skipped, 1);
+    assert!(tree(&f.out).is_empty());
+}
+
+#[test]
+fn implied_folders_count_against_the_entry_limit() {
+    for format in FORMATS {
+        let f = Fixture::new(format, &build(format, &[("a/b/c/d/e/f", b"x")]));
+        let request = ExtractRequest {
+            limits: ArchiveLimits {
+                max_entries: 3,
+                ..ArchiveLimits::default()
+            },
+            ..f.request()
+        };
+        let done = extract(request, || {}).join();
+        assert!(
+            messages(&done).contains("max_entries"),
+            "{format:?} {done:?}"
+        );
+        assert!(tree(&f.out).is_empty(), "{format:?}");
+    }
+}
+
+/// A GNU sparse entry: `size` bytes of holes, no stored data.
+fn sparse_tar(size: u64) -> Vec<u8> {
+    let octal = |field: &mut [u8; 12], v: u64| {
+        field[..11].copy_from_slice(format!("{v:011o}").as_bytes());
+    };
+    let mut header = tar_header(tar::EntryType::GNUSparse, "sparse", "", 0);
+    let gnu = header.as_gnu_mut().unwrap();
+    octal(&mut gnu.realsize, size);
+    octal(&mut gnu.sparse[0].offset, size);
+    octal(&mut gnu.sparse[0].numbytes, 0);
+    header.set_cksum();
+    let mut tar = tar::Builder::new(Vec::new());
+    tar.append(&header, &b""[..]).unwrap();
+    tar.into_inner().unwrap()
+}
+
+#[test]
+fn a_tar_with_a_sparse_file_is_not_truncated() {
+    let f = Fixture::new(ArchiveFormat::Tar, &sparse_tar(1 << 20));
+    assert_eq!(list(&f.archive).unwrap().listing.len(), 1);
+    assert_eq!(messages(&f.extract()), "");
+    assert_eq!(fs::metadata(f.out.join("sparse")).unwrap().len(), 1 << 20);
+}
+
+#[test]
+fn git_global_headers_are_not_entries() {
+    use tar::EntryType as T;
+    let tar = raw_tar(&[
+        (T::XGlobalHeader, "pax_global_header", b"12 comment=x\n"),
+        (T::Regular, "a", b"a"),
+    ]);
+    for format in [ArchiveFormat::Tar, ArchiveFormat::TarGz] {
+        let f = Fixture::new(format, &compressed(format, tar.clone()));
+        assert_eq!(list(&f.archive).unwrap().listing.len(), 1, "{format:?}");
+        let request = ExtractRequest {
+            limits: ArchiveLimits {
+                max_entries: 1,
+                ..ArchiveLimits::default()
+            },
+            ..f.request()
+        };
+        let done = extract(request, || {}).join();
+        assert_eq!((messages(&done), done.skipped), (String::new(), 0));
+        assert_eq!(tree(&f.out), ["a"], "{format:?}");
+    }
+}
+
+#[test]
+fn unsafe_names_outside_the_selection_are_not_reported() {
+    let entries: Entries = &[
+        ("../up", b"e"),
+        ("/abs", b"e"),
+        ("other/../../up", b"e"),
+        ("d/skip/../x", b"e"),
+        ("d/wanted", b"w"),
+    ];
+    for format in [ArchiveFormat::Zip, ArchiveFormat::Tar] {
+        let f = Fixture::new(format, &build(format, entries));
+        let request = ExtractRequest {
+            base: "d".into(),
+            entries: vec!["wanted".into()],
+            ..f.request()
+        };
+        let done = extract(request, || {}).join();
+        assert_eq!(
+            (messages(&done), done.skipped),
+            (String::new(), 0),
+            "{format:?}"
+        );
+        assert_eq!(tree(&f.out), ["wanted"], "{format:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn extracted_modes_are_never_writable_by_others() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut tar = tar::Builder::new(Vec::new());
+    for (kind, name) in [
+        (tar::EntryType::Directory, "d/"),
+        (tar::EntryType::Regular, "d/f"),
+    ] {
+        let mut header = tar_header(kind, name, "", 0);
+        header.set_mode(0o6777);
+        header.set_cksum();
+        tar.append(&header, &b""[..]).unwrap();
+    }
+    let f = Fixture::new(ArchiveFormat::Tar, &tar.into_inner().unwrap());
+    assert_eq!(messages(&f.extract()), "");
+    for name in ["d", "d/f"] {
+        let mode = fs::metadata(f.out.join(name)).unwrap().permissions().mode();
+        assert_eq!(mode & 0o7777, 0o755, "{name}");
+    }
+}
+
+#[test]
+fn a_dotted_folder_name_keeps_its_dots_when_numbered() {
+    let f = Fixture::new(ArchiveFormat::Zip, &zip_bytes(&[("v.1/x", b"x")]));
+    fs::create_dir(f.out.join("app-1.2")).unwrap();
+    fs::create_dir(f.out.join("v.1")).unwrap();
+    let into_folder = ExtractRequest {
+        folder: Some("app-1.2".into()),
+        ..f.request()
+    };
+    assert_eq!(extract(into_folder, || {}).join().error_count(), 0);
+    assert_eq!(f.extract().error_count(), 0);
+    assert_eq!(
+        tree(&f.out),
+        [
+            "app-1.2 (2)/",
+            "app-1.2 (2)/v.1/",
+            "app-1.2 (2)/v.1/x",
+            "app-1.2/",
+            "v.1 (2)/",
+            "v.1 (2)/x",
+            "v.1/",
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn names_with_a_backslash_are_reported_not_stored() {
+    for format in FORMATS {
+        let t = tempdir().unwrap();
+        let src = t.path().join("src");
+        fs::create_dir_all(src.join("d\\ir")).unwrap();
+        fs::write(src.join("d\\ir/inner"), "x").unwrap();
+        fs::write(src.join("a\\b"), "x").unwrap();
+        fs::write(src.join("good"), "x").unwrap();
+        let archive = t.path().join(format!("a.{}", format.extension()));
+        let made = create(vec![src], archive.clone(), format, Level::Fast);
+        assert_eq!(made.error_count(), 2, "{format:?} {made:?}");
+        assert_eq!(list(&archive.join("src")).unwrap().listing.len(), 1);
+    }
+}
+
+#[test]
+fn a_very_long_archive_name_can_be_created() {
+    let t = tempdir().unwrap();
+    let src = source_tree(t.path());
+    let archive = t.path().join(format!("{}.zip", "n".repeat(250)));
+    let made = create(vec![src], archive.clone(), ArchiveFormat::Zip, Level::Fast);
+    assert_eq!(messages(&made), "");
+    assert!(archive.exists());
+}
+
+#[test]
+fn the_default_limits_accept_files_full_of_zeros() {
+    let zeros = vec![0u8; 8 << 20];
+    for format in FORMATS {
+        let f = Fixture::new(format, &build(format, &[("zeros", &zeros)]));
+        assert_eq!(messages(&f.extract()), "", "{format:?}");
+    }
+}
+
+#[test]
+fn a_sparse_file_cannot_dodge_the_ratio_limit() {
+    let f = Fixture::new(ArchiveFormat::Tar, &sparse_tar(4 << 20));
+    let request = ExtractRequest {
+        limits: ArchiveLimits {
+            ratio_floor: 1 << 20,
+            ..ArchiveLimits::default()
+        },
+        ..f.request()
+    };
+    let done = extract(request, || {}).join();
+    assert!(messages(&done).contains("max_ratio"), "{done:?}");
+    assert!(tree(&f.out).is_empty());
+}
+
+#[test]
+fn listing_stops_at_the_limits() {
+    let zeros = vec![0u8; 4 << 20];
+    let defaults = ArchiveLimits::default();
+    let cases = [
+        (
+            ArchiveLimits {
+                max_entries: 1,
+                ..defaults
+            },
+            "max_entries",
+        ),
+        (
+            ArchiveLimits {
+                max_total_bytes: 1 << 20,
+                ..defaults
+            },
+            "max_total_gib",
+        ),
+        (
+            ArchiveLimits {
+                max_ratio: 10,
+                ratio_floor: 1 << 20,
+                ..defaults
+            },
+            "max_ratio",
+        ),
+    ];
+    for format in [ArchiveFormat::TarGz, ArchiveFormat::TarZst] {
+        for (archive_limits, name) in cases {
+            let f = Fixture::new(format, &build(format, &[("a", &zeros), ("b", b"b")]));
+            let options = ListOptions {
+                archive_limits,
+                ..ListOptions::default()
+            };
+            let error = list_dir(&f.archive, &options).unwrap_err().to_string();
+            assert!(error.contains(name), "{format:?}: {error}");
+        }
+    }
+    // A cached index is held to the current limit too.
+    let f = Fixture::new(ArchiveFormat::Zip, &zip_bytes(&[("a", b""), ("b", b"")]));
+    assert!(list(&f.archive).is_ok());
+    let options = ListOptions {
+        archive_limits: ArchiveLimits {
+            max_entries: 1,
+            ..defaults
+        },
+        ..ListOptions::default()
+    };
+    assert!(list_dir(&f.archive, &options).is_err());
 }

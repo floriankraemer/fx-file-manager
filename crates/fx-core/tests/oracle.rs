@@ -90,6 +90,7 @@ fn list(dir: &Path, backend: Backend, storage: StorageKind, metadata: bool) -> V
         sort: false,
         backend,
         storage: Some(storage),
+        ..ListOptions::default()
     };
     rows(&list_dir(dir, &opts).unwrap().listing)
 }

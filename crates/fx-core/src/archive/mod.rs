@@ -10,7 +10,9 @@ mod index;
 mod job;
 mod meter;
 mod names;
+mod origin;
 mod source;
+mod tar_stream;
 mod time;
 
 pub use create::{CreateRequest, Level, compress};

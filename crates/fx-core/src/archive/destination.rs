@@ -1,15 +1,18 @@
 //! Where extracted entries land. Nothing existing is ever opened for writing or merged into, and
 //! everything created is below the folders claimed here.
 
+use super::meter;
 use crate::copy::keep_both_name;
 use std::collections::HashMap;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, FileTimes};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 const MAX_NAME_ATTEMPTS: u32 = 10_000;
+/// Bytes of folder paths one extraction remembers.
+const MAX_FOLDER_BYTES: usize = 256 << 20;
 
 /// mtime and unix mode to restore.
 #[derive(Clone, Copy, Default)]
@@ -19,14 +22,15 @@ pub(super) struct Attributes {
 }
 
 impl Attributes {
-    /// Only the rwx bits: setuid, setgid and sticky are dropped. `keep` is always granted.
+    /// Only the rwx bits, and never writable by group or others: setuid, setgid and sticky are
+    /// dropped. `keep` is always granted.
     #[cfg(unix)]
     fn apply_mode(self, path: &Path, keep: u32) -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
-        let Some(mode) = self.mode.filter(|m| m & 0o777 != 0) else {
+        let Some(mode) = self.mode.map(|m| m & 0o755).filter(|&m| m != 0) else {
             return Ok(());
         };
-        fs::set_permissions(path, fs::Permissions::from_mode(mode & 0o777 | keep))
+        fs::set_permissions(path, fs::Permissions::from_mode(mode | keep))
     }
 
     #[cfg(not(unix))]
@@ -67,6 +71,9 @@ pub(super) struct Destination {
     claimed: Vec<PathBuf>,
     /// Applied at the end, as writing into a folder changes its mtime.
     dir_attributes: Vec<(PathBuf, Attributes)>,
+    /// Folders count against the entry limit, implied ones included.
+    max_folders: u64,
+    folder_bytes: usize,
 }
 
 impl Destination {
@@ -77,20 +84,38 @@ impl Destination {
             dirs: HashMap::new(),
             claimed: Vec::new(),
             dir_attributes: Vec::new(),
+            max_folders: u64::MAX,
+            folder_bytes: 0,
         };
         if let Some(name) = folder {
-            this.root = this.claim(name, |p| fs::create_dir(p))?.0;
+            this.root = this.claim_dir(name)?;
         }
         Ok(this)
+    }
+
+    pub(super) fn limit_folders(mut self, max: u64) -> Self {
+        self.max_folders = max;
+        self
+    }
+
+    /// A folder has no extension to keep apart: `app-1.2` becomes `app-1.2 (2)`.
+    fn claim_dir(&mut self, name: &OsStr) -> io::Result<PathBuf> {
+        let numbered = |n| {
+            let mut candidate = name.to_os_string();
+            candidate.push(format!(" ({n})"));
+            candidate
+        };
+        Ok(self.claim(name, numbered, |p| fs::create_dir(p))?.0)
     }
 
     /// Creates a new entry in the root under `name`, or the next free "keep both" name.
     fn claim<T>(
         &mut self,
         name: &OsStr,
+        numbered: impl Fn(u32) -> OsString,
         create: impl Fn(&Path) -> io::Result<T>,
     ) -> io::Result<(PathBuf, T)> {
-        let numbered = (2..MAX_NAME_ATTEMPTS).map(|n| keep_both_name(name, n));
+        let numbered = (2..MAX_NAME_ATTEMPTS).map(numbered);
         for candidate in std::iter::once(name.to_os_string()).chain(numbered) {
             let path = self.root.join(candidate);
             match create(&path) {
@@ -114,15 +139,31 @@ impl Destination {
             return Ok(path.clone());
         }
         let path = if parent.as_os_str().is_empty() {
-            self.claim(name, |p| fs::create_dir(p))?.0
+            self.claim_dir(name)?
         } else {
             let path = self.dir(parent)?.join(name);
             make_dir(&path)?;
             path
         };
         self.verify(&path)?;
+        // After the parents, which are counted as they appear.
+        self.count_folder(rel)?;
         self.dirs.insert(rel.to_path_buf(), path.clone());
         Ok(path)
+    }
+
+    fn count_folder(&mut self, rel: &Path) -> io::Result<()> {
+        self.folder_bytes += rel.as_os_str().len();
+        let max = self.max_folders;
+        if self.dirs.len() as u64 >= max {
+            return Err(meter::limit(format!(
+                "more than {max} folders (max_entries)"
+            )));
+        }
+        if self.folder_bytes > MAX_FOLDER_BYTES {
+            return Err(meter::limit("the folder names are too long".into()));
+        }
+        Ok(())
     }
 
     /// Guards against a link someone else planted while we were extracting.
@@ -148,7 +189,8 @@ impl Destination {
             return Err(io::ErrorKind::InvalidInput.into());
         };
         if parent.as_os_str().is_empty() {
-            let (path, file) = self.claim(name, |p| File::create_new(p))?;
+            let numbered = |n| keep_both_name(name, n);
+            let (path, file) = self.claim(name, numbered, |p| File::create_new(p))?;
             return Ok((file, path));
         }
         let path = self.dir(parent)?.join(name);

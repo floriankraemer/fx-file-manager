@@ -30,6 +30,7 @@ impl ArchiveSettings {
             max_total_bytes: self.max_total_gib.saturating_mul(1 << 30),
             max_entries: self.max_entries,
             max_ratio: self.max_ratio,
+            ..ArchiveLimits::default()
         }
     }
 }
