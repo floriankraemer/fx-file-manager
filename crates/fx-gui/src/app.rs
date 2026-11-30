@@ -1,7 +1,7 @@
 //! eframe::App: polls the explorer, maps input to its methods, lays out the views.
 
 use crate::action::{Action, Pane};
-use crate::clipboard::{TextShortcuts, system_text};
+use crate::clipboard::{OsFiles, TextShortcuts, system_text};
 use crate::command::{self, Command};
 use crate::views::dialogs::{self, Dialog};
 use crate::views::search::{self, Follow};
@@ -105,10 +105,11 @@ impl App {
         cc.egui_ctx.add_plugin(TextShortcuts {
             read_text: system_text,
         });
-        let explorer =
+        let mut explorer =
             Explorer::with_state(start, fallback, settings, state, State::path(), move || {
                 ctx.request_repaint()
             });
+        explorer.set_system_clipboard(Box::new(OsFiles::new()));
         let ids = explorer.window_ids();
         let first = ids[0];
         let windows = ids
@@ -785,6 +786,7 @@ impl App {
         if focused && !self.windows[index].was_focused {
             self.explorer.revalidate();
             self.explorer.check_bookmarks();
+            self.explorer.refresh_clipboard();
             self.focused = self.windows[index].id;
         }
         self.windows[index].was_focused = focused;

@@ -1,7 +1,48 @@
-//! The clipboard shortcuts of text fields.
+//! The operating system's clipboard: file lists for `fx-app`, and the text shortcuts of text fields.
 
 use arboard::Clipboard;
 use eframe::egui::{self, Context, Event, Key, Modifiers, Plugin, RawInput};
+use fx_app::SystemClipboard;
+use std::path::PathBuf;
+
+/// Kept alive for the whole run: on X11 the copying program serves the data.
+pub struct OsFiles(Option<Clipboard>);
+
+impl OsFiles {
+    pub fn new() -> Self {
+        let clipboard = Clipboard::new();
+        Self(
+            clipboard
+                .inspect_err(|e| log::warn!("no system clipboard: {e}"))
+                .ok(),
+        )
+    }
+}
+
+impl SystemClipboard for OsFiles {
+    fn files(&mut self) -> Vec<PathBuf> {
+        let list = self.0.as_mut().and_then(|c| c.get().file_list().ok());
+        list.unwrap_or_default()
+    }
+
+    fn set_files(&mut self, files: &[PathBuf]) {
+        let Some(clipboard) = &mut self.0 else {
+            return;
+        };
+        if let Err(e) = clipboard.set().file_list(files) {
+            log::warn!("could not put files on the clipboard: {e}");
+        }
+    }
+
+    fn clear(&mut self) {
+        let Some(clipboard) = &mut self.0 else {
+            return;
+        };
+        if let Err(e) = clipboard.clear() {
+            log::warn!("could not clear the clipboard: {e}");
+        }
+    }
+}
 
 /// egui's own translation of Ctrl+C/X/V swallows the key presses, so the keymap never saw them, and it is
 /// switched off in `main`. This adds the events text fields listen for next to the untouched key presses.

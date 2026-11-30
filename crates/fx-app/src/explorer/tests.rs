@@ -521,6 +521,57 @@ fn clipboard_is_shared_between_windows() {
     assert!(explorer.can_paste(), "a copy clipboard can be pasted again");
 }
 
+/// Rewrites paths on write the way real backends do, so tests cover the read-back comparison.
+#[derive(Clone, Default)]
+struct FakeClipboard(std::rc::Rc<std::cell::RefCell<Vec<PathBuf>>>);
+
+impl crate::SystemClipboard for FakeClipboard {
+    fn files(&mut self) -> Vec<PathBuf> {
+        self.0.borrow().clone()
+    }
+
+    fn set_files(&mut self, files: &[PathBuf]) {
+        *self.0.borrow_mut() = files.iter().map(|f| f.canonicalize().unwrap()).collect();
+    }
+
+    fn clear(&mut self) {
+        self.0.borrow_mut().clear();
+    }
+}
+
+#[test]
+fn the_clipboard_is_shared_with_other_programs() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::write(root.join("f.txt"), b"x").unwrap();
+    fs::write(root.join("theirs.txt"), b"y").unwrap();
+    fs::create_dir(root.join("dst")).unwrap();
+    let mut explorer = explorer_in(root);
+    let system = FakeClipboard::default();
+    explorer.set_system_clipboard(Box::new(system.clone()));
+    assert!(!explorer.can_paste());
+
+    explorer.copy_to_clipboard(&[row_of(&explorer, "f.txt")], true);
+    assert_eq!(system.0.borrow().len(), 1, "other programs see the file");
+
+    *system.0.borrow_mut() = vec![root.join("theirs.txt")];
+    explorer.paste(Some(root.join("dst")));
+    settle(&mut explorer);
+    assert_eq!(fs::read(root.join("dst/theirs.txt")).unwrap(), b"y");
+    assert!(root.join("theirs.txt").exists(), "a foreign list is copied");
+    assert!(root.join("f.txt").exists(), "our replaced cut is forgotten");
+
+    explorer.copy_to_clipboard(&[row_of(&explorer, "f.txt")], true);
+    explorer.paste(Some(root.join("dst")));
+    settle(&mut explorer);
+    assert!(!root.join("f.txt").exists(), "our own cut moves");
+    assert!(system.0.borrow().is_empty() && !explorer.can_paste());
+
+    *system.0.borrow_mut() = vec![root.join("theirs.txt")];
+    explorer.refresh_clipboard();
+    assert!(explorer.can_paste());
+}
+
 #[test]
 fn the_last_window_is_never_closed_and_current_stays_valid() {
     let dir = tempfile::tempdir().unwrap();
