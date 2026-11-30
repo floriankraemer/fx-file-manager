@@ -1,6 +1,8 @@
 //! Owns the tabs and the background loader. Navigation goes through here because only Explorer can start loads.
 
 mod archive;
+#[cfg(test)]
+mod archive_tests;
 mod bookmarks;
 mod chooser;
 mod details;
