@@ -165,6 +165,11 @@ Items go to the Trash by default.
 
 ![Properties dialog](images/features/properties.png)
 
+### Copy, cut and paste
+
+Ctrl+C, Ctrl+X and Ctrl+V work on the selected files, also to and from other file managers through the system clipboard.
+Cut is remembered by fx only: another program pastes a file cut in fx as a copy, and a file cut elsewhere is copied when pasted into fx.
+
 ### Drag and drop
 
 Dropping moves; hold Ctrl (Option on macOS) to copy.

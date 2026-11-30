@@ -1,5 +1,6 @@
 //! fx-app: UI-agnostic view-model for a tabbed file explorer. No UI dependencies.
 
+mod clipboard;
 mod columns;
 mod explorer;
 mod format;
@@ -22,6 +23,7 @@ mod view;
 #[cfg(windows)]
 mod wsl;
 
+pub use clipboard::SystemClipboard;
 pub use columns::ListColumn;
 pub use explorer::{
     DetailsState, Explorer, REVALIDATE_INTERVAL, SearchStart, WindowId, open_with_system,

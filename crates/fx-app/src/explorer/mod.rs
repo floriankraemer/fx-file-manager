@@ -36,6 +36,7 @@ pub use opener::open_with_system;
 pub use revalidate::REVALIDATE_INTERVAL;
 pub use search::SearchStart;
 
+use crate::clipboard::FileClipboard;
 use crate::ops::{Notice, Outcome};
 use crate::places::Place;
 use crate::search::SearchRunner;
@@ -93,10 +94,7 @@ pub struct Explorer {
     notices: VecDeque<Notice>,
     /// Files whose last save failed. A repeated failure stays silent so a read-only config folder does not flood the UI and log.
     failing_saves: HashSet<&'static str>,
-    /// Internal clipboard set by copy/cut: absolute paths and whether paste should move them.
-    /// Shared by all windows, so copy in one window pastes in another.
-    // ponytail: app-internal only, not the OS file clipboard; add per-platform clipboard integration if cross-app paste is needed
-    clipboard: Option<(Vec<PathBuf>, bool)>,
+    clipboard: FileClipboard,
     preload_tx: Sender<PreloadDone>,
     preload_rx: Receiver<PreloadDone>,
     stat_tx: Sender<StatChecked>,
@@ -234,7 +232,7 @@ impl Explorer {
             settings_path: Settings::path(),
             notices: VecDeque::new(),
             failing_saves: HashSet::new(),
-            clipboard: None,
+            clipboard: FileClipboard::default(),
             preload_tx,
             preload_rx,
             stat_tx,

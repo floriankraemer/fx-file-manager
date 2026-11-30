@@ -1686,6 +1686,7 @@ dependencies = [
 name = "fx-gui"
 version = "0.11.0"
 dependencies = [
+ "arboard",
  "drag",
  "eframe",
  "egui",

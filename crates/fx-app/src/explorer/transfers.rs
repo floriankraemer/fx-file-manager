@@ -1,13 +1,24 @@
 //! The shared clipboard, drag and drop, and the copy/move transfer queue.
 
 use super::Explorer;
+use crate::clipboard::{Pasteable, SystemClipboard};
 use crate::ops::{NoticeKind, display_name};
 use crate::transfers::TransferInfo;
 use fx_core::{Op, Request, Resolution};
 use std::path::{Path, PathBuf};
 
 impl Explorer {
-    /// Remembers the entries at `rows` for a later `paste`. `cut = true` moves them on paste.
+    /// Shares the file clipboard with other programs; without this it stays inside fx.
+    pub fn set_system_clipboard(&mut self, system: Box<dyn SystemClipboard>) {
+        self.clipboard.connect(system);
+    }
+
+    /// Re-reads the system clipboard for `can_paste`; a UI calls this when one of its windows gains focus.
+    pub fn refresh_clipboard(&mut self) {
+        self.clipboard.refresh();
+    }
+
+    /// Puts the entries at `rows` on the clipboard. `cut = true` moves them on paste.
     pub fn copy_to_clipboard(&mut self, rows: &[usize], cut: bool) {
         let paths: Vec<PathBuf> = rows
             .iter()
@@ -16,24 +27,24 @@ impl Explorer {
         if paths.is_empty() {
             return self.notify(NoticeKind::Error, crate::t("notice.nothing_selected"));
         }
-        self.clipboard = Some((paths, cut));
+        self.clipboard.set(paths, cut);
     }
 
     pub fn can_paste(&self) -> bool {
-        self.clipboard.is_some()
+        self.clipboard.has_files()
     }
 
     /// Pastes the clipboard into `folder` (default: the active tab's folder) as a background transfer.
     /// A cut clipboard is spent; cutting into the item's own folder does nothing.
     pub fn paste(&mut self, folder: Option<PathBuf>) {
-        let Some((sources, cut)) = self.clipboard.clone() else {
+        let Some(Pasteable { paths, cut }) = self.clipboard.contents() else {
             return;
         };
         let dest = folder.unwrap_or_else(|| self.active().path().to_path_buf());
         if cut {
-            self.clipboard = None;
+            self.clipboard.spend();
         }
-        self.drop_into(sources, &dest, !cut);
+        self.drop_into(paths, &dest, !cut);
     }
 
     /// Copies (`copy = true`) or moves `sources` into the folder `dest` as a background transfer.
