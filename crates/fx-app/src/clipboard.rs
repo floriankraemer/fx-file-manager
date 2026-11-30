@@ -2,29 +2,28 @@
 
 use std::path::PathBuf;
 
-/// The file list of the operating system's clipboard; the UI provides it.
-pub trait SystemClipboard {
-    /// The files on the clipboard; empty when it holds something else.
-    fn files(&mut self) -> Vec<PathBuf>;
-    fn set_files(&mut self, files: &[PathBuf]);
-    fn clear(&mut self);
-}
-
-struct Copied {
-    paths: Vec<PathBuf>,
-    /// What the system clipboard read back right after the write. Backends rewrite paths (symlinks are
-    /// resolved, unreadable names dropped), so this, not `paths`, tells whether it still holds our copy.
-    published: Vec<PathBuf>,
-    cut: bool,
-}
-
-/// What a paste does: the files and whether to move them.
-pub(crate) struct Pasteable {
+/// Files on a clipboard, and whether pasting moves them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ClipboardFiles {
     pub paths: Vec<PathBuf>,
     pub cut: bool,
 }
 
-/// Only fx knows about "cut": other programs see a cut as a copy, and their cuts paste as copies.
+/// The file list of the operating system's clipboard; the UI provides it.
+pub trait SystemClipboard {
+    /// The files on the clipboard; empty when it holds something else.
+    fn read(&mut self) -> ClipboardFiles;
+    fn write(&mut self, files: &ClipboardFiles);
+    fn clear(&mut self);
+}
+
+struct Copied {
+    files: ClipboardFiles,
+    /// What the system clipboard read back right after the write. Backends rewrite paths and some cannot
+    /// carry "cut", so this, not `files`, tells whether it still holds our copy.
+    published: ClipboardFiles,
+}
+
 #[derive(Default)]
 pub(crate) struct FileClipboard {
     system: Option<Box<dyn SystemClipboard>>,
@@ -38,32 +37,22 @@ impl FileClipboard {
         self.refresh();
     }
 
-    pub fn set(&mut self, paths: Vec<PathBuf>, cut: bool) {
+    pub fn set(&mut self, files: ClipboardFiles) {
         if let Some(system) = &mut self.system {
-            system.set_files(&paths);
+            system.write(&files);
         }
         let published = self.system_files();
-        self.own = Some(Copied {
-            paths,
-            published,
-            cut,
-        });
+        self.own = Some(Copied { files, published });
         self.has_files = true;
     }
 
-    pub fn contents(&mut self) -> Option<Pasteable> {
+    pub fn contents(&mut self) -> Option<ClipboardFiles> {
         let current = self.system_files();
         if let Some(own) = self.own.as_ref().filter(|own| own.published == current) {
-            return Some(Pasteable {
-                paths: own.paths.clone(),
-                cut: own.cut,
-            });
+            return Some(own.files.clone());
         }
         self.own = None;
-        (!current.is_empty()).then_some(Pasteable {
-            paths: current,
-            cut: false,
-        })
+        (!current.paths.is_empty()).then_some(current)
     }
 
     /// Empties the clipboard after its files were moved away.
@@ -84,7 +73,7 @@ impl FileClipboard {
         self.has_files
     }
 
-    fn system_files(&mut self) -> Vec<PathBuf> {
-        self.system.as_mut().map(|s| s.files()).unwrap_or_default()
+    fn system_files(&mut self) -> ClipboardFiles {
+        self.system.as_mut().map(|s| s.read()).unwrap_or_default()
     }
 }

@@ -2,8 +2,7 @@
 //! winit offers no way to start a drag, so this talks to the X server on its own connection:
 //! it follows the pointer, announces the files to the window below it and serves them as a URI list.
 
-use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt;
+use crate::clipboard::uri_list;
 use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -34,35 +33,12 @@ pub fn start(paths: Vec<PathBuf>) {
 }
 
 fn drag(paths: &[PathBuf]) -> Result<()> {
-    let mut source = Source::connect(uri_list(paths))?;
+    let mut source = Source::connect(uri_list::encode(paths))?;
     if let Err(err) = source.follow_until_released() {
         let _ = source.leave();
         return Err(err);
     }
     source.release()
-}
-
-/// `text/uri-list` body: one percent-encoded `file://` URI per line, each ended by CRLF.
-fn uri_list(paths: &[PathBuf]) -> Vec<u8> {
-    let mut out = Vec::new();
-    for path in paths {
-        out.extend_from_slice(b"file://");
-        out.extend_from_slice(&percent_encode(path.as_os_str()));
-        out.extend_from_slice(b"\r\n");
-    }
-    out
-}
-
-fn percent_encode(name: &OsStr) -> Vec<u8> {
-    let mut out = Vec::new();
-    for &byte in name.as_bytes() {
-        if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
-            out.push(byte);
-        } else {
-            out.extend_from_slice(format!("%{byte:02X}").as_bytes());
-        }
-    }
-    out
 }
 
 /// `XdndPosition` carries the root coordinates as two 16-bit halves of one word.
@@ -364,13 +340,6 @@ impl Source {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn uri_list_encodes_each_path_on_its_own_line() {
-        let paths = [PathBuf::from("/a b/é.txt"), PathBuf::from("/x")];
-        let list = String::from_utf8(uri_list(&paths)).unwrap();
-        assert_eq!(list, "file:///a%20b/%C3%A9.txt\r\nfile:///x\r\n");
-    }
 
     #[test]
     fn position_packs_x_above_y() {

@@ -23,7 +23,7 @@ mod view;
 #[cfg(windows)]
 mod wsl;
 
-pub use clipboard::SystemClipboard;
+pub use clipboard::{ClipboardFiles, SystemClipboard};
 pub use columns::ListColumn;
 pub use explorer::{
     DetailsState, Explorer, REVALIDATE_INTERVAL, SearchStart, WindowId, open_with_system,
