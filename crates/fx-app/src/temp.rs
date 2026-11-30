@@ -22,12 +22,21 @@ fn private_dir_in(root: &Path) -> io::Result<PathBuf> {
         .map_or(0, |d| d.as_nanos());
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let path = root.join(format!("{PREFIX}{}-{n}-{nanos:x}", std::process::id()));
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
     // Not recursive: an existing entry of this name, planted or not, is an error.
-    builder.create(&path)?;
+    private_builder().create(&path)?;
     Ok(path)
+}
+
+#[cfg(unix)]
+fn private_builder() -> fs::DirBuilder {
+    let mut builder = fs::DirBuilder::new();
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder
+}
+
+#[cfg(not(unix))]
+fn private_builder() -> fs::DirBuilder {
+    fs::DirBuilder::new()
 }
 
 pub(crate) fn set_read_only(file: &Path, read_only: bool) -> io::Result<()> {
