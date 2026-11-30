@@ -747,7 +747,8 @@ mod tests {
             .map(|b| b.shortcut.weight())
             .collect();
         assert!(weights.windows(2).all(|w| w[0] >= w[1]));
-        let o = map(&[("rename", &["ctrl+c"])]);
+        let copy = Command::Copy.def().default_shortcuts();
+        let o = BTreeMap::from([("rename".to_owned(), copy)]);
         assert_eq!(conflicts(Command::Rename, &o), [Command::Copy]);
         assert_eq!(conflicts(Command::Copy, &o), [Command::Rename]);
         assert!(conflicts(Command::Paste, &BTreeMap::new()).is_empty());
