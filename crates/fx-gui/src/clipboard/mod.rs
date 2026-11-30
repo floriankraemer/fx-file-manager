@@ -33,7 +33,12 @@ mod tests {
                 cut,
             });
             let read = reader.read();
-            assert_eq!(read.paths, std::slice::from_ref(&path));
+            assert_eq!(read.paths.len(), 1);
+            assert_eq!(std::fs::read(&read.paths[0]).unwrap(), b"x");
+            // The macOS pasteboard returns names in decomposed Unicode: the same file, other bytes.
+            if !cfg!(target_os = "macos") {
+                assert_eq!(read.paths[0], path);
+            }
             assert_eq!(read.cut, cut && !cfg!(target_os = "macos"));
         }
         writer.clear();
