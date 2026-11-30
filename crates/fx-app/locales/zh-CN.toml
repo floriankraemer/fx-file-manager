@@ -269,6 +269,9 @@ everforest-dark = "Everforest 深色"
 kanagawa = "Kanagawa"
 gruvbox-light = "Gruvbox 浅色"
 
+[archive]
+default_name = "压缩包"
+
 [error]
 name_empty = "名称不能为空"
 name_separator = "名称不能包含路径分隔符"
@@ -277,6 +280,13 @@ paste_into_self = "文件夹不能粘贴到自身中"
 invalid_name = "名称无效"
 
 [notice]
+archive_read_only = "压缩包为只读"
+archive_unavailable = "在压缩包内不可用"
+open_failed = "无法打开 {name}：{error}"
+extracted = "已解压 {name}"
+compressed = "已创建 {name}"
+extract_partial = "解压 {name} 时出现问题。{first}"
+compress_partial = "创建 {name} 时出现问题。{first}"
 open_with_unavailable = "没有可用的应用选择器。请安装 xdg-desktop-portal 以及适用于你桌面环境的 portal 后端。"
 save_failed = "无法保存设置：{error}"
 keymap_ignored = "已忽略的快捷键条目：{entry}"
@@ -305,6 +315,9 @@ folder_created = "已创建文件夹 {name}"
 folder_failed = "无法创建文件夹 {name}：{error}"
 
 [transfer]
+extracting = "正在将 {name} 解压到 {dest}"
+opening = "正在打开 {name}"
+compressing.other = "正在将 {n} 项压缩到 {name}"
 copying.other = "正在将 {n} 个项目复制到 {dest}"
 moving.other = "正在将 {n} 个项目移动到 {dest}"
 waiting = "正在等待磁盘"

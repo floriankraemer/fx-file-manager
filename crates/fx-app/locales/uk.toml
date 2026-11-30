@@ -293,6 +293,9 @@ everforest-dark = "Everforest темна"
 kanagawa = "Kanagawa"
 gruvbox-light = "Gruvbox світла"
 
+[archive]
+default_name = "Архів"
+
 [error]
 name_empty = "Ім’я не може бути порожнім"
 name_separator = "Ім’я не може містити роздільник шляху"
@@ -301,6 +304,13 @@ paste_into_self = "папку не можна вставити в саму се�
 invalid_name = "недопустиме ім’я"
 
 [notice]
+archive_read_only = "Архіви доступні лише для читання"
+archive_unavailable = "Недоступно всередині архівів"
+open_failed = "Не вдалося відкрити {name}: {error}"
+extracted = "Розпаковано {name}"
+compressed = "Створено {name}"
+extract_partial = "Проблеми під час розпакування {name}. {first}"
+compress_partial = "Проблеми під час створення {name}. {first}"
 open_with_unavailable = "Вибір програми недоступний. Встановіть xdg-desktop-portal і бекенд порталу для вашого робочого середовища."
 save_failed = "Не вдалося зберегти налаштування: {error}"
 keymap_ignored = "Пропущено запис клавіш: {entry}"
@@ -341,6 +351,12 @@ folder_created = "Створено папку {name}"
 folder_failed = "Не вдалося створити папку {name}: {error}"
 
 [transfer]
+extracting = "Розпакування {name} до {dest}"
+opening = "Відкриття {name}"
+compressing.one = "Стиснення {n} елемента в {name}"
+compressing.few = "Стиснення {n} елементів у {name}"
+compressing.many = "Стиснення {n} елементів у {name}"
+compressing.other = "Стиснення {n} елемента в {name}"
 copying.one = "Копіювання {n} елемента до {dest}"
 copying.few = "Копіювання {n} елементів до {dest}"
 copying.many = "Копіювання {n} елементів до {dest}"

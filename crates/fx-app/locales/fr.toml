@@ -277,6 +277,9 @@ everforest-dark = "Everforest sombre"
 kanagawa = "Kanagawa"
 gruvbox-light = "Gruvbox clair"
 
+[archive]
+default_name = "Archive"
+
 [error]
 name_empty = "Le nom ne doit pas être vide"
 name_separator = "Le nom ne doit pas contenir de séparateur de chemin"
@@ -285,6 +288,13 @@ paste_into_self = "un dossier ne peut pas être collé dans lui-même"
 invalid_name = "nom non valide"
 
 [notice]
+archive_read_only = "Les archives sont en lecture seule"
+archive_unavailable = "Non disponible dans les archives"
+open_failed = "Impossible d’ouvrir {name} : {error}"
+extracted = "{name} extrait"
+compressed = "{name} créé"
+extract_partial = "Problèmes lors de l’extraction de {name}. {first}"
+compress_partial = "Problèmes lors de la création de {name}. {first}"
 open_with_unavailable = "Aucun sélecteur d'application n'est disponible. Installez xdg-desktop-portal et un backend de portail pour votre bureau."
 save_failed = "Impossible d’enregistrer les paramètres : {error}"
 keymap_ignored = "Entrée de raccourci ignorée : {entry}"
@@ -317,6 +327,10 @@ folder_created = "Dossier {name} créé"
 folder_failed = "Impossible de créer le dossier {name} : {error}"
 
 [transfer]
+extracting = "Extraction de {name} vers {dest}"
+opening = "Ouverture de {name}"
+compressing.one = "Compression de {n} élément dans {name}"
+compressing.other = "Compression de {n} éléments dans {name}"
 copying.one = "Copie de {n} élément vers {dest}"
 copying.other = "Copie de {n} éléments vers {dest}"
 moving.one = "Déplacement de {n} élément vers {dest}"

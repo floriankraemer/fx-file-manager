@@ -278,6 +278,9 @@ everforest-dark = "Everforest Dark"
 kanagawa = "Kanagawa"
 gruvbox-light = "Gruvbox Light"
 
+[archive]
+default_name = "Archive"
+
 [error]
 name_empty = "The name must not be empty"
 name_separator = "The name must not contain a path separator"
@@ -286,6 +289,13 @@ paste_into_self = "a folder cannot be pasted into itself"
 invalid_name = "invalid name"
 
 [notice]
+archive_read_only = "Archives are read-only"
+archive_unavailable = "Not available inside archives"
+open_failed = "Could not open {name}: {error}"
+extracted = "Extracted {name}"
+compressed = "Created {name}"
+extract_partial = "Problems while extracting {name}. {first}"
+compress_partial = "Problems while creating {name}. {first}"
 open_with_unavailable = "No application chooser is available. Install xdg-desktop-portal and a portal backend for your desktop."
 save_failed = "Could not save settings: {error}"
 keymap_ignored = "Ignored keymap entry: {entry}"
@@ -318,6 +328,10 @@ folder_created = "Created folder {name}"
 folder_failed = "Could not create folder {name}: {error}"
 
 [transfer]
+extracting = "Extracting {name} to {dest}"
+opening = "Opening {name}"
+compressing.one = "Compressing {n} item to {name}"
+compressing.other = "Compressing {n} items to {name}"
 copying.one = "Copying {n} item to {dest}"
 copying.other = "Copying {n} items to {dest}"
 moving.one = "Moving {n} item to {dest}"
