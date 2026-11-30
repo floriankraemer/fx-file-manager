@@ -15,11 +15,12 @@ fn capture(ctx: &Context) -> Option<Option<Shortcut>> {
     ctx.input_mut(|i| {
         let (key, m) = i.events.iter().find_map(pressed_key)?;
         i.events.retain(|e| !matches!(e, Event::Key { .. }));
-        if key == Key::Escape && !(m.ctrl || m.shift || m.alt) {
+        if key == Key::Escape && !(m.ctrl || m.mac_cmd || m.shift || m.alt) {
             return Some(None);
         }
         let mut modifiers = Modifiers::NONE;
         modifiers.ctrl = m.ctrl;
+        modifiers.mac_cmd = m.mac_cmd;
         modifiers.shift = m.shift;
         modifiers.alt = m.alt;
         Some(Some(Shortcut { modifiers, key }))
@@ -62,7 +63,7 @@ fn changed(d: &Def, st: &State) -> bool {
     st.draft
         .keymap
         .get(d.id)
-        .is_some_and(|keys| keys.as_slice() != d.defaults)
+        .is_some_and(|keys| *keys != d.default_shortcuts())
 }
 
 /// The commands clicked in the list this frame.

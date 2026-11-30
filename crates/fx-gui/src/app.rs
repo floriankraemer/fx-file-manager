@@ -353,10 +353,10 @@ impl App {
     }
 }
 
-/// While a text field has the keyboard only bindings that opt in and carry Ctrl or Alt may fire.
+/// While a text field has the keyboard only bindings that opt in and carry Ctrl, Cmd or Alt may fire.
 fn may_fire(binding: &command::Binding, typing: bool) -> bool {
     let m = binding.shortcut.modifiers;
-    !typing || (binding.command.def().while_typing && (m.ctrl || m.alt))
+    !typing || (binding.command.def().while_typing && (m.ctrl || m.mac_cmd || m.alt))
 }
 
 /// The action a command raises, for commands that act through the view-model of the window.
