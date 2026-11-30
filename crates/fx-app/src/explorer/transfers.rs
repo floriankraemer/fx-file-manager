@@ -28,10 +28,13 @@ impl Explorer {
         if paths.is_empty() {
             return self.notify(NoticeKind::Error, crate::t("notice.nothing_selected"));
         }
-        if self.refuse_read_only(cut && !self.archive_parents(&paths).is_empty()) {
+        let archived = !self.archive_parents(&paths).is_empty();
+        if self.refuse_read_only(cut && archived) {
             return;
         }
-        self.clipboard.set(paths, cut);
+        // Paths inside an archive do not exist for other programs, so those stay inside fx.
+        let share = !archived;
+        self.clipboard.set(paths, cut, share);
     }
 
     pub fn can_paste(&self) -> bool {

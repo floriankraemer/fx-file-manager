@@ -438,3 +438,33 @@ fn a_changed_archive_is_listed_again() {
         view.mtime
     );
 }
+
+struct SharedClipboard(std::rc::Rc<RefCell<Vec<PathBuf>>>);
+
+impl crate::SystemClipboard for SharedClipboard {
+    fn files(&mut self) -> Vec<PathBuf> {
+        self.0.borrow().clone()
+    }
+
+    fn set_files(&mut self, files: &[PathBuf]) {
+        *self.0.borrow_mut() = files.to_vec();
+    }
+
+    fn clear(&mut self) {
+        self.0.borrow_mut().clear();
+    }
+}
+
+#[test]
+fn copies_from_an_archive_stay_out_of_the_system_clipboard() {
+    let (dir, mut explorer) = fixture();
+    let system = std::rc::Rc::new(RefCell::new(vec![PathBuf::from("older")]));
+    explorer.set_system_clipboard(Box::new(SharedClipboard(system.clone())));
+    go(&mut explorer, dir.path().join("data.zip"));
+    let row = row_of(&explorer, "one.txt");
+
+    explorer.copy_to_clipboard(&[row], false);
+
+    assert!(system.borrow().is_empty());
+    assert!(explorer.can_paste());
+}

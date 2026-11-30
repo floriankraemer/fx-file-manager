@@ -38,10 +38,9 @@ impl FileClipboard {
         self.refresh();
     }
 
-    pub fn set(&mut self, paths: Vec<PathBuf>, cut: bool) {
-        if let Some(system) = &mut self.system {
-            system.set_files(&paths);
-        }
+    /// Without `share` the system clipboard is emptied, so other programs do not paste older files.
+    pub fn set(&mut self, paths: Vec<PathBuf>, cut: bool, share: bool) {
+        self.publish(&paths, share);
         let published = self.system_files();
         self.own = Some(Copied {
             paths,
@@ -49,6 +48,16 @@ impl FileClipboard {
             cut,
         });
         self.has_files = true;
+    }
+
+    fn publish(&mut self, paths: &[PathBuf], share: bool) {
+        let Some(system) = &mut self.system else {
+            return;
+        };
+        if !share {
+            return system.clear();
+        }
+        system.set_files(paths);
     }
 
     pub fn contents(&mut self) -> Option<Pasteable> {
