@@ -408,7 +408,8 @@ pub struct Shortcut {
 }
 
 impl Shortcut {
-    /// Parses `ctrl+shift+n`: case-insensitive, `+`-separated, modifiers `ctrl`, `shift`, `alt`, key last.
+    /// Parses `ctrl+shift+n`: case-insensitive, `+`-separated, modifiers `ctrl`, `cmd` (macOS), `shift`, `alt`,
+    /// key last.
     pub fn parse(text: &str) -> Option<Self> {
         let mut modifiers = Modifiers::NONE;
         let mut key = None;
@@ -416,6 +417,7 @@ impl Shortcut {
             let part = part.trim().to_ascii_lowercase();
             match part.as_str() {
                 "ctrl" => modifiers.ctrl = true,
+                "cmd" => modifiers.mac_cmd = true,
                 "shift" => modifiers.shift = true,
                 "alt" => modifiers.alt = true,
                 _ if key.is_none() => key = Some(key_from_name(&part)?),
@@ -442,6 +444,7 @@ impl Shortcut {
         let mut out = String::new();
         for (on, name) in [
             (self.modifiers.ctrl, "Ctrl"),
+            (self.modifiers.mac_cmd, "Cmd"),
             (self.modifiers.shift, "Shift"),
             (self.modifiers.alt, "Alt"),
         ] {
@@ -455,6 +458,7 @@ impl Shortcut {
 
     fn weight(&self) -> u32 {
         u32::from(self.modifiers.ctrl)
+            + u32::from(self.modifiers.mac_cmd)
             + u32::from(self.modifiers.shift)
             + u32::from(self.modifiers.alt)
     }
@@ -475,6 +479,24 @@ fn key_from_name(name: &str) -> Option<Key> {
         .find(|k| key_name(*k).eq_ignore_ascii_case(name))
 }
 
+/// A default shortcut as written for Windows and Linux, in the form of this platform. macOS uses Cmd where
+/// they use Ctrl, except with Tab: Cmd+Tab belongs to the system's application switcher.
+fn platform_default(shortcut: &str, mac: bool) -> String {
+    if !mac || shortcut.ends_with("tab") {
+        return shortcut.to_owned();
+    }
+    shortcut.replace("ctrl+", "cmd+")
+}
+
+impl Def {
+    pub fn default_shortcuts(&self) -> Vec<String> {
+        self.defaults
+            .iter()
+            .map(|s| platform_default(s, cfg!(target_os = "macos")))
+            .collect()
+    }
+}
+
 pub struct Binding {
     pub shortcut: Shortcut,
     pub command: Command,
@@ -492,7 +514,7 @@ fn strings(command: Command, overrides: &BTreeMap<String, Vec<String>>) -> Vec<S
     overrides
         .get(d.id)
         .cloned()
-        .unwrap_or_else(|| d.defaults.iter().map(|s| (*s).to_owned()).collect())
+        .unwrap_or_else(|| d.default_shortcuts())
 }
 
 /// Defaults plus `overrides`. Unknown ids and unparsable shortcuts are skipped and returned as problems.
@@ -684,6 +706,24 @@ mod tests {
     }
 
     #[test]
+    fn macos_defaults_use_cmd_except_for_tab() {
+        assert_eq!(platform_default("ctrl+shift+n", true), "cmd+shift+n");
+        assert_eq!(platform_default("ctrl+shift+tab", true), "ctrl+shift+tab");
+        assert_eq!(platform_default("alt+left", true), "alt+left");
+        assert_eq!(platform_default("ctrl+c", false), "ctrl+c");
+    }
+
+    #[test]
+    fn a_cmd_shortcut_needs_the_command_key() {
+        let s = Shortcut::parse("cmd+c").unwrap();
+        assert_eq!((s.id(), s.display()), ("cmd+c".into(), "Cmd+C".into()));
+        let cmd = Modifiers::MAC_CMD | Modifiers::COMMAND;
+        assert!(cmd.matches_logically(s.modifiers));
+        assert!(!Modifiers::CTRL.matches_logically(s.modifiers));
+        assert!(!cmd.matches_logically(Shortcut::parse("ctrl+c").unwrap().modifiers));
+    }
+
+    #[test]
     fn parse_and_format_round_trip() {
         for text in [
             "ctrl+shift+n",
@@ -746,7 +786,8 @@ mod tests {
             ("ctrl+shift+p", Command::Palette),
         ];
         for (text, command) in expected {
-            let s = Shortcut::parse(text).unwrap();
+            let text = platform_default(text, cfg!(target_os = "macos"));
+            let s = Shortcut::parse(&text).unwrap();
             assert!(
                 keymap
                     .bindings
@@ -791,7 +832,8 @@ mod tests {
             .map(|b| b.shortcut.weight())
             .collect();
         assert!(weights.windows(2).all(|w| w[0] >= w[1]));
-        let o = map(&[("rename", &["ctrl+c"])]);
+        let copy = Command::Copy.def().default_shortcuts();
+        let o = BTreeMap::from([("rename".to_owned(), copy)]);
         assert_eq!(conflicts(Command::Rename, &o), [Command::Copy]);
         assert_eq!(conflicts(Command::Copy, &o), [Command::Rename]);
         assert!(conflicts(Command::Paste, &BTreeMap::new()).is_empty());

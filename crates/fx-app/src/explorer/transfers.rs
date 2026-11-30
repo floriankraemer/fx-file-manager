@@ -1,7 +1,7 @@
 //! The shared clipboard, drag and drop, and the copy/move transfer queue.
 
 use super::Explorer;
-use crate::clipboard::{Pasteable, SystemClipboard};
+use crate::clipboard::{ClipboardFiles, SystemClipboard};
 use crate::jobs::{Finished, Work};
 use crate::ops::{NoticeKind, display_name};
 use crate::transfers::TransferInfo;
@@ -34,7 +34,7 @@ impl Explorer {
         }
         // Paths inside an archive do not exist for other programs, so those stay inside fx.
         let share = !archived;
-        self.clipboard.set(paths, cut, share);
+        self.clipboard.set(ClipboardFiles { paths, cut }, share);
     }
 
     pub fn can_paste(&self) -> bool {
@@ -44,7 +44,7 @@ impl Explorer {
     /// Pastes the clipboard into `folder` (default: the active tab's folder) as a background transfer.
     /// A cut clipboard is spent; cutting into the item's own folder does nothing.
     pub fn paste(&mut self, folder: Option<PathBuf>) {
-        let Some(Pasteable { paths, cut }) = self.clipboard.contents() else {
+        let Some(ClipboardFiles { paths, cut }) = self.clipboard.contents() else {
             return;
         };
         let dest = folder.unwrap_or_else(|| self.active().path().to_path_buf());

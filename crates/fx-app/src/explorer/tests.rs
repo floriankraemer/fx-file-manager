@@ -523,53 +523,101 @@ fn clipboard_is_shared_between_windows() {
 
 /// Rewrites paths on write the way real backends do, so tests cover the read-back comparison.
 #[derive(Clone, Default)]
-struct FakeClipboard(std::rc::Rc<std::cell::RefCell<Vec<PathBuf>>>);
+struct FakeClipboard {
+    files: std::rc::Rc<std::cell::RefCell<crate::ClipboardFiles>>,
+    /// Like the macOS pasteboard.
+    drops_cut: bool,
+}
+
+impl FakeClipboard {
+    fn offer(&self, path: PathBuf, cut: bool) {
+        *self.files.borrow_mut() = crate::ClipboardFiles {
+            paths: vec![path],
+            cut,
+        };
+    }
+}
 
 impl crate::SystemClipboard for FakeClipboard {
-    fn files(&mut self) -> Vec<PathBuf> {
-        self.0.borrow().clone()
+    fn read(&mut self) -> crate::ClipboardFiles {
+        self.files.borrow().clone()
     }
 
-    fn set_files(&mut self, files: &[PathBuf]) {
-        *self.0.borrow_mut() = files.iter().map(|f| f.canonicalize().unwrap()).collect();
+    fn write(&mut self, files: &crate::ClipboardFiles) {
+        *self.files.borrow_mut() = crate::ClipboardFiles {
+            paths: files
+                .paths
+                .iter()
+                .map(|f| f.canonicalize().unwrap())
+                .collect(),
+            cut: files.cut && !self.drops_cut,
+        };
     }
 
     fn clear(&mut self) {
-        self.0.borrow_mut().clear();
+        *self.files.borrow_mut() = crate::ClipboardFiles::default();
+    }
+}
+
+fn explorer_with_clipboard(drops_cut: bool) -> (tempfile::TempDir, Explorer, FakeClipboard) {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["f.txt", "theirs.txt"] {
+        fs::write(dir.path().join(name), b"x").unwrap();
+    }
+    fs::create_dir(dir.path().join("dst")).unwrap();
+    let mut explorer = explorer_in(dir.path());
+    let system = FakeClipboard {
+        drops_cut,
+        ..FakeClipboard::default()
+    };
+    explorer.set_system_clipboard(Box::new(system.clone()));
+    (dir, explorer, system)
+}
+
+fn paste_into_dst(explorer: &mut Explorer, root: &Path) {
+    explorer.paste(Some(root.join("dst")));
+    settle(explorer);
+}
+
+#[test]
+fn other_programs_see_what_fx_copies_and_cuts() {
+    let (_dir, mut explorer, system) = explorer_with_clipboard(false);
+    assert!(!explorer.can_paste());
+    for cut in [false, true] {
+        explorer.copy_to_clipboard(&[row_of(&explorer, "f.txt")], cut);
+        assert_eq!(system.files.borrow().paths.len(), 1);
+        assert_eq!(system.files.borrow().cut, cut);
     }
 }
 
 #[test]
-fn the_clipboard_is_shared_with_other_programs() {
-    let dir = tempfile::tempdir().unwrap();
+fn a_foreign_copy_is_copied_and_a_foreign_cut_is_moved() {
+    let (dir, mut explorer, system) = explorer_with_clipboard(false);
     let root = dir.path();
-    fs::write(root.join("f.txt"), b"x").unwrap();
-    fs::write(root.join("theirs.txt"), b"y").unwrap();
-    fs::create_dir(root.join("dst")).unwrap();
-    let mut explorer = explorer_in(root);
-    let system = FakeClipboard::default();
-    explorer.set_system_clipboard(Box::new(system.clone()));
-    assert!(!explorer.can_paste());
-
     explorer.copy_to_clipboard(&[row_of(&explorer, "f.txt")], true);
-    assert_eq!(system.0.borrow().len(), 1, "other programs see the file");
 
-    *system.0.borrow_mut() = vec![root.join("theirs.txt")];
-    explorer.paste(Some(root.join("dst")));
-    settle(&mut explorer);
-    assert_eq!(fs::read(root.join("dst/theirs.txt")).unwrap(), b"y");
-    assert!(root.join("theirs.txt").exists(), "a foreign list is copied");
+    system.offer(root.join("theirs.txt"), false);
+    paste_into_dst(&mut explorer, root);
+    assert!(root.join("dst/theirs.txt").exists() && root.join("theirs.txt").exists());
     assert!(root.join("f.txt").exists(), "our replaced cut is forgotten");
 
-    explorer.copy_to_clipboard(&[row_of(&explorer, "f.txt")], true);
-    explorer.paste(Some(root.join("dst")));
-    settle(&mut explorer);
-    assert!(!root.join("f.txt").exists(), "our own cut moves");
-    assert!(system.0.borrow().is_empty() && !explorer.can_paste());
-
-    *system.0.borrow_mut() = vec![root.join("theirs.txt")];
+    fs::remove_file(root.join("dst/theirs.txt")).unwrap();
+    system.offer(root.join("theirs.txt"), true);
     explorer.refresh_clipboard();
     assert!(explorer.can_paste());
+    paste_into_dst(&mut explorer, root);
+    assert!(root.join("dst/theirs.txt").exists() && !root.join("theirs.txt").exists());
+    assert!(system.files.borrow().paths.is_empty() && !explorer.can_paste());
+}
+
+#[test]
+fn our_cut_moves_even_when_the_system_clipboard_cannot_say_cut() {
+    let (dir, mut explorer, system) = explorer_with_clipboard(true);
+    let root = dir.path();
+    explorer.copy_to_clipboard(&[row_of(&explorer, "f.txt")], true);
+    paste_into_dst(&mut explorer, root);
+    assert!(root.join("dst/f.txt").exists() && !root.join("f.txt").exists());
+    assert!(system.files.borrow().paths.is_empty());
 }
 
 #[test]

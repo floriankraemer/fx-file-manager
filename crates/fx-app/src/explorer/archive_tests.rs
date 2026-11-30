@@ -3,7 +3,7 @@ use super::*;
 use crate::ops::{Notice, NoticeKind};
 use crate::state::{Bookmark, WindowState};
 use crate::tab::LoadState;
-use crate::{ArchiveFormat, ArchiveSettings, Level, t};
+use crate::{ArchiveFormat, ArchiveSettings, ClipboardFiles, Level, t};
 use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
@@ -439,32 +439,36 @@ fn a_changed_archive_is_listed_again() {
     );
 }
 
-struct SharedClipboard(std::rc::Rc<RefCell<Vec<PathBuf>>>);
+struct SharedClipboard(std::rc::Rc<RefCell<ClipboardFiles>>);
 
 impl crate::SystemClipboard for SharedClipboard {
-    fn files(&mut self) -> Vec<PathBuf> {
+    fn read(&mut self) -> ClipboardFiles {
         self.0.borrow().clone()
     }
 
-    fn set_files(&mut self, files: &[PathBuf]) {
-        *self.0.borrow_mut() = files.to_vec();
+    fn write(&mut self, files: &ClipboardFiles) {
+        *self.0.borrow_mut() = files.clone();
     }
 
     fn clear(&mut self) {
-        self.0.borrow_mut().clear();
+        *self.0.borrow_mut() = ClipboardFiles::default();
     }
 }
 
 #[test]
 fn copies_from_an_archive_stay_out_of_the_system_clipboard() {
     let (dir, mut explorer) = fixture();
-    let system = std::rc::Rc::new(RefCell::new(vec![PathBuf::from("older")]));
+    let older = ClipboardFiles {
+        paths: vec![PathBuf::from("older")],
+        cut: false,
+    };
+    let system = std::rc::Rc::new(RefCell::new(older));
     explorer.set_system_clipboard(Box::new(SharedClipboard(system.clone())));
     go(&mut explorer, dir.path().join("data.zip"));
     let row = row_of(&explorer, "one.txt");
 
     explorer.copy_to_clipboard(&[row], false);
 
-    assert!(system.borrow().is_empty());
+    assert!(system.borrow().paths.is_empty());
     assert!(explorer.can_paste());
 }
