@@ -1,7 +1,6 @@
 //! Delete, rename and create-folder jobs, run one at a time in the background, and applying their outcomes.
 
 use super::Explorer;
-use crate::location::{inside_archive, is_archive_folder};
 use crate::ops::{Job, NoticeKind, Outcome, unique_name, validate_name};
 use crate::tab::LoadState;
 use std::collections::HashSet;
@@ -30,7 +29,7 @@ impl Explorer {
         if paths.is_empty() {
             return self.notify(NoticeKind::Error, crate::t("notice.nothing_to_delete"));
         }
-        if self.refuse_read_only(paths.iter().any(|p| inside_archive(p))) {
+        if self.refuse_read_only(!self.archive_parents(&paths).is_empty()) {
             return;
         }
         self.submit(Job::Delete { paths, permanent });
@@ -44,7 +43,7 @@ impl Explorer {
         let Some(from) = self.entry_path(row) else {
             return self.notify(NoticeKind::Error, crate::t("notice.rename_missing"));
         };
-        if self.refuse_read_only(inside_archive(&from)) {
+        if self.refuse_read_only(self.inside_archive(&from)) {
             return;
         }
         let Some(to) = from.parent().map(|dir| dir.join(new_name)) else {
@@ -58,7 +57,7 @@ impl Explorer {
         if let Err(err) = validate_name(name) {
             return self.notify(NoticeKind::Error, err.to_string());
         }
-        if self.refuse_read_only(is_archive_folder(self.active().path())) {
+        if self.refuse_read_only(self.is_archive_location(self.active().path())) {
             return;
         }
         let path = self.active().path().join(name);

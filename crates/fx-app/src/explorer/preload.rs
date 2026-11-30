@@ -4,7 +4,7 @@ use super::loading::list_view;
 use super::{Explorer, Window, WindowId};
 use crate::tab::LoadState;
 use crate::view::DirView;
-use fx_core::{EntryKind, ListError, StorageKind};
+use fx_core::{ArchiveLimits, EntryKind, ListError, StorageKind};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,7 +51,9 @@ impl Explorer {
         let current = Arc::clone(&window.preload_gen);
         let tx = self.preload_tx.clone();
         let wake = Arc::clone(&self.wake);
+        let limits = self.settings.archive.limits();
         thread::spawn(move || {
+            let folders = folders.into_iter().map(|path| (path, limits));
             preload_folders(folders, window_id, generation, &current, &tx, &*wake);
         });
     }
@@ -94,18 +96,18 @@ fn preload_targets(window: &Window) -> Option<(PathBuf, Vec<PathBuf>)> {
 
 /// Lists `folders` one by one on the calling worker thread, stopping as soon as `current` moves past `generation`.
 fn preload_folders(
-    folders: Vec<PathBuf>,
+    folders: impl Iterator<Item = (PathBuf, ArchiveLimits)>,
     window: WindowId,
     generation: u64,
     current: &AtomicU64,
     tx: &Sender<PreloadDone>,
     wake: &(dyn Fn() + Send + Sync),
 ) {
-    for path in folders {
+    for (path, limits) in folders {
         if current.load(Ordering::Acquire) != generation {
             return;
         }
-        let result = list_view(path.clone());
+        let result = list_view(path.clone(), limits);
         if let Err(err) = &result {
             log::debug!("preload of {} failed: {err}", path.display());
         }

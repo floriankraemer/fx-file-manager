@@ -24,12 +24,14 @@ impl Explorer {
             .iter()
             .flat_map(|w| w.tabs.iter().map(|tab| tab.path().to_path_buf()))
             .collect();
+        let limits = self.settings.archive.limits();
         for path in paths {
             self.pending_tab_checks += 1;
             let tx = self.tab_check_tx.clone();
             let wake = Arc::clone(&self.wake);
             thread::spawn(move || {
-                let is_dir = timed("tab folder check", path.display(), || is_browsable(&path));
+                let check = || is_browsable(&path, limits);
+                let is_dir = timed("tab folder check", path.display(), check);
                 let _ = tx.send(TabChecked { path, is_dir });
                 wake();
             });

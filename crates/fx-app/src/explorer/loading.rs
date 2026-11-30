@@ -3,7 +3,7 @@
 use super::Explorer;
 use crate::tab::{LoadState, Tab};
 use crate::view::DirView;
-use fx_core::{ListError, ListOptions, list_dir, split_archive_path};
+use fx_core::{ArchiveLimits, ListError, ListOptions, list_dir, split_archive_path};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -47,9 +47,10 @@ impl Explorer {
     ) {
         let tx = self.tx.clone();
         let wake = Arc::clone(&self.wake);
+        let limits = self.settings.archive.limits();
         thread::spawn(move || {
             let started = Instant::now();
-            let result = list_view(path.clone());
+            let result = list_view(path.clone(), limits);
             log_listing(&path, &result, started);
             // A send only fails once the Explorer is gone, and then nobody needs the result.
             let _ = tx.send(Completed {
@@ -155,12 +156,12 @@ struct Applied {
 }
 
 /// Stats the folder before listing it, so a change made while listing leaves the recorded mtime older than the folder's.
-pub(super) fn list_view(path: PathBuf) -> Result<DirView, ListError> {
+pub(super) fn list_view(path: PathBuf, limits: ArchiveLimits) -> Result<DirView, ListError> {
     let listed_at = SystemTime::now();
     let mtime = dir_mtime(&path);
     let started = Instant::now();
     let archive = split_archive_path(&path).map(|(file, _)| file);
-    list_dir(&path, &list_options()).map(|listed| DirView {
+    list_dir(&path, &list_options(limits)).map(|listed| DirView {
         archive,
         ..DirView::new(path, listed, started.elapsed(), mtime, listed_at)
     })
@@ -176,9 +177,10 @@ fn modified(path: &Path) -> Option<SystemTime> {
 }
 
 /// Listing is sorted by the view model, so the backend's own sort is skipped.
-fn list_options() -> ListOptions {
+fn list_options(archive_limits: ArchiveLimits) -> ListOptions {
     ListOptions {
         sort: false,
+        archive_limits,
         ..ListOptions::default()
     }
 }

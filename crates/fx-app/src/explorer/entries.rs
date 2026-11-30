@@ -3,7 +3,6 @@
 use super::Explorer;
 use super::chooser::open_with_chooser;
 use super::open::OpenTarget;
-use crate::location::inside_archive;
 use crate::tab::LoadState;
 use fx_core::EntryKind;
 use std::path::PathBuf;
@@ -30,7 +29,7 @@ impl Explorer {
         let Some(path) = self.entry_path(row) else {
             return;
         };
-        if self.refuse_unavailable(inside_archive(&path)) {
+        if self.refuse_unavailable(self.inside_archive(&path)) {
             return;
         }
         let tx = self.error_tx.clone();

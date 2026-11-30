@@ -38,6 +38,12 @@ fn names(explorer: &Explorer) -> Vec<String> {
         .collect()
 }
 
+fn paths(explorer: &Explorer, rows: &[usize]) -> Vec<PathBuf> {
+    rows.iter()
+        .map(|&row| explorer.entry_path(row).unwrap())
+        .collect()
+}
+
 fn go(explorer: &mut Explorer, path: PathBuf) {
     explorer.navigate(path);
     settle(explorer);
@@ -52,7 +58,12 @@ fn fixture() -> (tempfile::TempDir, Explorer) {
     fs::write(src.join("sub/two.txt"), "two").unwrap();
     let mut explorer = explorer_in(&src);
     let rows = [row_of(&explorer, "one.txt"), row_of(&explorer, "sub")];
-    explorer.compress(&rows, "data", ArchiveFormat::Zip, Level::Normal);
+    explorer.compress(
+        paths(&explorer, &rows),
+        "data",
+        ArchiveFormat::Zip,
+        Level::Normal,
+    );
     settle(&mut explorer);
     fs::rename(src.join("data.zip"), dir.path().join("data.zip")).unwrap();
     fs::remove_dir_all(&src).unwrap();
@@ -213,12 +224,22 @@ fn compressing_selects_the_new_archive_and_keeps_old_ones() {
     assert_eq!(explorer.quick_zip_name(&[row]), "report (2).zip");
     assert!(explorer.archive_name_taken("report.zip"));
 
-    explorer.compress(&[row], "report", ArchiveFormat::Zip, Level::Best);
+    explorer.compress(
+        paths(&explorer, &[row]),
+        "report",
+        ArchiveFormat::Zip,
+        Level::Best,
+    );
     assert_eq!(
         notices(&mut explorer)[0].text,
         "An item named report.zip already exists"
     );
-    explorer.compress(&[row], "a/b", ArchiveFormat::Zip, Level::Best);
+    explorer.compress(
+        paths(&explorer, &[row]),
+        "a/b",
+        ArchiveFormat::Zip,
+        Level::Best,
+    );
     assert_eq!(notices(&mut explorer)[0].kind, NoticeKind::Error);
     assert!(!explorer.has_transfers());
 
@@ -230,7 +251,12 @@ fn compressing_selects_the_new_archive_and_keeps_old_ones() {
     assert_eq!(fs::read(dir.path().join("report.zip")).unwrap(), b"old");
 
     let row = row_of(&explorer, "report.txt");
-    explorer.compress(&[row], "t", ArchiveFormat::TarGz, Level::Fast);
+    explorer.compress(
+        paths(&explorer, &[row]),
+        "t",
+        ArchiveFormat::TarGz,
+        Level::Fast,
+    );
     settle(&mut explorer);
     assert!(dir.path().join("t.tar.gz").exists());
 
@@ -260,6 +286,8 @@ fn a_file_in_an_archive_opens_from_a_private_copy() {
         assert_eq!(mode & 0o777, 0o700);
     }
     assert!(notices(&mut explorer).is_empty());
+    // Edits would not reach the archive, so the copy does not accept them.
+    assert!(fs::metadata(&opened[0]).unwrap().permissions().readonly());
     fs::remove_dir_all(folder).unwrap();
 }
 
@@ -332,6 +360,53 @@ fn session_and_bookmarks_accept_archive_locations() {
 }
 
 #[test]
+fn what_the_tab_shows_decides_without_asking_the_disk() {
+    let (dir, mut explorer) = fixture();
+    enter_archive(&mut explorer);
+    let row = row_of(&explorer, "one.txt");
+    let path = explorer.entry_path(row).unwrap();
+    fs::remove_file(dir.path().join("data.zip")).unwrap();
+    let read_only = t("notice.archive_read_only");
+
+    explorer.delete(&[row], true);
+    explorer.delete_paths(vec![path], true);
+    explorer.copy_to_clipboard(&[row], true);
+    explorer.rename(row, "new");
+    let texts: Vec<_> = notices(&mut explorer).into_iter().map(|n| n.text).collect();
+    assert_eq!(texts, [read_only; 4]);
+}
+
+#[test]
+fn an_archive_bookmark_only_needs_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = dir.path().join("broken.zip");
+    fs::write(&archive, "not read until opened").unwrap();
+    let mut explorer = explorer_in(dir.path());
+    explorer.add_bookmark(archive);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while explorer.bookmark_available(0).is_none() {
+        assert!(Instant::now() < deadline, "the check did not finish");
+        explorer.poll();
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(explorer.bookmark_available(0), Some(true));
+}
+
+#[test]
+fn the_entry_limit_also_applies_to_browsing() {
+    let (_dir, mut explorer) = fixture();
+    let mut settings = explorer.settings().clone();
+    settings.archive.max_entries = 1;
+    explorer.set_settings(settings);
+    settle(&mut explorer);
+    enter_archive(&mut explorer);
+    let LoadState::Failed(error) = explorer.active().state() else {
+        panic!("listed beyond the limit");
+    };
+    assert!(error.contains("max_entries"), "{error}");
+}
+
+#[test]
 fn a_changed_archive_is_listed_again() {
     let (dir, mut explorer) = fixture();
     enter_archive(&mut explorer);
@@ -340,7 +415,7 @@ fn a_changed_archive_is_listed_again() {
     fs::write(dir.path().join("three.txt"), "3").unwrap();
     let mut other = explorer_in(dir.path());
     other.compress(
-        &[row_of(&other, "three.txt")],
+        vec![dir.path().join("three.txt")],
         "next",
         ArchiveFormat::Zip,
         Level::Store,

@@ -2,12 +2,13 @@
 //! files that only exist inside an archive.
 
 use super::{Explorer, open_with_system};
-use crate::jobs::{Work, private_temp_dir};
-use crate::location::{archive_file_name, archive_folder_name, inside_archive, is_archive_folder};
+use crate::jobs::Work;
+use crate::location::{archive_file_name, archive_folder_name, is_archive_folder};
 use crate::ops::{NoticeKind, display_name, unique_name, validate_name};
 use crate::tab::LoadState;
+use crate::temp::private_temp_dir;
 use fx_core::{ArchiveFormat, CreateRequest, EntryKind, ExtractRequest, Level, split_archive_path};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -22,6 +23,31 @@ impl Explorer {
             LoadState::Loaded(view) => view.archive.as_deref(),
             LoadState::Loading | LoadState::Failed(_) => None,
         }
+    }
+
+    /// Whether `folder` is an archive or lies in one. The shown folder's answer is the listing's;
+    /// any other costs a check, which touches the disk only below names that look like archives.
+    pub(super) fn is_archive_location(&self, folder: &Path) -> bool {
+        match self.active().state() {
+            LoadState::Loaded(view) if view.path == folder => view.archive.is_some(),
+            _ => is_archive_folder(folder),
+        }
+    }
+
+    /// The folders of `paths` that are inside archives, asking once per folder.
+    pub(super) fn archive_parents(&self, paths: &[PathBuf]) -> HashSet<PathBuf> {
+        let parents: HashSet<&Path> = paths.iter().filter_map(|p| p.parent()).collect();
+        parents
+            .into_iter()
+            .filter(|folder| self.is_archive_location(folder))
+            .map(Path::to_path_buf)
+            .collect()
+    }
+
+    /// Whether `path` only exists inside an archive. The archive file itself is an ordinary file.
+    pub(super) fn inside_archive(&self, path: &Path) -> bool {
+        path.parent()
+            .is_some_and(|folder| self.is_archive_location(folder))
     }
 
     /// Whether `row` is a file that opens as an archive. Judged by the listing and the name alone.
@@ -119,15 +145,17 @@ impl Explorer {
     /// Copies entries that live in archives into the real folder `dest`: one extraction per folder
     /// they come from.
     pub(super) fn extract_into(&mut self, sources: &[PathBuf], dest: &Path) {
-        let mut groups: BTreeMap<(PathBuf, PathBuf), Vec<PathBuf>> = BTreeMap::new();
-        for (archive, inner) in sources.iter().filter_map(|s| split_archive_path(s)) {
-            let (Some(base), Some(name)) = (inner.parent(), inner.file_name()) else {
+        let mut groups: BTreeMap<&Path, Vec<PathBuf>> = BTreeMap::new();
+        for source in sources {
+            let (Some(folder), Some(name)) = (source.parent(), source.file_name()) else {
                 continue;
             };
-            let group = groups.entry((archive, base.to_path_buf())).or_default();
-            group.push(name.into());
+            groups.entry(folder).or_default().push(name.into());
         }
-        for ((archive, base), entries) in groups {
+        for (folder, entries) in groups {
+            let Some((archive, base)) = split_archive_path(folder) else {
+                continue;
+            };
             let req = self.extraction(&archive, &base, entries, dest);
             self.submit_extraction(req);
         }
@@ -182,12 +210,26 @@ impl Explorer {
     /// Compresses the entries at `rows` into a new zip file in the shown folder.
     pub fn compress_to_zip(&mut self, rows: &[usize]) {
         let name = self.quick_zip_name(rows);
-        self.submit_compression(rows, &name, ArchiveFormat::Zip, Level::Normal);
+        let sources = self.entry_paths(rows);
+        self.submit_compression(sources, &name, ArchiveFormat::Zip, Level::Normal);
     }
 
-    /// Compresses the entries at `rows` into `stem` plus the format's extension, in the shown folder.
+    fn entry_paths(&self, rows: &[usize]) -> Vec<PathBuf> {
+        rows.iter()
+            .filter_map(|&row| self.entry_path(row))
+            .collect()
+    }
+
+    /// Compresses `sources` into `stem` plus the format's extension, in the shown folder.
+    /// Takes paths, so a dialog keeps to what was chosen even if the listing changed behind it.
     /// An existing file is never replaced.
-    pub fn compress(&mut self, rows: &[usize], stem: &str, format: ArchiveFormat, level: Level) {
+    pub fn compress(
+        &mut self,
+        sources: Vec<PathBuf>,
+        stem: &str,
+        format: ArchiveFormat,
+        level: Level,
+    ) {
         if let Err(err) = validate_name(stem) {
             return self.notify(NoticeKind::Error, err.to_string());
         }
@@ -196,24 +238,20 @@ impl Explorer {
             let text = crate::tr("notice.exists", &[("name", &name)]);
             return self.notify(NoticeKind::Error, text);
         }
-        self.submit_compression(rows, &name, format, level);
+        self.submit_compression(sources, &name, format, level);
     }
 
     fn submit_compression(
         &mut self,
-        rows: &[usize],
+        sources: Vec<PathBuf>,
         name: &str,
         format: ArchiveFormat,
         level: Level,
     ) {
         let folder = self.active().path().to_path_buf();
-        if self.refuse_read_only(is_archive_folder(&folder)) {
+        if self.refuse_read_only(self.is_archive_location(&folder)) {
             return;
         }
-        let sources: Vec<PathBuf> = rows
-            .iter()
-            .filter_map(|&row| self.entry_path(row))
-            .collect();
         if sources.is_empty() {
             return self.notify(NoticeKind::Error, crate::t("notice.nothing_selected"));
         }
@@ -234,7 +272,7 @@ impl Explorer {
         let Some(path) = self.entry_path(row) else {
             return;
         };
-        if inside_archive(&path) {
+        if self.inside_archive(&path) {
             return self.open_member(&path);
         }
         self.open_with_handler(&path);
@@ -270,6 +308,15 @@ impl Explorer {
         let args = [("name", display_name(path)), ("error", err.to_string())];
         let args = args.each_ref().map(|(k, v)| (*k, v.as_str()));
         self.notify_error(crate::tr("notice.open_failed", &args));
+    }
+
+    /// For a UI that would otherwise open a dialog or a search bar before anything could refuse.
+    pub fn explain_read_only(&mut self) {
+        self.refuse_read_only(true);
+    }
+
+    pub fn explain_unavailable_in_archive(&mut self) {
+        self.refuse_unavailable(true);
     }
 
     /// Shows why a change is refused when it would touch the inside of an archive.

@@ -1,7 +1,6 @@
 //! Opening the folder or file behind a row. The listing already knows most kinds; only a symlink needs its target checked, off the UI thread.
 
 use super::Explorer;
-use crate::location::inside_archive;
 use crate::probe::timed;
 use fx_core::{ArchiveFormat, EntryKind};
 use std::fs;
@@ -29,7 +28,7 @@ impl Explorer {
     pub(super) fn open_path(&mut self, path: PathBuf, kind: EntryKind, target: OpenTarget) {
         match kind {
             EntryKind::Dir => self.enter(path, target),
-            _ if inside_archive(&path) => self.open_inside(&path, kind, target),
+            _ if self.inside_archive(&path) => self.open_inside(&path, kind, target),
             EntryKind::File if ArchiveFormat::from_path(&path).is_some() => {
                 self.enter(path, target);
             }

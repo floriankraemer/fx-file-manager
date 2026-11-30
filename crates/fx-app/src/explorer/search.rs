@@ -2,7 +2,6 @@
 
 use super::Explorer;
 use super::open::OpenTarget;
-use crate::location::is_archive_folder;
 use crate::search::{SearchRequest, SearchView};
 use crate::settings::Settings;
 use fx_core::{SearchOptions, SearchQuery};
@@ -26,7 +25,7 @@ impl Explorer {
             self.clear_search();
             return SearchStart::Started;
         }
-        if self.refuse_unavailable(is_archive_folder(self.active().path())) {
+        if self.refuse_unavailable(self.is_archive_location(self.active().path())) {
             return SearchStart::Started;
         }
         if self.search().is_none() && self.root_notice_due() {

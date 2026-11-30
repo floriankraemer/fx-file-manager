@@ -15,7 +15,6 @@ const FORMATS: [ArchiveFormat; 4] = [
 const LEVELS: [Level; 4] = [Level::Store, Level::Fast, Level::Normal, Level::Best];
 
 pub struct State {
-    rows: Vec<usize>,
     /// Pin what the user chose, so a reload behind the dialog cannot redirect it.
     paths: Vec<PathBuf>,
     stem: String,
@@ -34,7 +33,6 @@ impl State {
         Some(Self {
             paths: paths(explorer, &rows),
             stem: explorer.default_archive_stem(&rows),
-            rows,
             format: ArchiveFormat::Zip,
             level: Level::Normal,
             fresh: true,
@@ -53,9 +51,7 @@ impl State {
     }
 
     fn submit(&self, explorer: &mut Explorer) {
-        if paths(explorer, &self.rows) == self.paths {
-            explorer.compress(&self.rows, &self.stem, self.format, self.level);
-        }
+        explorer.compress(self.paths.clone(), &self.stem, self.format, self.level);
     }
 }
 
@@ -177,6 +173,34 @@ mod tests {
         harness.run();
         drop(harness);
         closed
+    }
+
+    #[test]
+    fn rows_that_shift_behind_the_dialog_do_not_change_what_is_compressed() {
+        let (mut explorer, dir) = crate::test_support::archive_explorer("shift");
+        let row = (0..2)
+            .find(|&r| explorer.entry_path(r) == Some(dir.join("alpha.txt")))
+            .unwrap();
+        explorer.active_mut().click(row, false, false);
+        let state = State::new(&explorer).expect("a selection");
+
+        std::fs::write(dir.join("aaa.txt"), b"").unwrap();
+        explorer.refresh();
+        crate::test_support::wait_for(&mut explorer, |e| e.archive_name_taken("aaa.txt"));
+        let state = State {
+            stem: "pinned".to_owned(),
+            ..state
+        };
+        state.submit(&mut explorer);
+        crate::test_support::wait_for(&mut explorer, |e| e.archive_name_taken("pinned.zip"));
+        explorer.navigate(dir.join("pinned.zip"));
+        crate::test_support::wait_for(&mut explorer, |e| e.active_archive().is_some());
+        assert_eq!(
+            explorer.entry_path(0),
+            Some(dir.join("pinned.zip/alpha.txt"))
+        );
+        assert_eq!(explorer.entry_path(1), None);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

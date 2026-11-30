@@ -1,13 +1,8 @@
 //! Where a path lies relative to archives, which are browsed as read-only folders.
 
-use fx_core::{ArchiveFormat, ListOptions, list_dir, split_archive_path};
+use fx_core::{ArchiveFormat, ArchiveLimits, ListOptions, list_dir, split_archive_path};
 use std::ffi::OsString;
 use std::path::Path;
-
-/// An entry that only exists inside an archive. The archive file itself is an ordinary file.
-pub(crate) fn inside_archive(path: &Path) -> bool {
-    split_archive_path(path).is_some_and(|(_, inner)| !inner.as_os_str().is_empty())
-}
 
 /// A folder that is an archive or lies in one, so nothing can be written into it.
 pub(crate) fn is_archive_folder(path: &Path) -> bool {
@@ -15,16 +10,20 @@ pub(crate) fn is_archive_folder(path: &Path) -> bool {
 }
 
 /// Whether a tab can show `path`. Touches the disk: call off the UI thread.
-pub(crate) fn is_browsable(path: &Path) -> bool {
+/// An archive file only has to exist; reading it is left to opening it.
+pub(crate) fn is_browsable(path: &Path, limits: ArchiveLimits) -> bool {
     if path.is_dir() {
         return true;
     }
     let names_only = ListOptions {
         metadata: false,
         sort: false,
+        archive_limits: limits,
         ..ListOptions::default()
     };
-    is_archive_folder(path) && list_dir(path, &names_only).is_ok()
+    split_archive_path(path).is_some_and(|(_, inner)| {
+        inner.as_os_str().is_empty() || list_dir(path, &names_only).is_ok()
+    })
 }
 
 /// The folder "Extract to" creates: the archive's name without `.zip`, `.tar.gz` and the like.

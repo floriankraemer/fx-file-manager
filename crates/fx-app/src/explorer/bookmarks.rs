@@ -108,6 +108,7 @@ impl Explorer {
 
     /// One short-lived thread per path, so a dead mount only stalls its own check.
     fn spawn_bookmark_checks(&mut self, paths: Vec<PathBuf>) {
+        let limits = self.settings.archive.limits();
         for path in paths {
             if !self.bookmark_checking.insert(path.clone()) {
                 log::debug!(
@@ -119,7 +120,8 @@ impl Explorer {
             let tx = self.bookmark_tx.clone();
             let wake = Arc::clone(&self.wake);
             thread::spawn(move || {
-                let available = timed("bookmark check", path.display(), || is_browsable(&path));
+                let check = || is_browsable(&path, limits);
+                let available = timed("bookmark check", path.display(), check);
                 let _ = tx.send(BookmarkChecked { path, available });
                 wake();
             });

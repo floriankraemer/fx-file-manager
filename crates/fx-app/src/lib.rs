@@ -17,6 +17,7 @@ mod settings;
 mod state;
 mod tab;
 mod tab_groups;
+mod temp;
 mod thumbnails;
 mod transfers;
 mod tree;
@@ -50,6 +51,7 @@ pub use settings::{
 pub use state::{Bookmark, GroupState, State, WindowState};
 pub use tab::{LoadState, Tab};
 pub use tab_groups::{GroupColor, SavedGroup, TabGroup};
+pub use temp::sweep_open_temp_dirs;
 pub use thumbnails::ThumbKey;
 pub use transfers::{TransferInfo, TransferState};
 pub use tree::{Children, FolderTree, TreeNode};

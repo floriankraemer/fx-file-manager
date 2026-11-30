@@ -2,15 +2,12 @@
 //! leaves behind when it ends.
 
 use crate::ops::{Notice, Outcome, display_name};
+use crate::temp;
 use fx_core::{
     CreateRequest, ErrorOp, ExtractRequest, Request, Summary, Transfer, compress, extract,
 };
 use std::collections::BTreeSet;
-use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) enum Work {
     Copy(Request),
@@ -80,23 +77,6 @@ impl Work {
             Self::Compress(req) => compress(req, notify),
         }
     }
-}
-
-/// A new folder only this user can read, for files opened out of an archive.
-// ponytail: left to the OS's temp cleanup, since the application may still be reading; sweep old ones at startup if they pile up
-pub(crate) fn private_temp_dir() -> io::Result<PathBuf> {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!("fx-open-{}-{n}-{nanos:x}", std::process::id()));
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    // Not recursive: an existing entry of this name, planted or not, is an error.
-    builder.create(&path)?;
-    Ok(path)
 }
 
 /// "2 errors. First: ..." for a job that did not go through cleanly.
@@ -177,11 +157,13 @@ pub(crate) fn was_created(s: &Summary) -> bool {
 /// The file to open, or the report of why there is none (and the private folder removed).
 pub(crate) fn opened(s: &Summary, label: &str, folder: &Path, file: PathBuf) -> Finished {
     if !s.cancelled && s.error_count() == 0 && s.skipped == 0 {
+        // Edits would never reach the archive: better the application refuses to save.
+        if let Err(err) = temp::set_read_only(&file, true) {
+            log::warn!("cannot protect {}: {err}", file.display());
+        }
         return Finished::Open(file);
     }
-    if let Err(err) = fs::remove_dir_all(folder) {
-        log::debug!("cannot remove {}: {err}", folder.display());
-    }
+    temp::remove(folder);
     let name = display_name(&file);
     let error = s
         .errors

@@ -293,7 +293,7 @@ impl App {
         if ex.search().is_some() && command::needs_folder_listing(command) {
             return false;
         }
-        if ex.active_archive().is_some() && command::opens_ui(command) {
+        if refused_in_archive(ex, command) {
             return false;
         }
         if let Some(action) = search::command_action(command, ex) {
@@ -1013,9 +1013,42 @@ impl eframe::App for App {
     }
 }
 
+/// Commands that would open a dialog or search bar inside an archive explain themselves instead.
+fn refused_in_archive(explorer: &mut Explorer, command: Command) -> bool {
+    if explorer.active_archive().is_none() || !command::opens_ui(command) {
+        return false;
+    }
+    match command {
+        Command::Search => explorer.explain_unavailable_in_archive(),
+        _ => explorer.explain_read_only(),
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortcuts_refused_in_an_archive_say_why() {
+        let (mut explorer, dir) = crate::test_support::archive_explorer("shortcuts");
+        assert!(!refused_in_archive(&mut explorer, Command::Delete));
+        explorer.navigate(dir.join("alpha.zip"));
+        crate::test_support::wait_for(&mut explorer, |e| e.active_archive().is_some());
+        while explorer.take_notice().is_some() {}
+        for (command, notice) in [
+            (Command::Rename, "notice.archive_read_only"),
+            (Command::Delete, "notice.archive_read_only"),
+            (Command::DeletePermanent, "notice.archive_read_only"),
+            (Command::NewFolder, "notice.archive_read_only"),
+            (Command::Search, "notice.archive_unavailable"),
+        ] {
+            assert!(refused_in_archive(&mut explorer, command));
+            let got = explorer.take_notice().map(|n| n.text);
+            assert_eq!(got.as_deref(), Some(fx_app::t(notice)), "{command:?}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn drops_on_the_strip_move_and_group_tabs() {

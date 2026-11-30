@@ -3,7 +3,6 @@
 use super::Explorer;
 use crate::clipboard::{Pasteable, SystemClipboard};
 use crate::jobs::{Finished, Work};
-use crate::location::{inside_archive, is_archive_folder};
 use crate::ops::{NoticeKind, display_name};
 use crate::transfers::TransferInfo;
 use fx_core::{Op, Request, Resolution};
@@ -29,7 +28,7 @@ impl Explorer {
         if paths.is_empty() {
             return self.notify(NoticeKind::Error, crate::t("notice.nothing_selected"));
         }
-        if self.refuse_read_only(cut && paths.iter().any(|p| inside_archive(p))) {
+        if self.refuse_read_only(cut && !self.archive_parents(&paths).is_empty()) {
             return;
         }
         self.clipboard.set(paths, cut);
@@ -46,7 +45,7 @@ impl Explorer {
             return;
         };
         let dest = folder.unwrap_or_else(|| self.active().path().to_path_buf());
-        if self.refuse_read_only(is_archive_folder(&dest)) {
+        if self.refuse_read_only(self.is_archive_location(&dest)) {
             return;
         }
         if cut {
@@ -59,11 +58,13 @@ impl Explorer {
     /// A move into the item's own folder does nothing. Entries from inside an archive are always
     /// extracted, which leaves the archive as it is; nothing can be dropped into one.
     pub fn drop_into(&mut self, sources: Vec<PathBuf>, dest: &Path, copy: bool) {
-        if self.refuse_read_only(is_archive_folder(dest)) {
+        if self.refuse_read_only(self.is_archive_location(dest)) {
             return;
         }
-        let (members, sources): (Vec<PathBuf>, Vec<PathBuf>) =
-            sources.into_iter().partition(|src| inside_archive(src));
+        let archived = self.archive_parents(&sources);
+        let (members, sources): (Vec<PathBuf>, Vec<PathBuf>) = sources
+            .into_iter()
+            .partition(|src| src.parent().is_some_and(|p| archived.contains(p)));
         self.extract_into(&members, dest);
         self.transfer_files(sources, dest, copy);
         self.poll_transfers();

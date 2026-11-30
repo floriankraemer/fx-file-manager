@@ -19,6 +19,7 @@ fn main() -> eframe::Result {
     let start = std::env::args_os().nth(1).map(PathBuf::from);
     let fallback = fx_app::start_dir(None, &settings);
     let state = fx_app::State::load();
+    std::thread::spawn(fx_app::sweep_open_temp_dirs);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1200.0, 750.0])
