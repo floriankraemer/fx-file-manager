@@ -38,7 +38,7 @@ pub(super) fn collect(
                 continue;
             }
         };
-        if excluded(&path, exclude) {
+        if excluded(&path, exclude) || refused(&path, &name, shared) {
             continue;
         }
         if meta.is_dir() {
@@ -58,6 +58,19 @@ pub(super) fn collect(
 fn excluded(path: &Path, exclude: &[PathBuf]) -> bool {
     let named = exclude.iter().any(|x| x.file_name() == path.file_name());
     named && fs::canonicalize(path).is_ok_and(|p| exclude.contains(&p))
+}
+
+/// Extraction reads `\` as a separator, so such a Unix name would not come back.
+fn refused(path: &Path, name: &Path, shared: &Shared) -> bool {
+    let backslash = cfg!(unix)
+        && name
+            .file_name()
+            .is_some_and(|n| n.as_encoded_bytes().contains(&b'\\'));
+    if backslash {
+        let e = io::Error::new(io::ErrorKind::InvalidData, "name contains a backslash");
+        shared.record(path, ErrorOp::Copy, &e, false);
+    }
+    backslash
 }
 
 /// Pushed in reverse, so they are popped in name order.
