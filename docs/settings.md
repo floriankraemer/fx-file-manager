@@ -119,9 +119,8 @@ max_ratio = 1000
 
 - `max_total_gib` is the most uncompressed data one extraction writes, in GiB.
   Free space at the destination minus 100 MiB lowers it further.
-- `max_entries` is the most entries an archive may hold to be extracted.
-  Listing has its own fixed cap of 1,000,000 entries.
-- `max_ratio` is the highest accepted ratio of uncompressed to compressed size, checked after the first 1 MiB.
+- `max_entries` is the most entries an archive may hold to be browsed or extracted.
+- `max_ratio` is the highest accepted ratio of uncompressed to compressed size, checked once the output passes 1 GiB.
 
 ## Keyboard
 

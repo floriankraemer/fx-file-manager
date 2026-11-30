@@ -11,8 +11,8 @@ Encrypted archives are not supported.
 Opening an archive shows it as a folder, in the same tab or in a new one.
 Inside it everything is read-only: rename, delete, new folder, cut, paste, search, properties, "Open with…" and compression are hidden or disabled.
 Opening a file inside an archive extracts that file into a private temporary folder and hands the copy to the system.
-fx leaves these folders to the temporary file cleanup of the operating system.
-Changes made to such a copy do not go back into the archive.
+The copy is read-only, because changes to it would not go back into the archive.
+At startup fx removes its own such folders that are more than a day old.
 "Open with system handler" on an archive opens it in another program instead of browsing it.
 
 ## Extracting
@@ -26,20 +26,24 @@ Changes made to such a copy do not go back into the archive.
 Extraction runs in the transfer panel and can be cancelled.
 It never overwrites: an existing top-level name gets a numbered name instead.
 Entries that would land outside the destination, such as `..` or absolute paths, are skipped and reported.
+So are names longer than 4096 bytes.
+Extracting a selection ignores unsafe names elsewhere in the archive.
 Symbolic links, hard links and special files are skipped and reported.
-Setuid, setgid and sticky bits are removed.
+Setuid, setgid, sticky and the group and other write bits are removed.
+The download mark of the archive (`Zone.Identifier` on Windows, `com.apple.quarantine` on macOS) is copied to every extracted file.
 
 ## Limits
 
-The `[archive]` limits in [settings](settings.md#archives) protect extraction against archive bombs.
-They apply to extraction only.
-Listing uses a fixed cap of 1,000,000 entries.
+The `[archive]` limits in [settings](settings.md#archives) protect against archive bombs.
+`max_entries` applies to browsing and extraction, and folders implied by file names count too.
+Browsing a `.tar.gz` or `.tar.zst` also stops at `max_total_gib` and `max_ratio`.
 An extraction also keeps 100 MiB free at the destination.
 When a limit is exceeded, the extraction stops, names the limit and removes what it created.
 
-The ratio limit compares the whole stream for `.tar.gz` and `.tar.zst`, and each entry for `.zip`.
-Highly compressible data in `.tar.gz` or `.tar.zst`, such as large runs of zeros, can legitimately exceed 1000:1.
-Raise `max_ratio` to extract such an archive.
+The ratio limit compares the whole archive for the tar formats, sparse files included, and each entry for `.zip`.
+It is enforced only once the output passes 1 GiB, because files full of zeros legitimately exceed 1000:1.
+Raise `max_ratio` to extract a larger archive of that kind.
+Tar headers, such as long names, may take at most about 1 MiB per entry.
 
 ## Compressing
 
@@ -52,6 +56,7 @@ Select entries in a normal folder.
 An existing file is never replaced.
 Symbolic links are stored as links and are not followed.
 Special files are skipped and reported.
+On Linux and macOS, names containing a backslash are reported and left out, because they would not extract under the same name.
 
 ## Timestamps
 
