@@ -7,12 +7,12 @@ use super::create_writers::{self, ArchiveWriter};
 use super::format::Format;
 use super::job;
 use crate::copy::progress::{ErrorOp, Progress};
-use crate::copy::{Item, Shared, Transfer, rename_no_replace};
+use crate::copy::{Item, Shared, Transfer, rename_no_replace, temp_name};
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::Ordering;
 
 #[derive(Clone, Debug)]
 pub struct CreateRequest {
@@ -50,7 +50,8 @@ fn create(req: &CreateRequest, shared: &Arc<Shared>) -> io::Result<()> {
     if fs::symlink_metadata(&req.archive).is_ok() {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
-    let temp = temp_path(&req.archive)?;
+    let name = req.archive.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let temp = req.archive.with_file_name(temp_name(name));
     let file = File::create_new(&temp)?;
     let result =
         write(req, shared, &temp, file).and_then(|()| rename_no_replace(&temp, &req.archive));
@@ -60,16 +61,6 @@ fn create(req: &CreateRequest, shared: &Arc<Shared>) -> io::Result<()> {
         shared.record(&temp, ErrorOp::Remove, &e, false);
     }
     result
-}
-
-fn temp_path(archive: &Path) -> io::Result<PathBuf> {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let name = archive.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-    let mut temp = std::ffi::OsString::from(".");
-    temp.push(name);
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    temp.push(format!(".{}-{n}.fx-part", std::process::id()));
-    Ok(archive.with_file_name(temp))
 }
 
 fn write(req: &CreateRequest, shared: &Arc<Shared>, temp: &Path, file: File) -> io::Result<()> {
