@@ -4,7 +4,6 @@ use fx_core::{
     ArchiveFormat, ArchiveLimits, CreateRequest, EntryKind, ExtractRequest, Level, ListError,
     ListOptions, Listed, Summary, compress, extract, list_dir, split_archive_path,
 };
-use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
@@ -306,6 +305,7 @@ fn creating_never_overwrites() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_name_zip_cannot_store_is_reported() {
+    use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt;
     let t = tempdir().unwrap();
     let src = t.path().join("src");

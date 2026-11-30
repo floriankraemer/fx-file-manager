@@ -30,7 +30,9 @@ impl Attributes {
     }
 
     #[cfg(not(unix))]
-    fn apply_mode(self, _path: &Path, _keep: u32) -> io::Result<()> {
+    fn apply_mode(self, path: &Path, keep: u32) -> io::Result<()> {
+        // No unix modes here.
+        let _ = (self.mode, path, keep);
         Ok(())
     }
 
