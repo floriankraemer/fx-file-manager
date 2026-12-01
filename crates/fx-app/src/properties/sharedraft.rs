@@ -1,7 +1,7 @@
 //! What the user wants of a Samba share, compared with what it is. Pure.
 
 use crate::ops::display_name;
-use fx_core::meta::share::samba::{self, Access, Problem, Samba, Settings, Status};
+use fx_core::meta::share::samba::{self, Access, Problem, Samba, Settings};
 use std::path::Path;
 
 pub(super) const ACCESS: [(Access, &str); 3] = [
@@ -73,7 +73,7 @@ pub(super) fn change(
     let wanted = pending.draft.as_ref()?;
     let unchanged = *wanted == baseline(path, samba);
     let still_off = !wanted.shared && samba.share.is_none();
-    if samba.status != Status::Ready || unchanged || still_off {
+    if unchanged || still_off {
         return None;
     }
     let current = samba.share.as_ref().map(|s| s.settings.name.clone());
@@ -97,5 +97,35 @@ pub(super) fn needed_bits(access: &[(String, Access)]) -> u32 {
         (true, _) => FULL_BITS,
         (false, true) => READ_BITS,
         (false, false) => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fx_core::meta::share::samba::Status;
+
+    #[test]
+    fn only_a_draft_that_differs_and_does_something_is_written() {
+        let path = Path::new("/srv/site");
+        let samba = Samba {
+            status: Status::Ready,
+            share: None,
+            all: Vec::new(),
+            guests_allowed: false,
+            running: None,
+        };
+        let mut pending = SharePending {
+            draft: Some(baseline(path, &samba)),
+            ..SharePending::default()
+        };
+        assert_eq!(change(path, &samba, &pending), None, "unchanged");
+        let draft = pending.draft.as_mut().unwrap();
+        draft.settings.comment = "typed".into();
+        assert_eq!(change(path, &samba, &pending), None, "still not shared");
+        pending.draft.as_mut().unwrap().shared = true;
+        let (current, wanted) = change(path, &samba, &pending).unwrap();
+        assert_eq!(current, None);
+        assert_eq!(wanted.unwrap().comment, "typed");
     }
 }
