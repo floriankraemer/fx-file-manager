@@ -113,12 +113,14 @@ fn a_selected_symlink_leaves_its_target_alone() {
 }
 
 #[test]
-fn the_symlink_safe_chmod_refuses_a_link() {
+fn the_symlink_safe_chmod_never_reaches_the_target() {
     let (_dir, root) = tree();
     let link = root.join("link");
     symlink(root.join("a"), &link).unwrap();
     let name = CString::new(link.as_os_str().as_bytes()).unwrap();
-    assert!(chmod(CWD, &name, 0o777).is_err());
+    let result = chmod(CWD, &name, 0o777);
+    // Linux refuses links; macOS writes the link's own, unused mode.
+    assert_eq!(result.is_err(), cfg!(target_os = "linux"));
     assert_eq!(mode(&root.join("a")), 0o644);
 }
 

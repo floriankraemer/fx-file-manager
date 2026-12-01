@@ -189,3 +189,32 @@ mod linux_entries {
         assert!(meta.xattrs.is_empty() && meta.acl.is_empty());
     }
 }
+
+#[cfg(target_os = "macos")]
+mod macos_entries {
+    use super::*;
+    use std::process::Command;
+
+    #[test]
+    fn the_access_control_list_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a");
+        fs::write(&path, b"").unwrap();
+        assert!(read(&path).unwrap().acl.is_empty());
+        let status = Command::new("chmod")
+            .args(["+a", "everyone deny delete"])
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let rows = read(&path).unwrap().acl;
+        let _ = Command::new("chmod").arg("-N").arg(&path).status();
+        assert_eq!(
+            rows,
+            [AclRow {
+                who: "group:everyone".into(),
+                perms: "deny delete".into()
+            }]
+        );
+    }
+}
