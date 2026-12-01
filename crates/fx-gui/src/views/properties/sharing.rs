@@ -2,7 +2,8 @@
 
 use super::widgets::{CHOICE_WIDTH, buttons_row, choice, label_cell};
 use crate::theme;
-use eframe::egui::{Button, Checkbox, Key, RichText, TextEdit, Ui};
+use crate::views::modal::entered;
+use eframe::egui::{Button, Checkbox, RichText, TextEdit, Ui};
 use fx_app::{Field, Item, Properties, Switch, t};
 
 /// Draws a row of the Sharing tab; returns the value the user asked to copy.
@@ -103,8 +104,8 @@ fn add_member(ui: &mut Ui, properties: &mut Properties) {
         let label = label_cell(ui, t("props.share.add_label"));
         let field = TextEdit::singleline(properties.member_draft()).desired_width(CHOICE_WIDTH);
         let response = ui.add(field).labelled_by(label.id);
-        let entered = response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-        add = ui.button(t("props.share.add")).clicked() || entered;
+        let submitted = entered(ui, &response);
+        add = ui.button(t("props.share.add")).clicked() || submitted;
     });
     if let Some(error) = properties.member_error() {
         ui.colored_label(theme::error(), error);

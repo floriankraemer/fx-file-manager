@@ -11,16 +11,25 @@ const WIDTH: f32 = 380.0;
 pub fn modal(ctx: &Context, id: &str, content: impl FnOnce(&mut Ui) -> bool) -> bool {
     let modal = Modal::new(Id::unique(id)).frame(frame(ctx));
     let response = modal.show(ctx, |ui| {
-        let margins = 4.0 * f32::from(CONTENT_PADDING);
-        ui.set_width(WIDTH.min(ui.ctx().content_rect().width() - margins));
+        ui.set_width(content_width(ui.ctx().content_rect().width()));
         content(ui)
     });
     response.inner || response.should_close()
 }
 
+/// Narrower than usual in a narrow window, keeping a margin around the padded frame.
+fn content_width(window: f32) -> f32 {
+    WIDTH.min(window - 4.0 * f32::from(CONTENT_PADDING))
+}
+
 /// The frame of a modal: the popup look with the shared content padding.
 pub fn frame(ctx: &Context) -> Frame {
     Frame::popup(&ctx.global_style()).inner_margin(CONTENT_PADDING)
+}
+
+/// Whether a single-line field was left with Enter, not by Tab or a click elsewhere.
+pub fn entered(ui: &Ui, response: &egui::Response) -> bool {
+    response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
 }
 
 /// Right-aligned button row; the closure adds buttons in right-to-left order (primary first).
@@ -59,7 +68,7 @@ pub fn name_field(
             .set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(end))));
         out.state.store(ui.ctx(), id);
     }
-    let submit = out.response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+    let submit = entered(ui, &out.response);
     if submit {
         out.response.request_focus();
     }
@@ -70,6 +79,43 @@ pub fn name_field(
 mod tests {
     use super::*;
     use eframe::egui::Margin;
+    use eframe::egui::Role;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    #[test]
+    fn a_modal_and_its_padding_fit_a_narrow_window() {
+        assert_eq!(content_width(1000.0), WIDTH);
+        let narrow = content_width(300.0);
+        assert!(narrow > 200.0 && narrow + 2.0 * f32::from(CONTENT_PADDING) < 300.0);
+    }
+
+    #[test]
+    fn a_field_is_entered_by_enter_and_not_by_leaving_it() {
+        let mut harness = Harness::new_ui_state(
+            |ui, state: &mut (String, bool)| {
+                let label = ui.label("name").id;
+                let response = ui.text_edit_singleline(&mut state.0).labelled_by(label);
+                state.1 |= entered(ui, &response);
+                let _ = ui.button("elsewhere");
+            },
+            Default::default(),
+        );
+        let field = |h: &Harness<'_, (String, bool)>| {
+            h.get_by_role(Role::TextInput).focus();
+        };
+        field(&harness);
+        harness.run();
+        harness.key_press(Key::A);
+        harness.key_press(Key::Tab);
+        harness.run();
+        assert!(!harness.state().1);
+        field(&harness);
+        harness.run();
+        harness.key_press(Key::Enter);
+        harness.run();
+        assert!(harness.state().1);
+    }
 
     #[test]
     fn modals_use_the_shared_content_padding() {

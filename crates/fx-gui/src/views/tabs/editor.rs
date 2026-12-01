@@ -3,10 +3,11 @@
 use crate::action::Action;
 use crate::theme;
 use crate::views::menu;
+use crate::views::modal::entered;
 use crate::views::tab_drag::Slot;
 use eframe::egui::containers::menu::menu_style;
 use eframe::egui::{
-    Align, Button, Context, Frame, Id, Key, Layout, Margin, Popup, PopupCloseBehavior, Rect, Role,
+    Align, Button, Context, Frame, Id, Layout, Margin, Popup, PopupCloseBehavior, Rect, Role,
     Sense, Stroke, TextEdit, Ui, WidgetInfo, vec2,
 };
 use fx_app::{Explorer, GroupColor, TabGroup, WindowId, t};
@@ -140,7 +141,7 @@ fn name_field(ui: &mut Ui, explorer: &mut Explorer, group: &TabGroup, fresh: boo
     if response.changed() {
         explorer.rename_group(group.id, name);
     }
-    response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter))
+    entered(ui, &response)
 }
 
 fn color_key(color: GroupColor) -> &'static str {
