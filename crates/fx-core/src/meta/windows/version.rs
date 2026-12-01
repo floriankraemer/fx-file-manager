@@ -2,6 +2,7 @@
 
 use super::{checked, narrow, wide};
 use crate::meta::VersionInfo;
+use crate::meta::winmeta::units_inside;
 use std::path::Path;
 use std::{mem, ptr, slice};
 use windows_sys::Win32::Storage::FileSystem::{
@@ -31,19 +32,28 @@ impl Block {
         Some(Self(data))
     }
 
-    /// Where the value of `name` starts and how long it is; points into the block.
-    fn query(&self, name: &str) -> Option<(*const u8, usize)> {
+    /// Where the value of `name` starts and how many units of `unit` bytes it has, all of them
+    /// inside the block: the resource comes from the file and is not trusted.
+    fn query(&self, name: &str, unit: usize) -> Option<(*const u8, usize)> {
         let name = wide(name);
         let (mut value, mut len) = (ptr::null_mut(), 0);
         // SAFETY: the block was filled by GetFileVersionInfoW and `name` is NUL-terminated.
         let ok =
             unsafe { VerQueryValueW(self.0.as_ptr().cast(), name.as_ptr(), &mut value, &mut len) };
-        (ok != 0 && len > 0).then_some((value.cast_const().cast(), len as usize))
+        if ok == 0 {
+            return None;
+        }
+        let value: *const u8 = value.cast_const().cast();
+        let start = self.0.as_ptr().addr();
+        let block = start..start + mem::size_of_val(self.0.as_slice());
+        let len = units_inside(block, value.addr(), len as usize, unit)?;
+        Some((value, len))
     }
 
     /// A string of the resource; its length counts UTF-16 units.
     fn text(&self, language: &str, key: &str) -> Option<String> {
-        let (value, len) = self.query(&format!("\\StringFileInfo\\{language}\\{key}"))?;
+        let name = format!("\\StringFileInfo\\{language}\\{key}");
+        let (value, len) = self.query(&name, mem::size_of::<u16>())?;
         // SAFETY: the query returned `len` UTF-16 units inside the block, which outlives this.
         let units = unsafe { slice::from_raw_parts(value.cast::<u16>(), len) };
         Some(narrow(units)).filter(|text| !text.is_empty())
@@ -51,7 +61,7 @@ impl Block {
 
     /// Language and code page of the first translation, as the string table names it.
     fn language(&self) -> Option<String> {
-        let (value, len) = self.query("\\VarFileInfo\\Translation")?;
+        let (value, len) = self.query("\\VarFileInfo\\Translation", 1)?;
         if len < 4 {
             return None;
         }
@@ -61,7 +71,7 @@ impl Block {
     }
 
     fn file_version(&self) -> Option<String> {
-        let (value, len) = self.query("\\")?;
+        let (value, len) = self.query("\\", 1)?;
         if len < mem::size_of::<VS_FIXEDFILEINFO>() {
             return None;
         }
