@@ -16,6 +16,7 @@ mod measure;
 mod mode;
 mod mounts;
 mod plist;
+pub mod share;
 mod streams;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix;
@@ -335,6 +336,14 @@ pub fn identity() -> Identity {
     return unix::identity();
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     Identity::default()
+}
+
+/// The name of the account fx runs as; `None` where the system does not tell.
+pub fn current_user() -> Option<String> {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return unix::user_name(identity().uid);
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    None
 }
 
 /// There are no Unix permissions to write here.
