@@ -5,6 +5,7 @@ mod acl;
 mod change;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod chmod;
+mod dacl;
 mod filetype;
 #[cfg(target_os = "macos")]
 mod macos_acl;
@@ -24,6 +25,7 @@ pub use change::{
 };
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use chmod::apply_permissions;
+pub use dacl::{Ace, Dacl, DaclEdit, Granted, Right, Sid, plan};
 pub use filetype::{Globs, XdgDirs};
 pub use measure::{Tally, measure};
 pub use mode::{octal, symbolic};
