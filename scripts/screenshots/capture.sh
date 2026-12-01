@@ -209,9 +209,40 @@ settings() {
 	done
 }
 
+THEMES=(
+	nord-dark nord-light solarized-dark solarized-light dracula gruvbox-dark gruvbox-light
+	high-contrast vscode-dark vscode-light one-dark one-light github-dark github-light
+	monokai tokyo-night catppuccin-mocha catppuccin-latte night-owl cobalt2 synthwave-84
+	palenight ayu-mirage rose-pine rose-pine-dawn everforest-dark kanagawa
+)
+
+# A window of its own, one picture per tab; the tab strip sits at the top.
+properties() {
+	local names=(general permissions sharing)
+	local xs=(47 137 215)
+	local i
+	start "$HOME/Documents"
+	click 330 192
+	key alt+Return
+	xdotool search --sync --name 'Properties' >/dev/null
+	pause 2
+	for i in "${!names[@]}"; do
+		xdotool mousemove --window "$(window 'Properties')" "${xs[$i]}" 24 click 1
+		window_shot "properties-${names[$i]}" 'Properties'
+	done
+	start "$HOME/Documents"
+	click 330 215
+	move 330 237
+	xdotool keydown ctrl click 1 keyup ctrl
+	key alt+Return
+	xdotool search --sync --name 'Properties' >/dev/null
+	pause 2
+	window_shot properties-several 'Properties'
+}
+
 appearance() {
 	local theme
-	for theme in nord-dark nord-light solarized-dark solarized-light dracula gruvbox-dark high-contrast; do
+	for theme in "${THEMES[@]}"; do
 		start "$HOME/Documents" "theme = \"$theme\""
 		click 330 215
 		shot "theme-$theme" 640x300+0+96
@@ -230,6 +261,6 @@ Xvfb :99 -screen 0 1600x1000x24 >/tmp/x.log 2>&1 &
 xpid=$!
 trap 'stop; kill $xpid 2>/dev/null || true' EXIT
 pause 1
-for section in ${SECTIONS:-browsing listing menus file_operations searching settings appearance}; do
+for section in ${SECTIONS:-browsing listing menus file_operations searching settings properties appearance}; do
 	"$section"
 done
