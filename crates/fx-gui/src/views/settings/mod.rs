@@ -6,6 +6,7 @@ mod keyboard;
 mod layout;
 mod rows;
 
+use super::CONTENT_PADDING;
 use crate::command::{COMMANDS, Command, Def};
 use crate::theme;
 use eframe::egui::{
@@ -242,22 +243,16 @@ fn content(ui: &mut Ui, explorer: &Explorer, st: &mut State, out: &mut Outcome) 
     let dirty = st.pending() != *explorer.settings();
     let style = ui.style().clone();
     egui::Panel::bottom("settings-footer")
-        .frame(egui::Frame::side_top_panel(&style).inner_margin(12))
+        .frame(egui::Frame::side_top_panel(&style).inner_margin(CONTENT_PADDING))
         .show(ui, |ui| footer(ui, dirty, out));
     egui::Panel::left("settings-sidebar")
         .resizable(false)
         .exact_size(SIDEBAR_WIDTH)
-        .frame(egui::Frame::side_top_panel(&style).inner_margin(12))
+        .frame(egui::Frame::side_top_panel(&style).inner_margin(CONTENT_PADDING))
         .show(ui, |ui| sidebar(ui, st));
     let current_folder = explorer.active().path().display().to_string();
-    let margin = egui::Margin {
-        left: 16,
-        right: 12,
-        top: 12,
-        bottom: 12,
-    };
     egui::CentralPanel::default()
-        .frame(egui::Frame::central_panel(&style).inner_margin(margin))
+        .frame(egui::Frame::central_panel(&style).inner_margin(CONTENT_PADDING))
         .show(ui, |ui| page_area(ui, st, current_folder));
 }
 

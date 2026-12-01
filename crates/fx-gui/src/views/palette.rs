@@ -46,7 +46,8 @@ struct Keys {
 pub fn show(ctx: &Context, state: &mut State, explorer: &Explorer) -> Outcome {
     let commands = filter(&state.query);
     state.selected = state.selected.min(commands.len().saturating_sub(1));
-    let response = Modal::new(Id::unique("command-palette")).show(ctx, |ui| {
+    let modal = Modal::new(Id::unique("command-palette")).frame(super::modal::frame(ctx));
+    let response = modal.show(ctx, |ui| {
         ui.set_width(WIDTH);
         content(ui, state, &commands, explorer)
     });

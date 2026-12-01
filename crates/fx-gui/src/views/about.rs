@@ -1,10 +1,11 @@
 //! About window: version, build identity, author and license.
 
+use super::CONTENT_PADDING;
 use super::menu::ENTRY_PADDING;
 use super::modal::button_row;
 use crate::theme;
 use eframe::egui::{
-    CentralPanel, Context, Frame, Grid, Key, Margin, Modifiers, RichText, Ui, ViewportBuilder,
+    CentralPanel, Context, Frame, Grid, Key, Modifiers, RichText, Ui, ViewportBuilder,
     ViewportCommand, ViewportId,
 };
 use fx_app::t;
@@ -43,9 +44,8 @@ pub fn show(ctx: &Context) -> bool {
         close |= ctx.input(|i| i.viewport().close_requested())
             || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         let style = ui.style().clone();
-        let pad = ENTRY_PADDING.x as i8;
         CentralPanel::default()
-            .frame(Frame::central_panel(&style).inner_margin(Margin::same(pad)))
+            .frame(Frame::central_panel(&style).inner_margin(CONTENT_PADDING))
             .show(ui, |ui| close |= content(ui));
     });
     close

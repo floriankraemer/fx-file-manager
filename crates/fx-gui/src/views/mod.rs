@@ -1,5 +1,8 @@
 //! One module per screen region. Each renders `fx-app` state and calls its methods.
 
+/// Space around the content of every window and dialog.
+pub const CONTENT_PADDING: i8 = 12;
+
 pub mod about;
 pub mod commandbar;
 pub mod compress;

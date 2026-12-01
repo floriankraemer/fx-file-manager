@@ -1,18 +1,25 @@
 //! Building blocks shared by every modal: the frame, its button row and the default-button focus.
 
+use super::CONTENT_PADDING;
 use eframe::egui::{
-    self, Align, Context, Id, Key, Layout, Modal, TextEdit, Ui,
+    self, Align, Context, Frame, Id, Key, Layout, Modal, TextEdit, Ui,
     text::{CCursor, CCursorRange},
 };
 
 const WIDTH: f32 = 380.0;
 
 pub fn modal(ctx: &Context, id: &str, content: impl FnOnce(&mut Ui) -> bool) -> bool {
-    let response = Modal::new(Id::unique(id)).show(ctx, |ui| {
+    let modal = Modal::new(Id::unique(id)).frame(frame(ctx));
+    let response = modal.show(ctx, |ui| {
         ui.set_width(WIDTH);
         content(ui)
     });
     response.inner || response.should_close()
+}
+
+/// The frame of a modal: the popup look with the shared content padding.
+pub fn frame(ctx: &Context) -> Frame {
+    Frame::popup(&ctx.global_style()).inner_margin(CONTENT_PADDING)
 }
 
 /// Right-aligned button row; the closure adds buttons in right-to-left order (primary first).
@@ -56,4 +63,16 @@ pub fn name_field(
         out.response.request_focus();
     }
     submit
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::Margin;
+
+    #[test]
+    fn modals_use_the_shared_content_padding() {
+        let ctx = Context::default();
+        assert_eq!(frame(&ctx).inner_margin, Margin::same(12));
+    }
 }
