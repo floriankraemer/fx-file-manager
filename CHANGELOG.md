@@ -3,6 +3,19 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - 2026-12-02
+
+### Added
+
+- A Properties window of its own (Alt+Enter) with General, Permissions, Sharing and Details tabs (#87).
+  Permissions can be edited, also for everything inside a folder, and Samba usershares can be managed on Linux.
+  Windows shows the access list, macOS the flags and quarantine mark.
+  Values copy with a click, and several items show a combined summary.
+
+### Changed
+
+- The user guide has new screenshots, pictures of the Properties window and of all 27 themes, and the look of florian-kraemer.net (#90, #91).
+
 ## [0.13.0] - 2026-12-01
 
 ### Added
