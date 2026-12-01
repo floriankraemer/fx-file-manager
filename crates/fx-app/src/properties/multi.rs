@@ -2,12 +2,12 @@
 
 use super::general::{contents_text, counting, size_text, time_text, unreadable_note, volume};
 use super::model::{Item, heading, mono, note, row, value};
-use super::permissions::{account, matrix, special_bits};
+use super::permissions::shared;
 use super::subject::Subject;
 use super::totals::Totals;
 use crate::format::{format_number, format_size};
 use fx_core::EntryKind;
-use fx_core::meta::{EntryMeta, UnixMeta, octal, symbolic};
+use fx_core::meta::EntryMeta;
 use std::path::Path;
 
 // ponytail: the list is for orientation; virtualize it if people want every name of a huge selection.
@@ -48,15 +48,6 @@ fn readable(subjects: &[Subject]) -> Vec<&EntryMeta> {
 fn location(subject: &Subject) -> String {
     let dir = subject.path.parent().unwrap_or(Path::new(""));
     dir.display().to_string()
-}
-
-/// The common value, or "(mixed)".
-fn shared(mut values: impl Iterator<Item = String>) -> String {
-    let first = values.next().unwrap_or_default();
-    match values.all(|v| v == first) {
-        true => first,
-        false => crate::t("props.mixed").to_owned(),
-    }
 }
 
 /// `Folder (2), SH file`, in the order first met.
@@ -146,42 +137,4 @@ fn item_size(subject: &Subject, totals: Totals, done: bool) -> String {
         Ok(meta) => format_size(meta.len),
         Err(error) => error.clone(),
     }
-}
-
-/// Empty unless every readable entry has Unix permissions that its file system stores.
-pub(super) fn permissions(subjects: &[Subject]) -> Vec<Item> {
-    let metas = readable(subjects);
-    let unix: Option<Vec<(&EntryMeta, &UnixMeta)>> = metas
-        .iter()
-        .map(|m| {
-            let unix = m.unix.as_ref().filter(|_| m.volume.stores_permissions);
-            unix.map(|u| (*m, u))
-        })
-        .collect();
-    let Some(unix) = unix.filter(|u| !u.is_empty()) else {
-        return Vec::new();
-    };
-    let modes: Vec<u32> = unix.iter().map(|(_, u)| u.mode).collect();
-    let folders = unix.iter().all(|(m, _)| m.kind == EntryKind::Dir);
-    let owners = unix.iter().map(|(_, u)| account(u.owner.as_deref(), u.uid));
-    let groups = unix.iter().map(|(_, u)| account(u.group.as_deref(), u.gid));
-    vec![
-        heading("props.ownership"),
-        value("props.owner", shared(owners)),
-        value("props.group", shared(groups)),
-        heading("props.access"),
-        matrix(&modes, folders),
-        mono("props.octal", shared(modes.iter().map(|&m| octal(m)))),
-        mono(
-            "props.symbolic",
-            // The type letter differs between files and folders; the nine bits are what is compared.
-            shared(
-                modes
-                    .iter()
-                    .map(|&m| symbolic(EntryKind::File, m).split_off(1)),
-            ),
-        ),
-        heading("props.special_bits"),
-        special_bits(&modes),
-    ]
 }

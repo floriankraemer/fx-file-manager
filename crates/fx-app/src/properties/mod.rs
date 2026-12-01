@@ -1,7 +1,10 @@
 //! View-model of one Properties window: reads the selection in the background, counts folders, applies changes.
 //! Dropping it cancels the work; answers that belong to an older reading are ignored.
 
+mod apply;
 mod details;
+mod edit;
+mod editing;
 mod general;
 mod model;
 mod multi;
@@ -10,12 +13,14 @@ mod subject;
 mod tabs;
 mod totals;
 
-pub use model::{Item, Tab, TabKind, Tri};
+pub use model::{Check, Item, Tab, TabKind, Tri};
 
-use crate::ops::{Job, NoticeKind, Outcome, display_name, validate_name};
+use crate::ops::{Outcome, display_name, validate_name};
+use apply::Applied;
+use edit::Pending;
 use fx_core::WalkControl;
-use fx_core::meta::{Tally, measure};
-use std::path::{Path, PathBuf};
+use fx_core::meta::{Identity, Tally, identity, measure};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -25,9 +30,9 @@ use totals::Totals;
 type Wake = Arc<dyn Fn() + Send + Sync>;
 
 enum Message {
-    Loaded(Vec<Subject>),
+    Loaded(Vec<Subject>, Identity),
     Measured,
-    Renamed { to: PathBuf, outcome: Outcome },
+    Applied(Box<Applied>),
 }
 
 pub struct Properties {
@@ -38,6 +43,11 @@ pub struct Properties {
     rx: Receiver<(u64, Message)>,
     wake: Wake,
     subjects: Option<Vec<Subject>>,
+    identity: Identity,
+    pending: Pending,
+    /// A recursive apply waits for the user's yes.
+    confirming: bool,
+    control_apply: Arc<WalkControl>,
     /// One per path; only folders are counted.
     tallies: Vec<Arc<Tally>>,
     control: Arc<WalkControl>,
@@ -68,6 +78,10 @@ impl Properties {
             rx,
             wake,
             subjects: None,
+            identity: Identity::default(),
+            pending: Pending::default(),
+            confirming: false,
+            control_apply: Arc::default(),
             tallies: Vec::new(),
             control: Arc::default(),
             measured: false,
@@ -122,9 +136,13 @@ impl Properties {
 
     fn receive(&mut self, generation: u64, message: Message) -> bool {
         match message {
-            Message::Renamed { to, outcome } => self.renamed(to, outcome),
+            // What was written matters even if the entries were read again meanwhile.
+            Message::Applied(applied) => self.applied(*applied),
             _ if generation != self.generation => return false,
-            Message::Loaded(subjects) => self.subjects = Some(subjects),
+            Message::Loaded(subjects, identity) => {
+                self.subjects = Some(subjects);
+                self.identity = identity;
+            }
             Message::Measured => self.measured = true,
         }
         true
@@ -138,8 +156,13 @@ impl Properties {
     }
 
     fn rebuild(&mut self, totals: Vec<Totals>) {
-        let subjects = self.subjects.as_deref().unwrap_or_default();
-        self.tabs = tabs::build(subjects, &totals, self.measured);
+        self.tabs = tabs::build(&tabs::Content {
+            subjects: self.subjects.as_deref().unwrap_or_default(),
+            totals: &totals,
+            done: self.measured,
+            identity: &self.identity,
+            pending: &self.pending,
+        });
         self.shown = totals;
     }
 
@@ -208,61 +231,6 @@ impl Properties {
         self.error.as_deref()
     }
 
-    pub fn can_apply(&self) -> bool {
-        !self.applying && self.renamed_draft() && self.name_error().is_none()
-    }
-
-    /// Writes the changes in the background; nothing happens without a valid change.
-    pub fn apply(&mut self) {
-        if !self.can_apply() {
-            return;
-        }
-        let from = self.paths[0].clone();
-        let to = from
-            .parent()
-            .unwrap_or(Path::new(""))
-            .join(&self.name_draft);
-        self.applying = true;
-        self.error = None;
-        let (tx, wake, generation) = (self.tx.clone(), Arc::clone(&self.wake), self.generation);
-        thread::spawn(move || {
-            let job = Job::Rename {
-                from,
-                to: to.clone(),
-            };
-            let outcome = job.run();
-            let _ = tx.send((generation, Message::Renamed { to, outcome }));
-            wake();
-        });
-    }
-
-    fn renamed(&mut self, to: PathBuf, outcome: Outcome) {
-        self.applying = false;
-        let close = std::mem::take(&mut self.close_after_apply);
-        if outcome.notice.kind == NoticeKind::Error {
-            self.error = Some(outcome.notice.text);
-            return;
-        }
-        self.name_draft = display_name(&to);
-        self.paths = vec![to];
-        self.outcome = Some(outcome);
-        self.closing = close;
-        self.load();
-    }
-
-    /// The OK button: applies pending changes and closes once they succeeded.
-    pub fn confirm(&mut self) {
-        if self.applying {
-            self.close_after_apply = true;
-        } else if self.can_apply() {
-            self.apply();
-            self.close_after_apply = true;
-        } else {
-            // An unusable name keeps the window open so it can be corrected.
-            self.closing = self.name_error().is_none();
-        }
-    }
-
     pub fn should_close(&self) -> bool {
         self.closing
     }
@@ -276,6 +244,7 @@ impl Properties {
 impl Drop for Properties {
     fn drop(&mut self) {
         self.control.cancel();
+        self.control_apply.cancel();
     }
 }
 
@@ -301,7 +270,7 @@ impl Reading {
             return;
         }
         let folders: Vec<bool> = subjects.iter().map(Subject::is_dir).collect();
-        deliver(Message::Loaded(subjects));
+        deliver(Message::Loaded(subjects, identity()));
         let work = self.paths.iter().zip(&self.tallies).zip(folders);
         for ((path, tally), _) in work.filter(|(_, is_dir)| *is_dir) {
             measure(path, tally, &self.control);

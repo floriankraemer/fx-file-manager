@@ -2,7 +2,7 @@
 
 use super::rows;
 use crate::theme;
-use crate::views::CONTENT_PADDING;
+use crate::views::{CONTENT_PADDING, modal};
 use eframe::egui::{
     Align, Align2, Area, Button, CentralPanel, Context, Frame, Id, Key, Layout, Margin, Modifiers,
     Order, Panel, RichText, ScrollArea, Ui, ViewportBuilder, ViewportClass, ViewportId, vec2,
@@ -74,8 +74,10 @@ impl Window {
     /// One frame of the window's content. Returns true when it should be closed.
     pub fn frame(&mut self, ui: &mut Ui) -> bool {
         let ctx = ui.ctx().clone();
+        // While the question is open, Escape answers it instead of closing the window.
+        let asking = self.properties.confirmation().is_some();
         let dismissed = ctx.input(|i| i.viewport().close_requested())
-            || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+            || !asking && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         let style = ui.style().clone();
         let padded = |frame: Frame| frame.inner_margin(Margin::same(CONTENT_PADDING));
         Panel::top(Id::unique(("properties-tabs", self.serial)))
@@ -88,6 +90,7 @@ impl Window {
         CentralPanel::default()
             .frame(padded(Frame::central_panel(&style).fill(theme::bg())))
             .show(ui, |ui| self.body(ui));
+        self.confirmation(&ctx);
         self.copied_message(&ctx);
         dismissed || cancelled || self.properties.should_close()
     }
@@ -108,6 +111,9 @@ impl Window {
         if let Some(error) = self.properties.error() {
             rows::note(ui, error, true);
         }
+        if self.properties.applying() {
+            ui.spinner();
+        }
         let Some(tab) = self.properties.tabs().iter().find(|t| t.kind == self.tab) else {
             ui.spinner();
             return;
@@ -122,6 +128,31 @@ impl Window {
         if let Some(value) = copied {
             let message = tr("props.copied", &[("value", &value)]);
             self.copy(ui.ctx(), value, message);
+        }
+    }
+
+    /// Asks before a change reaches everything inside folders.
+    fn confirmation(&mut self, ctx: &Context) {
+        let Some(question) = self.properties.confirmation() else {
+            return;
+        };
+        let mut yes = false;
+        let mut no = false;
+        let id = format!("properties-confirm-{}", self.serial);
+        let dismissed = modal::modal(ctx, &id, |ui| {
+            ui.add(eframe::egui::Label::new(question).wrap());
+            modal::button_row(ui, |ui| {
+                yes = ui.button(t("button.apply")).clicked();
+                let cancel = ui.button(t("button.cancel"));
+                modal::default_focus(ui, &cancel);
+                no = cancel.clicked();
+            });
+            false
+        });
+        if yes {
+            self.properties.confirm_recursive();
+        } else if no || dismissed {
+            self.properties.cancel_recursive();
         }
     }
 

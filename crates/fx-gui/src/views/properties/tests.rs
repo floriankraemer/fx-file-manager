@@ -115,7 +115,7 @@ fn copy_all_copies_every_tab() {
 
 #[cfg(unix)]
 #[test]
-fn tabs_switch_and_permissions_are_read_only() {
+fn tabs_switch_and_the_owner_can_edit_boxes() {
     let (_dir, fixture) = fixture(&["a"]);
     let mut harness = harness(fixture);
     assert!(harness.query_by_label(t("props.special_bits")).is_none());
@@ -124,7 +124,7 @@ fn tabs_switch_and_permissions_are_read_only() {
     assert_eq!(harness.state().window.tab, TabKind::Permissions);
     let owner_read = format!("{} {}", t("props.owner"), t("props.read"));
     let node = harness.get_by_role_and_label(Role::CheckBox, &owner_read);
-    assert!(node.accesskit_node().is_disabled());
+    assert!(!node.accesskit_node().is_disabled());
     assert!(harness.query_by_label(t("props.sticky")).is_some());
     harness.get_by_label(TabKind::Details.label()).click();
     harness.run();
@@ -308,5 +308,229 @@ fn the_same_selection_gets_one_window() {
     while windows.open.iter().any(|w| w.properties.busy()) {
         assert!(Instant::now() < deadline, "properties did not settle");
         windows.poll(&ctx, &mut explorer);
+    }
+}
+
+#[cfg(unix)]
+mod editing {
+    use super::*;
+    use eframe::egui::accesskit::Toggled;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+    use std::path::Path;
+
+    fn mode(path: &Path) -> u32 {
+        std::fs::symlink_metadata(path).unwrap().mode() & 0o7777
+    }
+
+    fn set_mode(path: &Path, mode: u32) {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// The Permissions tab of `path`, which exists already.
+    fn permissions(path: &Path) -> Harness<'static, Fixture> {
+        let mut explorer = Explorer::new(path.parent().unwrap().to_path_buf(), || {});
+        let properties = explorer.open_properties(vec![path.to_path_buf()]);
+        let mut window = Window::new(1, properties.unwrap());
+        settle(&mut explorer, &mut window);
+        window.tab = TabKind::Permissions;
+        harness(Fixture {
+            explorer,
+            window,
+            closed: false,
+        })
+    }
+
+    fn file() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a");
+        std::fs::write(&path, b"").unwrap();
+        set_mode(&path, 0o644);
+        (dir, path)
+    }
+
+    fn folder() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("d");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("a"), b"").unwrap();
+        set_mode(&path.join("a"), 0o644);
+        set_mode(&path, 0o755);
+        (dir, path)
+    }
+
+    fn cell<'h>(
+        harness: &'h Harness<'static, Fixture>,
+        class: &'static str,
+        right: &'static str,
+    ) -> egui_kittest::Node<'h> {
+        // Leaked: the node borrows its label for as long as the harness.
+        let label = format!("{} {}", t(class), t(right)).leak();
+        harness.get_by_role_and_label(Role::CheckBox, label)
+    }
+
+    fn wait(harness: &mut Harness<'static, Fixture>, done: impl Fn(&Fixture) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done(harness.state()) {
+            assert!(Instant::now() < deadline, "the apply did not finish");
+            harness.step();
+        }
+    }
+
+    fn idle(fixture: &Fixture) -> bool {
+        !fixture.window.properties.busy()
+    }
+
+    #[test]
+    fn clicked_boxes_are_written_on_apply() {
+        let (_dir, path) = file();
+        let mut harness = permissions(&path);
+        assert!(disabled(&harness, "button.apply"));
+        cell(&harness, "props.owner", "props.execute").click();
+        harness.run();
+        harness
+            .get_by_role_and_label(Role::CheckBox, t("props.setuid"))
+            .click();
+        harness.run();
+        let box_state = cell(&harness, "props.owner", "props.execute");
+        assert_eq!(box_state.accesskit_node().toggled(), Some(Toggled::True));
+        assert_eq!(mode(&path), 0o644);
+        button(&harness, "button.apply").click();
+        harness.step();
+        wait(&mut harness, idle);
+        assert_eq!(mode(&path), 0o4744);
+    }
+
+    #[test]
+    fn a_typed_number_moves_the_boxes_and_a_wrong_one_is_explained() {
+        let (_dir, path) = file();
+        let mut harness = permissions(&path);
+        let field = harness.get_by_role(Role::TextInput);
+        field.focus();
+        harness.step();
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        harness.get_by_role(Role::TextInput).type_text("9");
+        harness.run();
+        assert!(harness.query_by_label(t("props.octal_invalid")).is_some());
+        assert!(disabled(&harness, "button.apply"));
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        harness.get_by_role(Role::TextInput).type_text("600");
+        harness.run();
+        assert!(harness.query_by_label(t("props.octal_invalid")).is_none());
+        let read = cell(&harness, "props.others", "props.read");
+        assert_eq!(read.accesskit_node().toggled(), Some(Toggled::False));
+        assert!(!disabled(&harness, "button.apply"));
+    }
+
+    #[test]
+    fn a_group_is_picked_from_the_list() {
+        let (_dir, path) = file();
+        let current = std::fs::metadata(&path).unwrap().gid();
+        let groups = fx_core::meta::identity().groups;
+        let Some((gid, name)) = groups.into_iter().find(|(gid, _)| *gid != current) else {
+            return;
+        };
+        let mut harness = permissions(&path);
+        harness
+            .get_by_role_and_label(Role::ComboBox, t("props.group"))
+            .click();
+        harness.run();
+        let text = name.map_or(gid.to_string(), |name| format!("{name} ({gid})"));
+        harness.get_by_label(&text).click();
+        harness.run();
+        button(&harness, "button.apply").click();
+        harness.step();
+        wait(&mut harness, idle);
+        assert_eq!(std::fs::metadata(&path).unwrap().gid(), gid);
+    }
+
+    #[test]
+    fn the_owner_cannot_be_picked_and_files_have_no_recursion() {
+        let (_dir, path) = file();
+        let harness = permissions(&path);
+        let owner = harness.get_by_role_and_label(Role::ComboBox, t("props.owner"));
+        assert!(owner.accesskit_node().is_disabled());
+        assert!(harness.query_by_label(t("props.owner_hint")).is_some());
+        assert!(harness.query_by_label(t("props.recursive")).is_none());
+    }
+
+    #[test]
+    fn a_link_shows_why_its_boxes_are_disabled() {
+        let (dir, path) = file();
+        let link = dir.path().join("l");
+        symlink(&path, &link).unwrap();
+        let harness = permissions(&link);
+        assert!(
+            harness
+                .query_by_label(t("props.link_permissions"))
+                .is_some()
+        );
+        let read = cell(&harness, "props.owner", "props.read");
+        assert!(read.accesskit_node().is_disabled());
+        let field = harness.get_by_role(Role::TextInput);
+        assert!(field.accesskit_node().is_disabled());
+    }
+
+    /// A recursive group-write change waiting for its confirmation.
+    fn asking(path: &Path, answer_with: &'static str) -> Harness<'static, Fixture> {
+        let mut harness = permissions(path);
+        harness.get_by_label(t("props.recursive")).click();
+        harness.run();
+        cell(&harness, "props.group", "props.write").click();
+        harness.run();
+        button(&harness, answer_with).click();
+        harness.run();
+        harness
+    }
+
+    fn question() -> String {
+        tr("props.confirm_recursive", &[("name", "d")])
+    }
+
+    /// The button of the question, not the footer's of the same name.
+    fn answer(harness: &Harness<'static, Fixture>, key: &'static str) {
+        let buttons = harness.get_all_by_role_and_label(Role::Button, t(key));
+        let mut enabled = buttons.filter(|b| !b.accesskit_node().is_disabled());
+        // The question is drawn after the footer.
+        enabled.next_back().expect("no button").click();
+    }
+
+    #[test]
+    fn a_recursive_apply_is_confirmed_first() {
+        let (_dir, path) = folder();
+        let mut harness = asking(&path, "button.apply");
+        assert!(harness.query_by_label(&question()).is_some());
+        assert_eq!(mode(&path.join("a")), 0o644);
+        answer(&harness, "button.apply");
+        harness.step();
+        wait(&mut harness, idle);
+        assert_eq!((mode(&path), mode(&path.join("a"))), (0o775, 0o664));
+        assert!(!harness.state().closed);
+    }
+
+    fn declined(decline: impl FnOnce(&mut Harness<'static, Fixture>)) {
+        let (_dir, path) = folder();
+        let mut harness = asking(&path, "button.ok");
+        decline(&mut harness);
+        harness.run();
+        assert!(harness.query_by_label(&question()).is_none());
+        assert!(!harness.state().closed);
+        assert!(idle(harness.state()));
+        assert_eq!(mode(&path), 0o755);
+    }
+
+    #[test]
+    fn cancel_and_escape_answer_the_question_without_writing() {
+        declined(|h| answer(h, "button.cancel"));
+        declined(|h| h.key_press(Key::Escape));
+    }
+
+    #[test]
+    fn ok_closes_after_the_yes() {
+        let (_dir, path) = folder();
+        let mut harness = asking(&path, "button.ok");
+        answer(&harness, "button.apply");
+        harness.step();
+        wait(&mut harness, |f| f.closed);
+        assert_eq!(mode(&path.join("a")), 0o664);
     }
 }

@@ -43,7 +43,7 @@ pub use ops::{NameError, Notice, NoticeKind, validate_name};
 pub use path_input::{PathSuggestions, SuggestionCaption, SuggestionRow};
 pub use place_group::PlaceGroup;
 pub use places::{Place, bookmark_places, breadcrumbs, relabel_places};
-pub use properties::{Item, Properties, Tab as PropertiesTab, TabKind, Tri};
+pub use properties::{Check, Item, Properties, Tab as PropertiesTab, TabKind, Tri};
 pub use search::{SearchStatus, SearchView};
 pub use settings::{
     ArchiveSettings, ConflictChoice, DEFAULT_THEME, DateFormat, Density, DragModifier, FolderOrder,

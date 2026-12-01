@@ -176,8 +176,16 @@ Alt+Enter, or "Properties" in the context menu, opens a window of its own for th
 It does not block the file window, several can be open, and asking for the same selection again focuses the open one.
 
 - General: name (editable), type, location, size, dates and volume; for a folder, size and contents are counted in the background.
-- Permissions (Linux and macOS): owner, group, access bits, and on Linux the access control list and security context; read-only.
+- Permissions (Linux and macOS): owner, group, access bits and special bits, the access control list (read-only), and on Linux the security context.
 - Details (one item only): inode, device, mount options and extended attributes; macOS shows fewer facts.
+
+Permissions can be changed by their owner (or root).
+Boxes and the octal field stay in step, and the group can be set to one of your own groups.
+The owner is fixed, because giving a file away needs root and fx never elevates.
+With several entries a differing box shows as mixed, and only the boxes you change are applied.
+For folders, the changes can also go to everything inside after a confirmation.
+Symbolic links are never followed, and entries that could not be changed are counted and the first one is named.
+The tab says why when it is read-only: someone else's entry, a symbolic link, or a file system that does not store permissions.
 
 Click a row, or press Enter while it is focused, to copy its value.
 "Copy all" copies every tab as aligned text.

@@ -1,7 +1,9 @@
-use super::super::model::{Item, Tab, TabKind, Tri, as_text, mono, row};
+use super::super::edit::shared_bit;
+use super::super::model::{Check, Item, Tab, TabKind, Tri, as_text, mono, row};
+use super::super::permissions;
 use super::super::subject::{Subject, Types};
 use super::super::totals::Totals;
-use super::super::{details, general, multi, permissions, tabs};
+use super::super::{details, general, multi};
 use super::fixtures::*;
 use crate::i18n::Language;
 use crate::{t, tn, tr};
@@ -22,7 +24,16 @@ fn copied_text_aligns_values_and_skips_rows_without_text() {
                     label: "Name".into(),
                     value: "a\nb".into(),
                 },
-                Item::Checks(vec![("box".into(), Tri::On)]),
+                Item::Checks {
+                    checks: vec![(
+                        "box".into(),
+                        Check {
+                            bit: 1,
+                            state: Tri::On,
+                        },
+                    )],
+                    enabled: true,
+                },
                 Item::Note {
                     text: "note".into(),
                     error: false,
@@ -171,7 +182,7 @@ fn a_root_cannot_be_renamed_and_has_no_location() {
 fn permissions_show_owner_matrix_and_bits() {
     let mut meta = meta(EntryKind::Dir);
     meta.unix = Some(unix(0o041_750));
-    let items = permissions::items(&meta);
+    let items = permissions_of(&meta);
     assert_eq!(
         value_of(&items, "props.owner").as_deref(),
         Some("alex (1000)")
@@ -182,37 +193,26 @@ fn permissions_show_owner_matrix_and_bits() {
         value_of(&items, "props.symbolic").as_deref(),
         Some("drwxr-x--T")
     );
-    let matrix = items.iter().find_map(|i| match i {
-        Item::Matrix { columns, rows } => Some((columns.clone(), rows.clone())),
-        _ => None,
-    });
-    let (columns, rows) = matrix.unwrap();
+    let (columns, cells) = matrix(&items);
     assert_eq!(columns[2], t("props.enter"));
-    let cells: Vec<Vec<Tri>> = rows.into_iter().map(|(_, cells)| cells).collect();
     use Tri::{Off, On};
     assert_eq!(cells, [[On, On, On], [On, Off, On], [Off, Off, Off]]);
-    let checks = items.iter().find_map(|i| match i {
-        Item::Checks(c) => Some(c.iter().map(|(_, s)| *s).collect::<Vec<_>>()),
-        _ => None,
-    });
-    assert_eq!(checks.unwrap(), [Off, Off, On]);
+    assert_eq!(special(&items), [Off, Off, On]);
     assert!(!has_heading(&items, "props.acl"));
 }
 
 #[test]
 fn files_offer_execute_and_unnamed_ids_stay_numbers() {
-    assert!(matches!(
-        permissions::matrix(&[0o644], false),
-        Item::Matrix { columns, .. } if columns[2] == t("props.execute")
-    ));
+    let items = permissions_of(&meta(EntryKind::File));
+    assert_eq!(matrix(&items).0[2], t("props.execute"));
     assert_eq!(permissions::account(None, 7), "7");
 }
 
 #[test]
 fn shared_bits_are_mixed_only_when_modes_differ() {
-    assert_eq!(permissions::shared_bit(&[4, 6], 4), Tri::On);
-    assert_eq!(permissions::shared_bit(&[4, 6], 1), Tri::Off);
-    assert_eq!(permissions::shared_bit(&[4, 6], 2), Tri::Mixed);
+    assert_eq!(shared_bit(&[4, 6], 4), Tri::On);
+    assert_eq!(shared_bit(&[4, 6], 1), Tri::Off);
+    assert_eq!(shared_bit(&[4, 6], 2), Tri::Mixed);
 }
 
 #[cfg(target_os = "linux")]
@@ -223,7 +223,7 @@ fn acl_and_security_context_are_listed() {
         who: "user:sam".into(),
         perms: "rw-".into(),
     }];
-    let items = permissions::items(&meta);
+    let items = permissions_of(&meta);
     assert!(has_heading(&items, "props.acl"));
     assert_eq!(labelled(&items, "user:sam").as_deref(), Some("rw-"));
     assert_eq!(
@@ -232,7 +232,7 @@ fn acl_and_security_context_are_listed() {
     );
     meta.selinux = Some("system_u:object_r:etc_t".into());
     assert_eq!(
-        value_of(&permissions::items(&meta), "props.selinux").as_deref(),
+        value_of(&permissions_of(&meta), "props.selinux").as_deref(),
         Some("system_u:object_r:etc_t")
     );
 }
@@ -242,7 +242,7 @@ fn filesystems_without_permissions_explain_themselves() {
     let mut meta = meta(EntryKind::File);
     meta.volume.stores_permissions = false;
     meta.volume.fs = Some("vfat".into());
-    let items = permissions::items(&meta);
+    let items = permissions_of(&meta);
     assert_eq!(
         notes(&items),
         [(tr("props.no_permissions", &[("fs", "vfat")]), false)]
@@ -258,7 +258,7 @@ fn filesystems_without_permissions_explain_themselves() {
     assert_eq!(value_of(&items, "props.owner"), None);
     meta.volume.mount = None;
     assert_eq!(
-        value_of(&permissions::items(&meta), "props.mount_options"),
+        value_of(&permissions_of(&meta), "props.mount_options"),
         None
     );
 }
@@ -317,21 +317,21 @@ fn details_leave_out_what_is_unknown() {
 fn without_unix_metadata_there_are_only_general_rows() {
     let mut meta = meta(EntryKind::File);
     meta.unix = None;
-    assert!(permissions::items(&meta).is_empty() && details::items(&meta).is_empty());
-    let built = tabs::build(&[subject("/a/b", meta)], &[Totals::default()], true);
+    assert!(permissions_of(&meta).is_empty() && details::items(&meta).is_empty());
+    let built = built_tabs(&[subject("/a/b", meta)], &[Totals::default()], true);
     let kinds: Vec<TabKind> = built.iter().map(|t| t.kind).collect();
     assert_eq!(kinds, [TabKind::General]);
 }
 
 #[test]
 fn one_entry_has_three_tabs_and_an_unreadable_one_only_a_reason() {
-    let all = tabs::build(&[subject("/a/b", meta(EntryKind::File))], &[], true);
+    let all = built_tabs(&[subject("/a/b", meta(EntryKind::File))], &[], true);
     let kinds: Vec<TabKind> = all.iter().map(|t| t.kind).collect();
     assert_eq!(
         kinds,
         [TabKind::General, TabKind::Permissions, TabKind::Details]
     );
-    let gone = tabs::build(&[unreadable("/a/b")], &[], true);
+    let gone = built_tabs(&[unreadable("/a/b")], &[], true);
     assert_eq!(gone.len(), 1);
     assert_eq!(
         notes(&gone[0].items),
@@ -457,21 +457,19 @@ fn a_huge_selection_lists_only_the_first_items() {
 #[test]
 fn differing_permissions_are_mixed() {
     let (subjects, _) = two_files_and_a_folder();
-    let items = multi::permissions(&subjects);
+    let items = selection_permissions(&subjects);
     assert_eq!(
         value_of(&items, "props.owner").as_deref(),
         Some("alex (1000)")
     );
-    assert_eq!(value_of(&items, "props.octal").unwrap(), t("props.mixed"));
+    assert_eq!(value_of(&items, "props.octal").unwrap(), "", "differs");
     assert_eq!(
         value_of(&items, "props.symbolic").unwrap(),
         t("props.mixed")
     );
-    assert!(matches!(
-        &items[4],
-        Item::Matrix { rows, .. } if rows[1].1[2] == Tri::Mixed && rows[0].1[0] == Tri::On
-    ));
-    let same = multi::permissions(&[subjects[0].clone(), subjects[2].clone()]);
+    let cells = matrix(&items).1;
+    assert_eq!((cells[1][2], cells[0][0]), (Tri::Mixed, Tri::On));
+    let same = selection_permissions(&[subjects[0].clone(), subjects[2].clone()]);
     assert_eq!(
         value_of(&same, "props.symbolic").as_deref(),
         Some("rwxr-xr-x")
@@ -485,13 +483,18 @@ fn permissions_of_a_selection_need_every_entry_to_have_them() {
     let mut fat = meta(EntryKind::File);
     fat.volume.stores_permissions = false;
     let with = subject("/p/a", meta(EntryKind::File));
-    for other in [without, fat] {
-        let both = [with.clone(), subject("/p/b", other)];
-        assert!(multi::permissions(&both).is_empty());
-        let built = tabs::build(&both, &[Totals::default(); 2], true);
-        assert_eq!(built.len(), 1);
-    }
-    assert!(multi::permissions(&[unreadable("/p/a")]).is_empty());
+    let both = [with.clone(), subject("/p/b", without)];
+    assert!(selection_permissions(&both).is_empty());
+    assert_eq!(built_tabs(&both, &[Totals::default(); 2], true).len(), 1);
+    let both = [with, subject("/p/b", fat)];
+    assert_eq!(
+        selection_permissions(&both),
+        [Item::Note {
+            text: t("props.no_permissions_many").into(),
+            error: false
+        }]
+    );
+    assert!(selection_permissions(&[unreadable("/p/a")]).is_empty());
 }
 
 #[test]
@@ -615,10 +618,7 @@ fn descriptions_are_asked_for_in_the_ui_language() {
 
 #[test]
 fn a_selection_of_folders_offers_enter_and_one_with_files_execute() {
-    let column = |subjects: &[Subject]| match &multi::permissions(subjects)[4] {
-        Item::Matrix { columns, .. } => columns[2].clone(),
-        other => panic!("no matrix: {other:?}"),
-    };
+    let column = |subjects: &[Subject]| matrix(&selection_permissions(subjects)).0[2].clone();
     let folder = subject("/p/d", meta(EntryKind::Dir));
     let file = subject("/p/f", meta(EntryKind::File));
     assert_eq!(column(&[folder.clone(), folder.clone()]), t("props.enter"));

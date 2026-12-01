@@ -207,7 +207,10 @@ fn answers_of_an_older_reading_are_dropped() {
     let old = properties.generation;
     properties.load();
     assert!(!properties.receive(old, super::super::Message::Measured));
-    assert!(!properties.receive(old, super::super::Message::Loaded(Vec::new())));
+    assert!(!properties.receive(
+        old,
+        super::super::Message::Loaded(Vec::new(), Default::default())
+    ));
     assert!(properties.busy() && properties.subjects.is_none());
     settle(&mut properties);
     assert_eq!(

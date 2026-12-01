@@ -25,6 +25,13 @@ pub struct Tab {
     pub items: Vec<Item>,
 }
 
+/// One permission bit as a box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Check {
+    pub bit: u32,
+    pub state: Tri,
+}
+
 /// A box over one or several entries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tri {
@@ -55,9 +62,34 @@ pub enum Item {
     /// A grid of boxes: one row per class, one column per right.
     Matrix {
         columns: Vec<String>,
-        rows: Vec<(String, Vec<Tri>)>,
+        rows: Vec<(String, Vec<Check>)>,
+        enabled: bool,
     },
-    Checks(Vec<(String, Tri)>),
+    Checks {
+        checks: Vec<(String, Check)>,
+        enabled: bool,
+    },
+    /// One of a list; `hint` says why it is fixed.
+    Choice {
+        label: String,
+        value: String,
+        choices: Vec<(u32, String)>,
+        enabled: bool,
+        hint: Option<String>,
+    },
+    /// The mode as a number; `value` is empty while the entries differ.
+    Octal {
+        label: String,
+        value: String,
+        error: Option<String>,
+        enabled: bool,
+    },
+    /// A single option of the apply.
+    Toggle {
+        label: String,
+        checked: bool,
+        enabled: bool,
+    },
 }
 
 pub(crate) fn heading(key: &'static str) -> Item {
@@ -94,7 +126,13 @@ impl Item {
     /// Label and value of rows that carry text.
     fn text_pair(&self) -> Option<(&str, &str)> {
         match self {
-            Self::Name { label, value } | Self::Value { label, value, .. } => Some((label, value)),
+            Self::Name { label, value }
+            | Self::Value { label, value, .. }
+            | Self::Choice { label, value, .. } => Some((label, value)),
+            Self::Octal { label, value, .. } if value.is_empty() => {
+                Some((label, crate::t("props.mixed")))
+            }
+            Self::Octal { label, value, .. } => Some((label, value)),
             _ => None,
         }
     }
