@@ -311,3 +311,28 @@ fn an_empty_access_list_is_refused_and_a_single_denial_is_not() {
     wanted.access.push(("sam".to_owned(), Access::Deny));
     assert_eq!(check(&wanted), Ok(()));
 }
+
+#[derive(Debug)]
+struct Unstartable;
+
+impl Runner for Unstartable {
+    fn run(&self, _program: &str, _args: &[&str]) -> io::Result<CommandOutput> {
+        Err(io::ErrorKind::PermissionDenied.into())
+    }
+}
+
+#[test]
+fn a_net_that_cannot_be_started_is_not_called_missing() {
+    let status = query(&Unstartable, Path::new("/a")).status;
+    assert!(matches!(status, Status::Unusable(_)), "{status:?}");
+}
+
+#[test]
+fn applying_passes_on_why_samba_is_unusable() {
+    let fake = Fake {
+        fails: Some(("info", "disabled")),
+        ..Fake::default()
+    };
+    let failure = apply(&fake, Path::new("/srv/a"), None, Some(&settings("a"))).unwrap_err();
+    assert!(matches!(failure.error, Error::Command(m) if m == "disabled (info)"));
+}

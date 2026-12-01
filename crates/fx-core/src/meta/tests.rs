@@ -223,3 +223,39 @@ mod macos_entries {
         );
     }
 }
+
+#[test]
+fn an_account_name_must_be_usable_before_it_is_looked_up() {
+    for name in ["", "a\0b"] {
+        let error = lookup_account(name).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{name:?}");
+    }
+    #[cfg(not(windows))]
+    assert_eq!(
+        lookup_account("sam").unwrap_err().kind(),
+        io::ErrorKind::Unsupported
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn writes_of_other_systems_are_reported_for_every_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = [dir.path().join("a"), dir.path().join("b")];
+    let control = crate::WalkControl::default();
+    let flags = apply_flags(&paths, ModeChange::default(), &control);
+    let windows = apply_windows(&paths, &WindowsChange::default(), &control);
+    for report in [flags, windows] {
+        assert_eq!((report.changed, report.failed), (0, 2));
+    }
+    let error = remove_quarantine(&paths[0]).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Unsupported);
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn the_current_user_owns_what_it_creates() {
+    let dir = tempfile::tempdir().unwrap();
+    let owner = read(dir.path()).unwrap().unix.unwrap().owner;
+    assert_eq!(current_user(), owner);
+}

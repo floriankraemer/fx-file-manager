@@ -362,3 +362,19 @@ fn what_lies_below_the_depth_limit_is_a_failure_and_stays() {
     assert!(error.get_ref().is_some_and(|e| e.is::<TooDeep>()));
     assert_eq!(mode(&deepest), 0o644);
 }
+
+#[test]
+fn a_special_bit_asked_for_again_survives_a_group_change() {
+    let (_dir, root) = tree();
+    let file = root.join("a");
+    set_mode(&file, 0o4755);
+    let Some(group) = other_group(gid(&file)) else {
+        return;
+    };
+    let change = PermissionChange {
+        group: Some(group),
+        ..bits(0o4000, 0)
+    };
+    assert_eq!(run(&file, change).failed, 0);
+    assert_eq!((gid(&file), mode(&file)), (group, 0o4755));
+}

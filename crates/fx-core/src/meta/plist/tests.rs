@@ -73,3 +73,36 @@ fn hostile_sizes_and_offsets_are_refused_without_panicking() {
     data.extend(table.to_be_bytes());
     assert_eq!(string_array(&data), None);
 }
+
+/// An array of `count` references to one string.
+fn repeated(count: u8, kind: u8) -> Vec<u8> {
+    let mut data = MAGIC.to_vec();
+    data.extend([kind << 4 | 0xF, 0x10, count]);
+    data.extend(std::iter::repeat_n(1, usize::from(count)));
+    let string = data.len() as u8;
+    data.extend(ascii("a"));
+    let table = data.len() as u64;
+    data.extend([8, string]);
+    data.extend([0, 0, 0, 0, 0, 0, 1, 1]);
+    data.extend(2u64.to_be_bytes());
+    data.extend(0u64.to_be_bytes());
+    data.extend(table.to_be_bytes());
+    data
+}
+
+#[test]
+fn only_arrays_of_up_to_the_limit_are_read() {
+    let read = |count, kind| string_array(&repeated(count, kind)).map(|s| s.len());
+    let limit = MAX_STRINGS as u8;
+    assert_eq!(read(limit, ARRAY), Some(MAX_STRINGS));
+    assert_eq!(read(limit + 1, ARRAY), None);
+    assert_eq!(read(2, 0xC), None, "a set");
+}
+
+#[test]
+fn a_count_of_two_bytes_is_read() {
+    let text = "x".repeat(300);
+    let mut long = vec![ASCII << 4 | 0xF, 0x11, 1, 44];
+    long.extend(text.bytes());
+    assert_eq!(string_array(&list_of(&[long])), Some(vec![text]));
+}

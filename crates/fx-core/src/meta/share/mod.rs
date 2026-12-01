@@ -54,3 +54,18 @@ impl Runner for NoRunner {
         Err(io::ErrorKind::NotFound.into())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_that_is_not_there_is_an_error() {
+        let runners: [&dyn Runner; 2] = [&NoRunner, &SystemRunner];
+        for runner in runners {
+            // Nothing is started: there is no such program.
+            let error = runner.run("fx-test-no-such-program", &[]).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        }
+    }
+}

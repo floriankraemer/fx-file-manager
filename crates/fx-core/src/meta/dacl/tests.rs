@@ -194,3 +194,44 @@ fn only_inheritable_permissions_hand_down_access() {
     assert!(!dacl(&[Ace::new(false, both, FULL, &sid(1))]).hands_down_access());
     assert!(!dacl(&[Ace::new(true, OBJECT_INHERIT, FULL, &sid(1))]).hands_down_access());
 }
+
+#[test]
+fn a_large_authority_is_written_in_full() {
+    let sid = Sid::from_bytes(&[1, 0, 0, 0, 0, 0, 1, 2]).unwrap();
+    assert_eq!(sid.to_string(), "S-1-258");
+}
+
+#[test]
+fn generic_bits_expand_beside_the_specific_ones() {
+    const GENERIC_READ: u32 = 0x8000_0000;
+    // Bit 0 is part of read already; 0x40 is not.
+    let list = dacl(&[Ace::new(true, 0, GENERIC_READ | 0x41, &sid(1))]);
+    assert_eq!(list.granted(&sid(1), true).own, READ | 0x40);
+}
+
+#[test]
+fn refusals_do_not_allow_and_both_origins_add_up() {
+    assert!(Ace::new(true, 0, READ, &sid(1)).allows());
+    assert!(!Ace::new(false, 0, READ, &sid(1)).allows());
+    let granted = Granted {
+        own: 0b011,
+        inherited: 0b110,
+    };
+    assert_eq!(granted.all(), 0b111);
+}
+
+#[test]
+fn an_unknown_entry_needs_at_least_its_header() {
+    let list = |size: u8| Dacl::parse(&[2, 0, 12, 0, 1, 0, 0, 0, 9, 0, size, 0]);
+    assert_eq!(list(4).map(|l| l.aces.len()), Some(1));
+    assert_eq!(list(2), None);
+}
+
+#[test]
+fn granting_what_is_there_and_adding_a_known_account_change_nothing() {
+    let list = dacl(&[Ace::new(true, 0, FULL, &sid(1))]);
+    let same = |edit| assert_eq!(plan(&list, &[edit], false), list);
+    same(grant(1, true, Right::Full, true));
+    let refused = dacl(&[Ace::new(false, 0, WRITE, &sid(1))]);
+    assert_eq!(plan(&refused, &[DaclEdit::Add(sid(1))], false), refused);
+}

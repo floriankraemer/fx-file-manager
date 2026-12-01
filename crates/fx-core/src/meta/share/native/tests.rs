@@ -86,3 +86,13 @@ fn a_mac_point_not_offered_over_smb_is_not_shared() {
     let share = read_mac(&fake, Path::new("/Users/alex/Off"), owner).unwrap();
     assert_eq!((share.name, share.access.len()), (None, 0));
 }
+
+#[test]
+fn a_mac_point_without_an_smb_name_goes_by_its_own() {
+    let fake = Fake {
+        listing: "name:\t\tPlain\npath:\t\t/Users/alex/Plain\n\tsmb:\t{\n\t\tshared:\t1\n\t}\n",
+        ok: true,
+    };
+    let share = read_mac(&fake, Path::new("/Users/alex/Plain"), None).unwrap();
+    assert_eq!(share.name.as_deref(), Some("Plain"));
+}
