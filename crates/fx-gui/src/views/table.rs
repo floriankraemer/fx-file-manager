@@ -1,7 +1,9 @@
 use super::entries::{self, EntryContext, EntryInput};
+use super::icons::{self, Glyph};
 use super::menu;
 use crate::{action::Action, theme};
-use eframe::egui::{Align, CursorIcon, Layout, RichText, Sense, Stroke, Ui};
+use eframe::egui::accesskit::SortDirection;
+use eframe::egui::{Align, CursorIcon, Layout, RichText, Sense, Stroke, Ui, vec2};
 use egui_extras::{Column, TableBuilder, TableRow};
 use fx_app::{
     Density, DirView, Explorer, ListColumn, LoadState, Settings, SortColumn, SortSpec, age,
@@ -10,6 +12,8 @@ use fx_app::{
 use fx_core::{Entry, EntryKind};
 use std::path::Path;
 use std::time::SystemTime;
+
+const SORT_ICON_WIDTH: f32 = 14.0;
 
 pub(super) fn row_height(density: Density) -> f32 {
     match density {
@@ -265,11 +269,33 @@ fn header_row(
     }
 }
 
-fn sort_arrow(column: Option<SortColumn>, sort: SortSpec) -> &'static str {
+fn sort_glyph(column: Option<SortColumn>, sort: SortSpec) -> Option<Glyph> {
     if column != Some(sort.column) {
-        return "";
+        return None;
     }
-    if sort.ascending { " ▲" } else { " ▼" }
+    Some(if sort.ascending {
+        Glyph::SortAscending
+    } else {
+        Glyph::SortDescending
+    })
+}
+
+/// The column name, followed by the sort direction on the sort column.
+fn header_label(ui: &mut Ui, title: &str, direction: Option<Glyph>) {
+    let text = RichText::new(title).strong().color(theme::header_text());
+    let label = ui.add(egui::Label::new(text).selectable(false));
+    let Some(direction) = direction else {
+        return;
+    };
+    // The icon says nothing to a screen reader.
+    let announced = match direction {
+        Glyph::SortAscending => SortDirection::Ascending,
+        _ => SortDirection::Descending,
+    };
+    ui.ctx()
+        .accesskit_node_builder(label.id, |node| node.set_sort_direction(announced));
+    let (rect, _) = ui.allocate_exact_size(vec2(SORT_ICON_WIDTH, SORT_ICON_WIDTH), Sense::hover());
+    icons::glyph(ui, rect, direction, theme::header_text());
 }
 
 /// One header cell: click sorts, dragging moves the column, right click lists the columns to show.
@@ -281,10 +307,6 @@ fn header_cell(
     out: &mut Interaction,
 ) {
     let sort_by = sort_column(column);
-    let arrow = sort_arrow(sort_by, ctx.sort);
-    let text = RichText::new(format!("{}{arrow}", column.header()))
-        .strong()
-        .color(theme::header_text());
     let r = ui.max_rect();
     ui.painter().hline(
         r.x_range(),
@@ -293,7 +315,7 @@ fn header_cell(
     );
     // The whole cell is the click target, not just the label.
     let resp = ui.interact(r, ui.scope_id().with("sort"), Sense::click_and_drag());
-    ui.add(egui::Label::new(text).selectable(false));
+    header_label(ui, column.header(), sort_glyph(sort_by, ctx.sort));
     if resp.clicked() {
         out.sort = sort_by;
     }
@@ -487,7 +509,30 @@ fn age_badge(ui: &mut Ui, text: &str, color: egui::Color32) {
 mod tests {
     use super::*;
     use crate::test_support::wait_for;
-    use egui_kittest::{Harness, kittest::Queryable};
+    use egui_kittest::{
+        Harness,
+        kittest::{NodeT, Queryable},
+    };
+
+    #[test]
+    fn only_the_sort_column_shows_a_direction() {
+        let name = Some(SortColumn::Name);
+        let ascending = SortSpec::default();
+        let descending = SortSpec {
+            ascending: false,
+            ..ascending
+        };
+        assert!(matches!(
+            sort_glyph(name, ascending),
+            Some(Glyph::SortAscending)
+        ));
+        assert!(matches!(
+            sort_glyph(name, descending),
+            Some(Glyph::SortDescending)
+        ));
+        assert!(sort_glyph(Some(SortColumn::Size), ascending).is_none());
+        assert!(sort_glyph(None, ascending).is_none());
+    }
 
     #[test]
     fn created_column_shows_the_birth_time_and_sorts_by_header_click() {
@@ -504,9 +549,6 @@ mod tests {
             .with_size(eframe::egui::vec2(600.0, 300.0))
             .build_ui_state(
                 |ui, explorer: &mut Explorer| {
-                    // The sort arrow comes from a system font, which tests do not load.
-                    let tofu = eframe::egui::MissingGlyphPolicy::Tofu;
-                    ui.ctx().set_missing_glyph_policy(tofu);
                     // The list text style comes with the theme.
                     crate::theme::apply(ui.ctx(), explorer.settings());
                     let style = ui.ctx().global_style();
@@ -523,5 +565,11 @@ mod tests {
         harness.get_by_label(ListColumn::Created.header()).click();
         harness.run();
         assert_eq!(harness.state().active().sort().column, SortColumn::Created);
+
+        let header = harness.get_by_label(ListColumn::Created.header());
+        assert_eq!(
+            header.accesskit_node().sort_direction(),
+            Some(SortDirection::Ascending)
+        );
     }
 }
