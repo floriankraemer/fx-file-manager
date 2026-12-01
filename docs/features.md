@@ -65,6 +65,15 @@ Click the empty part of the breadcrumb bar to type or paste a path.
 
 ![Path input](images/features/path-edit.png)
 
+Suggestions appear under the field while you type.
+Right after the click they list the 10 most recently visited folders, or the subfolders of the current folder when there is no history.
+Once you type, they list up to 10 subfolders of the folder you are typing in, including archives that can be browsed.
+Names starting with your text come first, then names containing it, and recently visited folders lead each group.
+Up and Down choose a row, Tab completes it, and Enter or a click goes there.
+Escape closes the list, and a second Escape closes the field.
+Hidden folders appear when hidden items are shown, or when you type a leading dot.
+Recent folders are kept across restarts.
+
 ### Sidebar
 
 Places, bookmarks and drives, each expandable as a folder tree.

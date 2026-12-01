@@ -51,6 +51,10 @@ delete = "Löschen"
 close_tab = "Tab schließen"
 new_tab = "Neuer Tab"
 
+[suggest]
+recent = "Zuletzt besuchte Ordner"
+folders_in = "Ordner in {path}"
+
 [filter]
 hint = "Filtern…"
 

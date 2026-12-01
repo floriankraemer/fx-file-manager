@@ -221,6 +221,7 @@ pub enum Glyph {
     ScrollRight,
     AllTabs,
     Remove,
+    History,
 }
 
 /// Paints `glyph` centered in `rect` (a 16x16 area).
@@ -290,7 +291,8 @@ pub fn glyph(ui: &Ui, rect: Rect, glyph: Glyph, color: Color32) {
         | Glyph::ScrollLeft
         | Glyph::ScrollRight
         | Glyph::AllTabs
-        | Glyph::Remove => {
+        | Glyph::Remove
+        | Glyph::History => {
             paint_lucide(ui, rect, glyph, color);
         }
     }
@@ -311,6 +313,7 @@ fn lucide_svg(glyph: Glyph) -> &'static str {
         Glyph::ScrollLeft => include_str!("../../../../third_party/lucide/chevron-left.svg"),
         Glyph::ScrollRight => include_str!("../../../../third_party/lucide/chevron-right.svg"),
         Glyph::AllTabs => include_str!("../../../../third_party/lucide/chevron-down.svg"),
+        Glyph::History => include_str!("../../../../third_party/lucide/history.svg"),
         _ => include_str!("../../../../third_party/lucide/refresh-cw.svg"),
     }
 }
@@ -351,7 +354,11 @@ fn lucide_texture(ui: &Ui, glyph: Glyph, px: u32) -> Option<TextureHandle> {
 fn paint_lucide(ui: &Ui, rect: Rect, glyph: Glyph, color: Color32) {
     // The icons of the tab strip and its menu are as small as entry icons.
     let pt = match glyph {
-        Glyph::ScrollLeft | Glyph::ScrollRight | Glyph::AllTabs | Glyph::Remove => ICON_PT,
+        Glyph::ScrollLeft
+        | Glyph::ScrollRight
+        | Glyph::AllTabs
+        | Glyph::Remove
+        | Glyph::History => ICON_PT,
         _ => ACTION_ICON_PT,
     };
     let px = (pt * ui.pixels_per_point()).round() as u32;
@@ -452,6 +459,7 @@ mod tests {
             Glyph::ScrollRight,
             Glyph::AllTabs,
             Glyph::Remove,
+            Glyph::History,
         ] {
             let svg = lucide_svg(glyph).replace("currentColor", "#fff");
             let icon = icon_theme::rasterise_svg(svg.as_bytes()).unwrap();
