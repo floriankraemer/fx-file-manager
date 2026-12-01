@@ -38,6 +38,7 @@ Six-crate workspace with strict layering; dependencies point downward only.
 - `fx-thumbs`: thumbnails, no UI. Per-OS backends: `freedesktop.rs` + `tumbler.rs` (Linux, reads and writes `~/.cache/thumbnails`), `windows.rs` (`IShellItemImageFactory`), `macos.rs` (QuickLook); `decode.rs` is the in-process fallback (scaled-IDCT JPEG, `image`, SIMD resize, size limits).
 - `fx-app`: UI-agnostic view-model (`Explorer` owns tabs, history, `DirView` sort/filter, file ops, transfers, settings, i18n). Background loads carry a generation counter so stale results are dropped. No egui dependency.
 - `fx-gui`: egui/eframe presentation only; "renders state and forwards input; holds no logic".
+  - The content of every window and dialog is padded with `views::CONTENT_PADDING`; never use another value.
   - Details (`views/table.rs`) and Icons (`views/grid.rs`) views share entry clicks, drag and drop and menus through `views/entries.rs`; `views/thumbs.rs` is the texture LRU fed by `fx-app`'s thumbnail scheduler (`thumbnails.rs`).
   - Views (`views/*`) raise `Action`s (`action.rs`); `App` (`app.rs`) executes them against `Explorer`.
   - `command.rs` maps named `Command`s to default shortcuts plus the user `[keymap]` from `settings.toml`; resolved keymap is rebuilt on settings change, not per frame.
