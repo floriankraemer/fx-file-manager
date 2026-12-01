@@ -7,11 +7,15 @@ mod change;
 mod chmod;
 mod dacl;
 mod filetype;
+mod macmeta;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(target_os = "macos")]
 mod macos_acl;
 mod measure;
 mod mode;
 mod mounts;
+mod plist;
 mod streams;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix;
@@ -19,7 +23,7 @@ mod winapply;
 #[cfg(windows)]
 mod windows;
 mod winmeta;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 mod xattrs;
 
 pub use acl::{AclRow, AclWho, RawAcl, parse_macos_acl, parse_posix_acl};
@@ -30,6 +34,10 @@ pub use change::{
 pub use chmod::apply_permissions;
 pub use dacl::{Ace, Dacl, DaclEdit, Granted, Right, Sid, plan};
 pub use filetype::{Globs, XdgDirs};
+pub use macmeta::{
+    FLAG_HIDDEN, FLAG_LOCKED, FlagStore, MacMeta, MacVolume, QUARANTINE, Quarantine,
+    apply_flags_with, volume_name,
+};
 pub use measure::{Tally, measure};
 pub use mode::{octal, symbolic};
 pub use mounts::{Mount, mount_for, parse_mountinfo};
@@ -60,12 +68,13 @@ pub struct EntryMeta {
     pub link_target: Option<PathBuf>,
     pub unix: Option<UnixMeta>,
     pub volume: Volume,
-    /// User extended attributes (Linux).
+    /// User extended attributes (Linux); on macOS those that `mac` does not decode.
     pub xattrs: Vec<Xattr>,
     /// Entries of the access control list beyond the permission bits (Linux, macOS).
     pub acl: Vec<AclRow>,
     pub selinux: Option<String>,
     pub windows: Option<WinMeta>,
+    pub mac: Option<MacMeta>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -124,6 +133,7 @@ pub fn read(path: &Path) -> io::Result<EntryMeta> {
         acl: Vec::new(),
         selinux: None,
         windows: None,
+        mac: None,
     };
     add_platform(path, &meta, &mut entry);
     Ok(entry)
@@ -222,6 +232,7 @@ fn space(_dir: &Path) -> Option<Space> {
 fn add_platform(path: &Path, meta: &Metadata, entry: &mut EntryMeta) {
     entry.unix = Some(unix::describe(meta));
     add_attributes(path, entry);
+    add_mac(path, meta, entry);
 }
 
 #[cfg(windows)]
@@ -245,6 +256,43 @@ fn add_attributes(path: &Path, entry: &mut EntryMeta) {
 #[cfg(target_os = "macos")]
 fn add_attributes(path: &Path, entry: &mut EntryMeta) {
     entry.acl = macos_acl::read(path);
+}
+
+#[cfg(target_os = "macos")]
+fn add_mac(path: &Path, meta: &Metadata, entry: &mut EntryMeta) {
+    let mut xattrs = xattrs::all(path);
+    let dir = volume_dir(path, entry.kind);
+    entry.mac = Some(macos::describe(path, dir, meta, entry.kind, &mut xattrs));
+    entry.xattrs = xattrs;
+}
+
+#[cfg(target_os = "linux")]
+fn add_mac(_path: &Path, _meta: &Metadata, _entry: &mut EntryMeta) {}
+
+/// Sets and clears macOS file flags, collecting failures.
+pub fn apply_flags(
+    paths: &[PathBuf],
+    change: ModeChange,
+    control: &crate::WalkControl,
+) -> ApplyReport {
+    #[cfg(target_os = "macos")]
+    return apply_flags_with(&macos::System, paths, change, control);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (change, control);
+        unsupported(paths)
+    }
+}
+
+/// Removes the macOS download mark of the entry itself.
+pub fn remove_quarantine(path: &Path) -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    return macos::remove_quarantine(path);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 /// Applies attribute and access list changes, collecting failures. Windows only.

@@ -54,6 +54,7 @@ pub(super) fn meta(kind: EntryKind) -> EntryMeta {
         acl: Vec::new(),
         selinux: None,
         windows: None,
+        mac: None,
     }
 }
 
