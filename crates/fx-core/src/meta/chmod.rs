@@ -1,6 +1,6 @@
 //! Writes mode bits and group on Linux and macOS. Symlinks are never followed.
 
-use super::{ApplyReport, ModeChange, PERMISSION_BITS, PermissionChange};
+use super::{ApplyReport, ModeChange, PERMISSION_BITS, PermissionChange, TooDeep};
 use crate::walk::WalkControl;
 use rustix::fd::{AsRawFd, BorrowedFd, OwnedFd};
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Gid, Mode, OFlags, Stat, chownat, openat, statat};
@@ -8,6 +8,10 @@ use std::ffi::{CStr, CString, OsStr};
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+
+/// Every level holds a stack frame and an open folder, so recursion stops here, well below the
+/// descriptor limits (256 on macOS).
+const MAX_DEPTH: usize = 128;
 
 /// Applies `change` to `paths`, collecting failures instead of stopping at them.
 pub fn apply_permissions(
@@ -22,7 +26,7 @@ pub fn apply_permissions(
     };
     for path in paths {
         match CString::new(path.as_os_str().as_bytes()) {
-            Ok(name) => run.entry(CWD, &name, path, false),
+            Ok(name) => run.entry(CWD, &name, path, 0),
             Err(err) => run.report.fail(path.clone(), err.into()),
         }
     }
@@ -36,9 +40,9 @@ struct Run<'a> {
 }
 
 impl Run<'_> {
-    /// `name` is looked up in `dir`; `path` only names it in reports. `inside` marks an entry
-    /// reached by recursion rather than selected.
-    fn entry(&mut self, dir: BorrowedFd<'_>, name: &CStr, path: &Path, inside: bool) {
+    /// `name` is looked up in `dir`; `path` only names it in reports. A selected entry has
+    /// depth 0, one reached by recursion more.
+    fn entry(&mut self, dir: BorrowedFd<'_>, name: &CStr, path: &Path, depth: usize) {
         if self.control.is_cancelled() {
             return;
         }
@@ -48,9 +52,9 @@ impl Run<'_> {
         };
         if self.change.recursive && file_type(&stat) == FileType::Directory {
             self.grant(dir, name, &stat);
-            self.inside(dir, name, path);
+            self.inside(dir, name, path, depth);
         }
-        match self.write(dir, name, &stat, inside) {
+        match self.write(dir, name, &stat, depth > 0) {
             Ok(true) => self.report.changed += 1,
             Ok(false) => {}
             Err(err) => self.report.fail(path.to_path_buf(), err),
@@ -68,15 +72,23 @@ impl Run<'_> {
         }
     }
 
-    // ponytail: one open folder per level; a tree deeper than the descriptor limit reports failures.
-    fn inside(&mut self, dir: BorrowedFd<'_>, name: &CStr, path: &Path) {
+    fn inside(&mut self, dir: BorrowedFd<'_>, name: &CStr, path: &Path, depth: usize) {
+        if depth >= MAX_DEPTH {
+            let error = io::Error::other(TooDeep);
+            return self.report.fail(path.to_path_buf(), error);
+        }
         let (folder, names) = match open_folder(dir, name) {
             Ok(opened) => opened,
             Err(err) => return self.report.fail(path.to_path_buf(), err),
         };
         for child in names {
             let child_path = path.join(OsStr::from_bytes(child.as_bytes()));
-            self.entry(rustix::fd::AsFd::as_fd(&folder), &child, &child_path, true);
+            self.entry(
+                rustix::fd::AsFd::as_fd(&folder),
+                &child,
+                &child_path,
+                depth + 1,
+            );
         }
     }
 

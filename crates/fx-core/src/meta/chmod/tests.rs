@@ -332,3 +332,33 @@ fn a_folder_keeps_its_set_id_bits_with_a_new_group() {
     assert_eq!(run(&folder, change).failed, 0);
     assert_eq!((gid(&folder), mode(&folder)), (group, 0o2775));
 }
+
+/// `root/d/d/…` with `levels` folders below the root.
+fn chain(levels: usize) -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    let deepest = (0..levels).fold(root.clone(), |path, _| path.join("d"));
+    fs::create_dir_all(&deepest).unwrap();
+    fs::write(deepest.join("f"), b"").unwrap();
+    set_mode(&deepest.join("f"), 0o644);
+    (dir, root, deepest.join("f"))
+}
+
+#[test]
+fn recursion_reaches_content_at_the_depth_limit() {
+    let (_dir, root, deepest) = chain(MAX_DEPTH - 1);
+    let report = run(&root, recursive(0o002, 0));
+    assert_eq!(report.failed, 0, "{:?}", report.first_failure);
+    assert_eq!(mode(&deepest), 0o646);
+}
+
+#[test]
+fn what_lies_below_the_depth_limit_is_a_failure_and_stays() {
+    let (_dir, root, deepest) = chain(MAX_DEPTH);
+    let report = run(&root, recursive(0o002, 0));
+    assert_eq!(report.failed, 1);
+    let (path, error) = report.first_failure.unwrap();
+    assert_eq!(Some(path.as_path()), deepest.parent());
+    assert!(error.get_ref().is_some_and(|e| e.is::<TooDeep>()));
+    assert_eq!(mode(&deepest), 0o644);
+}

@@ -659,6 +659,7 @@ permission_denied = "Zugriff verweigert"
 already_exists = "Existiert bereits"
 directory_not_empty = "Ordner ist nicht leer"
 no_space = "Kein Speicherplatz mehr verfügbar"
+too_deep = "Ordner sind zu tief verschachtelt"
 
 [command_group]
 view = "Ansicht"

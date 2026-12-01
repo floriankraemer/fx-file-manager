@@ -660,6 +660,7 @@ permission_denied = "Permission denied"
 already_exists = "Already exists"
 directory_not_empty = "Directory not empty"
 no_space = "No space left on device"
+too_deep = "Folders are nested too deeply"
 
 [command_group]
 view = "View"

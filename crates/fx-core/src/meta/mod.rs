@@ -29,7 +29,7 @@ mod xattrs;
 
 pub use acl::{AclRow, AclWho, RawAcl, parse_macos_acl, parse_posix_acl};
 pub use change::{
-    ApplyReport, Identity, ModeChange, PERMISSION_BITS, PermissionChange, parse_octal,
+    ApplyReport, Identity, ModeChange, PERMISSION_BITS, PermissionChange, TooDeep, parse_octal,
 };
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub use chmod::apply_permissions;

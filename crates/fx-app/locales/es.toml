@@ -659,6 +659,7 @@ permission_denied = "Permiso denegado"
 already_exists = "Ya existe"
 directory_not_empty = "La carpeta no está vacía"
 no_space = "No queda espacio en el dispositivo"
+too_deep = "Las carpetas están anidadas a demasiada profundidad"
 
 [command_group]
 view = "Vista"

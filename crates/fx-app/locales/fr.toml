@@ -659,6 +659,7 @@ permission_denied = "Permission refusée"
 already_exists = "Existe déjà"
 directory_not_empty = "Le dossier n'est pas vide"
 no_space = "Plus d'espace disponible sur le périphérique"
+too_deep = "Les dossiers sont imbriqués trop profondément"
 
 [command_group]
 view = "Affichage"

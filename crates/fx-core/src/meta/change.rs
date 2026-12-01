@@ -31,6 +31,18 @@ pub struct PermissionChange {
     pub recursive: bool,
 }
 
+/// A folder lies deeper than a recursive change goes; its content was left alone.
+#[derive(Debug)]
+pub struct TooDeep;
+
+impl std::fmt::Display for TooDeep {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("folders are nested too deeply")
+    }
+}
+
+impl std::error::Error for TooDeep {}
+
 #[derive(Debug, Default)]
 pub struct ApplyReport {
     pub changed: u64,

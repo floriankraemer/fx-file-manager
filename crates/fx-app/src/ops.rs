@@ -307,6 +307,12 @@ pub(crate) fn plain(err: &io::Error) -> String {
     if !key.is_empty() {
         return crate::t(key).to_owned();
     }
+    if err
+        .get_ref()
+        .is_some_and(|e| e.is::<fx_core::meta::TooDeep>())
+    {
+        return crate::t("os_error.too_deep").to_owned();
+    }
     let text = err.to_string();
     match text.rsplit_once(" (os error ") {
         Some((head, _)) => head.to_owned(),
@@ -395,6 +401,13 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn plain_translates_a_too_deep_tree_and_keeps_other_messages() {
+        let deep = io::Error::other(fx_core::meta::TooDeep);
+        assert_eq!(plain(&deep), crate::t("os_error.too_deep"));
+        assert_eq!(plain(&io::Error::other("busy")), "busy");
     }
 
     #[test]

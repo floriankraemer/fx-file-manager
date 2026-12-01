@@ -624,6 +624,7 @@ permission_denied = "权限被拒绝"
 already_exists = "已存在"
 directory_not_empty = "文件夹不为空"
 no_space = "设备上没有剩余空间"
+too_deep = "文件夹嵌套层级过深"
 
 [command_group]
 view = "查看"

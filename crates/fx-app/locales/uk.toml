@@ -729,6 +729,7 @@ permission_denied = "Доступ заборонено"
 already_exists = "Уже існує"
 directory_not_empty = "Папка не порожня"
 no_space = "На пристрої не залишилось місця"
+too_deep = "Папки вкладені надто глибоко"
 
 [command_group]
 view = "Вигляд"
