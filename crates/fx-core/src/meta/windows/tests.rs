@@ -159,3 +159,36 @@ fn a_program_without_a_version_resource_has_none() {
         .unwrap();
     assert_eq!(windows.version, None);
 }
+
+#[test]
+fn a_junction_is_neither_written_through_nor_entered() {
+    use crate::meta::{Dacl, WindowsStore};
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("target");
+    fs::create_dir(&target).unwrap();
+    let junction = dir.path().join("junction");
+    let made = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .args([&junction, &target])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    let store = super::System;
+    assert!(store.set_dacl(&junction, &Dacl::default(), false).is_err());
+    assert!(store.pin(&junction).is_err());
+    assert!(store.pin(&target).is_ok());
+}
+
+#[test]
+fn a_pinned_folder_and_the_one_above_cannot_be_renamed() {
+    use crate::meta::WindowsStore;
+    let dir = tempfile::tempdir().unwrap();
+    let above = dir.path().join("above");
+    let folder = above.join("folder");
+    fs::create_dir_all(&folder).unwrap();
+    let pin = super::System.pin(&folder).unwrap();
+    assert!(fs::rename(&folder, above.join("other")).is_err());
+    assert!(fs::rename(&above, dir.path().join("other")).is_err());
+    drop(pin);
+    assert!(fs::rename(&folder, above.join("other")).is_ok());
+}

@@ -2,6 +2,7 @@
 
 use super::{ApplyReport, Dacl, DaclEdit, ModeChange, plan};
 use crate::walk::WalkControl;
+use std::any::Any;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -28,7 +29,17 @@ pub trait WindowsStore {
     /// The access list (`None` when there is none, so everyone has access) and whether
     /// it refuses inheritance.
     fn dacl(&self, path: &Path) -> io::Result<(Option<Dacl>, bool)>;
+    /// Writes the list of the entry itself; refuses an entry that stands in for another one.
     fn set_dacl(&self, path: &Path, dacl: &Dacl, protected: bool) -> io::Result<()>;
+    /// Holds the folder in place while the result lives: neither it nor a folder above it can be
+    /// swapped for a link. Fails when `folder` is not a real folder any more.
+    fn pin(&self, folder: &Path) -> io::Result<Box<dyn Any>>;
+}
+
+/// A folder being worked through, held in place until everything below it is done.
+struct Level {
+    _pin: Box<dyn Any>,
+    folders: Vec<PathBuf>,
 }
 
 /// Applies `change` to `paths`, collecting failures instead of stopping at them.
@@ -122,16 +133,31 @@ impl Run<'_> {
     }
 
     /// Parents come before their content, so each inherits from an already reset folder.
-    /// Links are neither changed nor followed.
+    /// Links are neither changed nor followed. Depth first, so that every folder above the one
+    /// at work stays pinned.
     fn reset_below(&mut self, root: &Path) {
-        let mut folders = vec![root.to_path_buf()];
-        while let Some(folder) = folders.pop() {
-            let children =
-                fs::read_dir(&folder).and_then(|entries| entries.collect::<io::Result<Vec<_>>>());
-            match children {
-                Ok(children) => folders.extend(self.reset_all(&children)),
-                Err(error) => self.report.fail(folder, error),
+        let mut open = Vec::new();
+        self.enter(root.to_path_buf(), &mut open);
+        while let Some(level) = open.last_mut() {
+            match level.folders.pop() {
+                Some(folder) => self.enter(folder, &mut open),
+                None => drop(open.pop()),
             }
+        }
+    }
+
+    /// Resets what is in `folder` and queues the folders among it.
+    fn enter(&mut self, folder: PathBuf, open: &mut Vec<Level>) {
+        let listed = self.store.pin(&folder).and_then(|pin| {
+            let entries = fs::read_dir(&folder)?.collect::<io::Result<Vec<_>>>()?;
+            Ok((pin, entries))
+        });
+        match listed {
+            Ok((pin, children)) => open.push(Level {
+                _pin: pin,
+                folders: self.reset_all(&children),
+            }),
+            Err(error) => self.report.fail(folder, error),
         }
     }
 

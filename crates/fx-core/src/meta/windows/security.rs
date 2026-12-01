@@ -1,6 +1,6 @@
 //! Owner and access list. The list crosses the boundary as bytes; [`Dacl`] reads and writes them.
 
-use super::{checked, narrow, open, wide};
+use super::{checked, narrow, open, real_attributes, wide};
 use crate::meta::{Account, Dacl, Security, Sid};
 use std::ffi::c_void;
 use std::path::Path;
@@ -8,7 +8,7 @@ use std::{io, mem, ptr, slice};
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, LocalFree};
 use windows_sys::Win32::Security::Authorization::{
     FreeInheritedFromArray, GetInheritanceSourceW, GetNamedSecurityInfoW, INHERITED_FROMW,
-    SE_FILE_OBJECT, SetNamedSecurityInfoW,
+    SE_FILE_OBJECT, SetSecurityInfo,
 };
 use windows_sys::Win32::Security::{
     ACL, DACL_SECURITY_INFORMATION, GENERIC_MAPPING, GetLengthSid, GetSecurityDescriptorControl,
@@ -17,7 +17,8 @@ use windows_sys::Win32::Security::{
     UNPROTECTED_DACL_SECURITY_INFORMATION,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_ALL_ACCESS, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, WRITE_DAC,
+    FILE_ALL_ACCESS, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, READ_CONTROL,
+    WRITE_DAC,
 };
 
 /// A security descriptor allocated by the system; `owner` and `acl` point into it.
@@ -240,8 +241,8 @@ pub(super) fn dacl(path: &Path) -> io::Result<(Option<Dacl>, bool)> {
 }
 
 /// Writes the list. Windows hands inheritable entries down to the content of a folder.
-// ponytail: written by name, so a link swapped in after the caller's check would be followed
-// (with the user's own rights only); use SetSecurityInfo on a no-follow handle if that matters.
+/// Written through a handle on the entry itself, so a link put in its place is refused rather
+/// than followed.
 pub(super) fn set_dacl(path: &Path, dacl: &Dacl, protected: bool) -> io::Result<()> {
     let bytes = dacl.to_bytes().ok_or(io::ErrorKind::InvalidInput)?;
     // An ACL needs 4-byte alignment; its length is a multiple of 4.
@@ -251,11 +252,12 @@ pub(super) fn set_dacl(path: &Path, dacl: &Dacl, protected: bool) -> io::Result<
         true => PROTECTED_DACL_SECURITY_INFORMATION,
         false => UNPROTECTED_DACL_SECURITY_INFORMATION,
     };
-    let path = crate::sys::windows::wide_path(path);
-    // SAFETY: `path` is NUL-terminated and `aligned` holds a complete ACL.
+    let entry = open(path, READ_CONTROL | WRITE_DAC)?;
+    real_attributes(&entry)?;
+    // SAFETY: the handle is open for writing the list and `aligned` holds a complete ACL.
     status(unsafe {
-        SetNamedSecurityInfoW(
-            path.as_ptr(),
+        SetSecurityInfo(
+            entry.0,
             SE_FILE_OBJECT,
             DACL_SECURITY_INFORMATION | inheritance,
             ptr::null_mut(),

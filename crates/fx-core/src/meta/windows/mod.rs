@@ -5,14 +5,18 @@ mod security;
 mod version;
 
 use super::Space;
+use crate::meta::winmeta::redirects;
 use crate::meta::{Dacl, EntryKind, WinMeta, WindowsStore};
+use std::any::Any;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use std::{io, ptr};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, GetDiskFreeSpaceExW, OPEN_EXISTING,
+    CreateFileW, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_TAG_INFO, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_SHARE_DELETE, FILE_SHARE_READ,
+    FILE_SHARE_WRITE, FileAttributeTagInfo, GetDiskFreeSpaceExW, GetFileInformationByHandleEx,
+    OPEN_EXISTING,
 };
 
 pub(super) use file::allocated;
@@ -47,13 +51,18 @@ impl Drop for Handle {
 
 /// Opens the entry itself, never what a link points to.
 fn open(path: &Path, access: u32) -> io::Result<Handle> {
+    let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    open_shared(path, access, share)
+}
+
+fn open_shared(path: &Path, access: u32, share: u32) -> io::Result<Handle> {
     let path = crate::sys::windows::wide_path(path);
     // SAFETY: `path` is NUL-terminated; the other pointers are null as documented.
     let handle = unsafe {
         CreateFileW(
             path.as_ptr(),
             access,
-            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            share,
             ptr::null(),
             OPEN_EXISTING,
             FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
@@ -63,6 +72,31 @@ fn open(path: &Path, access: u32) -> io::Result<Handle> {
     match handle == INVALID_HANDLE_VALUE {
         true => Err(io::Error::last_os_error()),
         false => Ok(Handle(handle)),
+    }
+}
+
+/// The attributes of the open entry; an error when it is a link or junction.
+fn real_attributes(handle: &Handle) -> io::Result<u32> {
+    let mut info = FILE_ATTRIBUTE_TAG_INFO::default();
+    let size = std::mem::size_of_val(&info) as u32;
+    // SAFETY: `info` is writable for exactly `size` bytes and the handle is open.
+    checked(unsafe {
+        GetFileInformationByHandleEx(handle.0, FileAttributeTagInfo, (&raw mut info).cast(), size)
+    })?;
+    match redirects(info.FileAttributes, info.ReparseTag) {
+        true => Err(io::ErrorKind::Unsupported.into()),
+        false => Ok(info.FileAttributes),
+    }
+}
+
+/// Data access without delete sharing: while the handle lives, the folder cannot be renamed or
+/// removed, and NTFS refuses to rename the folders above one that is open.
+fn pin_folder(path: &Path) -> io::Result<Handle> {
+    let share = FILE_SHARE_READ | FILE_SHARE_WRITE;
+    let handle = open_shared(path, FILE_LIST_DIRECTORY, share)?;
+    match real_attributes(&handle)? & FILE_ATTRIBUTE_DIRECTORY {
+        0 => Err(io::ErrorKind::NotADirectory.into()),
+        _ => Ok(handle),
     }
 }
 
@@ -116,6 +150,10 @@ impl WindowsStore for System {
 
     fn set_dacl(&self, path: &Path, dacl: &Dacl, protected: bool) -> io::Result<()> {
         security::set_dacl(path, dacl, protected)
+    }
+
+    fn pin(&self, folder: &Path) -> io::Result<Box<dyn Any>> {
+        Ok(Box::new(pin_folder(folder)?))
     }
 }
 

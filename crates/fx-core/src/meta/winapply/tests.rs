@@ -2,6 +2,7 @@ use super::*;
 use crate::meta::{Right, Sid};
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::rc::Rc;
 
 fn sid() -> Sid {
     Sid::from_bytes(&[1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0]).unwrap()
@@ -17,6 +18,19 @@ struct Fake {
     dacl: Option<Dacl>,
     refused: HashSet<PathBuf>,
     writes: RefCell<Vec<(PathBuf, String)>>,
+    /// Folders that are no real folder any more when they are to be entered.
+    swapped: HashSet<PathBuf>,
+    pinned: Rc<RefCell<Vec<PathBuf>>>,
+    /// The folders pinned at the time of each list write.
+    held: RefCell<Vec<(PathBuf, Vec<PathBuf>)>>,
+}
+
+struct Pin(Rc<RefCell<Vec<PathBuf>>>, PathBuf);
+
+impl Drop for Pin {
+    fn drop(&mut self) {
+        self.0.borrow_mut().retain(|folder| *folder != self.1);
+    }
 }
 
 impl Default for Fake {
@@ -26,6 +40,9 @@ impl Default for Fake {
             dacl: Some(allowing(true)),
             refused: HashSet::new(),
             writes: RefCell::default(),
+            swapped: HashSet::new(),
+            pinned: Rc::default(),
+            held: RefCell::default(),
         }
     }
 }
@@ -74,7 +91,17 @@ impl WindowsStore for Fake {
     }
 
     fn set_dacl(&self, path: &Path, dacl: &Dacl, protected: bool) -> io::Result<()> {
+        let held = (path.to_path_buf(), self.pinned.borrow().clone());
+        self.held.borrow_mut().push(held);
         self.write(path, format!("acl {} {protected}", dacl.aces.len()))
+    }
+
+    fn pin(&self, folder: &Path) -> io::Result<Box<dyn Any>> {
+        if self.swapped.contains(folder) {
+            return Err(io::ErrorKind::Unsupported.into());
+        }
+        self.pinned.borrow_mut().push(folder.to_path_buf());
+        Ok(Box::new(Pin(Rc::clone(&self.pinned), folder.to_path_buf())))
     }
 }
 
@@ -245,4 +272,32 @@ fn a_cancelled_run_writes_nothing() {
         &control,
     );
     assert!(fake.written(dir.path()).is_empty());
+}
+
+#[test]
+fn every_folder_above_an_entry_is_pinned_while_it_is_written() {
+    let dir = tree();
+    let top = dir.path().join("top");
+    let fake = Fake::default();
+    apply(&fake, std::slice::from_ref(&top), &edits(Vec::new(), true));
+    let held = fake.held.borrow();
+    let file = top.join("sub/file");
+    let (_, pins) = held.iter().find(|(path, _)| *path == file).unwrap();
+    assert_eq!(*pins, [top.clone(), top.join("sub")]);
+    assert!(fake.pinned.borrow().is_empty(), "all released");
+}
+
+#[test]
+fn a_folder_swapped_before_it_is_entered_is_reported_and_not_listed() {
+    let dir = tree();
+    let fake = Fake {
+        swapped: HashSet::from([dir.path().join("top/sub")]),
+        ..Fake::default()
+    };
+    let report = apply(&fake, &[dir.path().join("top")], &edits(Vec::new(), true));
+    assert_eq!((report.changed, report.failed), (1, 1));
+    assert_eq!(
+        fake.written(dir.path()),
+        [("top/sub".into(), "acl 0 false".into())]
+    );
 }
