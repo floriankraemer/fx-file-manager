@@ -4,6 +4,7 @@ mod archive;
 mod copy;
 mod list;
 mod listing;
+pub mod meta;
 mod pool;
 mod search;
 mod sort;

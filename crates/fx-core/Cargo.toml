@@ -26,6 +26,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 rustix = { version = "1", features = ["fs", "std", "process"] }
 io-uring = { version = "0.7", optional = true }
 
