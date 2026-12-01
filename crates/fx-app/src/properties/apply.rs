@@ -163,6 +163,45 @@ fn failure(report: &ApplyReport) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fx_core::meta::share::CommandOutput;
+    use fx_core::meta::share::samba::Access;
+    use std::io;
+
+    /// Knows one share, "old", of `/srv/a`; the `net usershare` subcommand named here fails.
+    #[derive(Debug)]
+    struct Failing(&'static str);
+
+    impl Runner for Failing {
+        fn run(&self, _program: &str, args: &[&str]) -> io::Result<CommandOutput> {
+            let stdout = "[old]\npath=/srv/a\nusershare_acl=Everyone:R,\nguest_ok=n\n";
+            Ok(CommandOutput {
+                ok: args.get(1) != Some(&self.0),
+                stdout: stdout.to_owned(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    #[test]
+    fn only_a_share_that_was_partly_written_is_read_again() {
+        for (fails, touched) in [("add", false), ("delete", true)] {
+            let job = ShareJob {
+                commands: Arc::new(Failing(fails)),
+                path: "/srv/a".into(),
+                current: Some("old".into()),
+                wanted: Some(Settings {
+                    name: "new".into(),
+                    comment: String::new(),
+                    access: vec![("Everyone".into(), Access::Read)],
+                    guest: false,
+                }),
+            };
+            let mut applied = Applied::default();
+            assert!(!applied.share(&job, &job.path));
+            assert_eq!(applied.touched, touched, "{fails}");
+            assert!(applied.error.is_some());
+        }
+    }
 
     #[test]
     fn flags_are_cleared_before_and_set_after_the_other_changes() {

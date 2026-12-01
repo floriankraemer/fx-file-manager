@@ -1,5 +1,6 @@
 use super::loading::list_view;
 use super::preload::PRELOAD_MAX;
+use super::restore::TabChecked;
 use super::*;
 use crate::ops::NoticeKind;
 use crate::state::{Bookmark, WindowState};
@@ -1881,4 +1882,21 @@ fn move_tab_to_another_window_closes_an_emptied_source() {
         tab_paths(&explorer),
         [&f[1], &f[2], &f[0]].map(Clone::clone)
     );
+}
+
+#[test]
+fn poll_reports_a_probe_of_the_places_and_a_vanished_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});
+    settle(&mut explorer);
+    assert!(!explorer.poll(), "nothing arrived");
+    explorer.places_tx.send(Vec::new()).unwrap();
+    assert!(explorer.poll());
+    explorer.pending_tab_checks += 1;
+    let gone = TabChecked {
+        path: dir.path().to_path_buf(),
+        is_dir: false,
+    };
+    explorer.tab_check_tx.send(gone).unwrap();
+    assert!(explorer.poll());
 }

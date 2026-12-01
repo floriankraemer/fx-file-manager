@@ -494,3 +494,105 @@ fn only_the_answer_to_the_latest_lookup_counts() {
     assert!(!properties.looked_up(cancelled, "kim", lookup("kim")));
     assert!(!properties.can_apply() && properties.account_error().is_none());
 }
+
+#[test]
+fn an_account_with_nothing_or_only_refusals_is_summed_up_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut inherit_only = dacl().to_bytes().unwrap();
+    inherit_only[9] |= 0x08;
+    let refusal = DaclEdit::Grant {
+        sid: sid(1),
+        allow: false,
+        right: Right::Read,
+        on: true,
+    };
+    let cases = [
+        (Dacl::parse(&inherit_only).unwrap(), "props.sec.none"),
+        (
+            plan(&Dacl::default(), &[refusal], false),
+            "props.sec.denied",
+        ),
+    ];
+    for (list, key) in cases {
+        let mut entry = windows();
+        entry.security = Some(security(list));
+        let properties = one(dir.path(), entry);
+        assert_eq!(accounts(&properties)[0].1, t(key));
+    }
+}
+
+#[test]
+fn one_folder_that_hands_down_access_is_replaced_without_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut entry = windows();
+    entry.security = Some(security(plan(
+        &Dacl::default(),
+        &[DaclEdit::Add(sid(1))],
+        true,
+    )));
+    let mut properties = open(dir.path(), &[(EntryKind::Dir, entry)]);
+    properties.set_recursive(true);
+    let label = sec(&properties).iter().find_map(|item| match item {
+        Item::Toggle { label, .. } => Some(label.as_str()),
+        _ => None,
+    });
+    assert_eq!(label, Some(t("props.sec.replace")));
+    let warning = (t("props.sec.nothing_inherited").to_owned(), true);
+    assert!(!notes(sec(&properties)).contains(&warning));
+}
+
+#[test]
+fn only_an_editable_selection_explains_mixed_boxes() {
+    let dir = tempfile::tempdir().unwrap();
+    let hint = (t("props.mixed_hint").to_owned(), false);
+    let mut locked = windows();
+    locked.security.as_mut().unwrap().writable = false;
+    let file = |windows| (EntryKind::File, windows);
+    let cases = [
+        (vec![file(windows())], false),
+        (vec![file(windows()), file(windows())], true),
+        (vec![file(locked.clone()), file(locked)], false),
+    ];
+    for (entries, shown) in cases {
+        let properties = open(dir.path(), &entries);
+        assert_eq!(notes(sec(&properties)).contains(&hint), shown);
+    }
+}
+
+#[test]
+fn a_stream_that_is_no_download_mark_offers_no_unblock() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut entry = windows();
+    entry.streams = vec![Stream {
+        name: "notes".into(),
+        size: 5,
+        zone: None,
+    }];
+    let properties = one(dir.path(), entry);
+    let items = tab(&properties, TabKind::Details);
+    assert!(has_heading(items, "props.streams"));
+    assert!(!items.iter().any(|item| matches!(item, Item::Buttons(_))));
+}
+
+#[test]
+fn no_account_is_looked_up_while_a_question_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut properties = open(dir.path(), &[(EntryKind::Dir, windows())]);
+    properties.set_recursive(true);
+    properties.apply();
+    assert!(properties.confirmation().is_some());
+    *properties.account_draft() = "kim".into();
+    properties.add_account();
+    assert!(!properties.looking_up());
+}
+
+#[test]
+fn a_selection_keeps_its_download_marks() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut properties = open(
+        dir.path(),
+        &[(EntryKind::File, windows()), (EntryKind::File, windows())],
+    );
+    properties.press(Press::Unblock);
+    assert_eq!(properties.error(), None);
+}

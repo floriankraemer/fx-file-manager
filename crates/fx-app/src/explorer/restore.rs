@@ -11,8 +11,8 @@ use std::thread;
 
 /// Result of the background folder check of one startup tab path.
 pub(super) struct TabChecked {
-    path: PathBuf,
-    is_dir: bool,
+    pub(super) path: PathBuf,
+    pub(super) is_dir: bool,
 }
 
 impl Explorer {

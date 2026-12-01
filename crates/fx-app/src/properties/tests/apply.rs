@@ -135,6 +135,9 @@ fn a_recursive_apply_waits_for_yes_and_skips_links() {
         Some(tr("props.confirm_recursive", &[("name", "site")]))
     );
     assert!(!properties.can_apply() && !properties.busy());
+    let question = properties.confirmation();
+    properties.set_recursive(false);
+    assert_eq!(properties.confirmation(), question, "answer it first");
     properties.toggle(0o002);
     properties.apply();
     properties.confirm();
@@ -361,4 +364,19 @@ fn a_recursive_apply_writes_a_choice_the_folder_already_has() {
     properties.confirm_recursive();
     wait(&mut properties, Properties::should_close);
     assert_eq!((mode(&site), mode(&site.join("a"))), (0o755, 0o604));
+}
+
+#[test]
+fn only_a_group_of_the_user_can_be_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = file(dir.path(), "a", 0o644);
+    let mut properties = open(&[&path]);
+    // A made-up group: it is chosen but never applied.
+    let other = fs::metadata(&path).unwrap().gid() + 1;
+    properties.identity.groups.retain(|(gid, _)| *gid != other);
+    properties.choose_group(other);
+    assert!(!properties.can_apply(), "not one of the user's groups");
+    properties.identity.groups.push((other, None));
+    properties.choose_group(other);
+    assert!(properties.can_apply());
 }

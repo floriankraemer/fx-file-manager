@@ -60,7 +60,7 @@ fn mac(runner: &dyn Runner, subject: &Subject) -> Sharing {
     Sharing::Native(System::Mac, host, share)
 }
 
-fn machine(identity: &Identity) -> Machine {
+pub(super) fn machine(identity: &Identity) -> Machine {
     let read = |path| std::fs::read_to_string(Path::new(path)).unwrap_or_default();
     let member = identity
         .groups

@@ -80,3 +80,44 @@ impl WinPending {
             .any(|&(dacl, folder)| plan(dacl, &self.acl, folder) != *dacl)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn account(n: u8) -> Account {
+        Account {
+            sid: Sid::from_bytes(&[1, 1, 0, 0, 0, 0, 0, 5, n, 0, 0, 0]).unwrap(),
+            name: n.to_string(),
+        }
+    }
+
+    #[test]
+    fn each_account_is_added_once_and_removing_one_keeps_the_others() {
+        let (one, two) = (account(1), account(2));
+        let mut pending = WinPending::default();
+        for added in [&one, &two, &one] {
+            pending.add(added.clone());
+        }
+        assert_eq!(pending.added, [one.clone(), two.clone()]);
+        assert_eq!(pending.acl.len(), 2);
+        pending.remove(&one.sid);
+        assert_eq!(pending.added, std::slice::from_ref(&two));
+        assert_eq!(
+            pending.acl,
+            [DaclEdit::Add(two.sid), DaclEdit::Remove(one.sid)]
+        );
+    }
+
+    #[test]
+    fn clicking_a_box_keeps_the_other_edits() {
+        let (sid, empty) = (account(1).sid, Dacl::default());
+        let lists = [(&empty, false)];
+        let mut pending = WinPending::default();
+        pending.add(account(1));
+        pending.toggle_right(&lists, &sid, true, Right::Write);
+        pending.toggle_right(&lists, &sid, false, Right::Read);
+        assert_eq!(pending.acl.len(), 3);
+        assert_eq!(pending.acl[0], DaclEdit::Add(sid));
+    }
+}

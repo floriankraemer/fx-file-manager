@@ -1,9 +1,10 @@
 //! The Sharing tab over made-up system answers. Commands are faked; only temporary folders are written.
 
-use super::super::sharing::{Machine, Sharing, System};
+use super::super::sharing::{Machine, Sharing, System, machine as read_machine};
 use super::super::{Field, Item, Press, Properties, Switch, TabKind};
 use super::fixtures::{labelled, notes, value_of};
 use crate::{t, tr};
+use fx_core::meta::Identity;
 use fx_core::meta::share::samba::{Access, Samba, Settings, Status, Usershare};
 use fx_core::meta::share::{CommandOutput, Level, NativeShare, Runner};
 use std::io;
@@ -373,6 +374,9 @@ mod grant {
         properties.cancel_recursive();
         assert_eq!(mode(&site), 0o700);
         properties.apply();
+        *properties.member_draft() = "sam".into();
+        properties.add_member();
+        assert_eq!(members(&properties).len(), 1, "a question is open");
         properties.confirm_recursive();
         wait(&mut properties);
         assert_eq!(mode(&site), 0o755);
@@ -520,4 +524,120 @@ fn a_system_dialog_that_does_not_open_is_reported() {
         assert!(Instant::now() < deadline, "no report");
         properties.poll();
     }
+}
+
+#[test]
+fn a_file_cannot_be_shared() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("f");
+    std::fs::write(&file, b"x").unwrap();
+    let sharing = Sharing::Samba(samba(), machine(true));
+    let mut properties = open(&file, &Arc::new(Fake::default()), sharing);
+    properties.switch(Switch::Share, true);
+    assert!(!properties.can_apply());
+}
+
+#[test]
+fn the_chosen_account_is_marked_and_a_good_name_clears_the_error() {
+    let (_dir, _fake, mut properties) = editing(samba());
+    properties.switch(Switch::Share, true);
+    properties.add_member();
+    assert_eq!(properties.member_error(), None, "nothing typed");
+    *properties.member_draft() = "sam".into();
+    properties.add_member();
+    assert_eq!(properties.member_error(), None);
+    let chosen = |p: &Properties| members(p).iter().map(|m| m.2).collect::<Vec<_>>();
+    assert_eq!(chosen(&properties), [false, true]);
+    properties.select_member("Everyone");
+    assert_eq!(chosen(&properties), [true, false]);
+}
+
+#[test]
+fn copied_text_has_the_switch_and_the_members() {
+    let (_dir, _fake, mut properties) = editing(samba());
+    let answer = |p: &Properties, label: &str| {
+        let text = p.copy_all();
+        let line = text.lines().find_map(|line| line.strip_prefix(label));
+        line.map(|rest| rest.trim().to_owned())
+    };
+    let enable = t("props.share.enable");
+    assert_eq!(answer(&properties, enable).as_deref(), Some(t("props.no")));
+    properties.switch(Switch::Share, true);
+    assert_eq!(answer(&properties, enable).as_deref(), Some(t("props.yes")));
+    let level = answer(&properties, "Everyone");
+    assert_eq!(level.as_deref(), Some(t("props.share.read_only")));
+}
+
+#[test]
+fn the_service_section_tells_state_and_membership() {
+    let cases = [
+        (Some(true), true, "props.share.running"),
+        (Some(false), false, "props.share.stopped"),
+        (None, false, "props.share.installed"),
+    ];
+    for (running, member, state) in cases {
+        let (_dir, site) = folder();
+        let sharing = Sharing::Samba(Samba { running, ..samba() }, machine(member));
+        let properties = open(&site, &Arc::new(Fake::default()), sharing);
+        let rows = items(&properties);
+        assert_eq!(
+            value_of(rows, "props.share.samba").as_deref(),
+            Some(t(state))
+        );
+        let account = match member {
+            true => tr("props.share.member", &[("group", "sambashare")]),
+            false => t("props.share.may_share").to_owned(),
+        };
+        assert_eq!(value_of(rows, "props.share.account"), Some(account));
+    }
+}
+
+#[derive(Debug)]
+struct Opener(bool);
+
+impl Runner for Opener {
+    fn run(&self, _program: &str, _args: &[&str]) -> io::Result<CommandOutput> {
+        Ok(CommandOutput {
+            ok: self.0,
+            stdout: String::new(),
+            stderr: "no such panel".to_owned(),
+        })
+    }
+}
+
+#[test]
+fn only_a_refused_system_dialog_is_reported_with_its_reason() {
+    for ok in [true, false] {
+        let (_dir, mut properties) = native(System::Mac, Ok(NativeShare::default()));
+        let opener = Arc::new(Opener(ok));
+        properties.commands = Arc::clone(&opener) as Arc<dyn Runner>;
+        properties.press(Press::SharingSettings);
+        // The background thread holds the runner until it has sent its answer.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Arc::strong_count(&opener) > 2 {
+            assert!(Instant::now() < deadline, "did not finish");
+            thread::sleep(Duration::from_millis(1));
+        }
+        properties.poll();
+        let message = tr("props.share.open_failed", &[("error", "no such panel")]);
+        assert_eq!(properties.error(), (!ok).then_some(message.as_str()));
+    }
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a_windows_dialog_that_cannot_be_shown_is_reported() {
+    let (_dir, mut properties) = native(System::Windows, Ok(NativeShare::default()));
+    properties.press(Press::SharingDialog);
+    assert!(properties.error().is_some());
+}
+
+#[test]
+fn only_members_of_the_samba_group_count_as_such() {
+    let identity = |group: &str| Identity {
+        uid: 1000,
+        groups: vec![(1, Some(group.to_owned())), (2, None)],
+    };
+    assert!(read_machine(&identity("sambashare")).member);
+    assert!(!read_machine(&identity("users")).member);
 }
