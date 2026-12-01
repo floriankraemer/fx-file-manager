@@ -28,7 +28,7 @@ pub struct SystemRunner;
 
 impl Runner for SystemRunner {
     fn run(&self, program: &str, args: &[&str]) -> io::Result<CommandOutput> {
-        let mut command = Command::new(program);
+        let mut command = Command::new(crate::system_program(program)?);
         command
             .args(args)
             .env("LC_ALL", "C.UTF-8")

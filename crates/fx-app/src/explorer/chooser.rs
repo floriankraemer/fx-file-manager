@@ -74,16 +74,20 @@ fn ask_portal(path: &Path) -> zbus::Result<()> {
 #[cfg(target_os = "macos")]
 fn choose_and_open(path: &Path, _on_unavailable: impl FnOnce()) {
     use std::process::Command;
-    let out = match Command::new("osascript")
-        .args(["-e", "POSIX path of (choose application)"])
-        .output()
-    {
+    let chosen = fx_core::system_program("osascript").and_then(|osascript| {
+        Command::new(osascript)
+            .args(["-e", "POSIX path of (choose application)"])
+            .output()
+    });
+    let out = match chosen {
         Ok(out) if out.status.success() => out,
         Ok(out) => return log::debug!("no application chosen: {}", out.status),
         Err(err) => return log::warn!("cannot run osascript: {err}"),
     };
     let app = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    if let Err(err) = Command::new("open").arg("-a").arg(&app).arg(path).status() {
+    let opened = fx_core::system_program("open")
+        .and_then(|open| Command::new(open).arg("-a").arg(&app).arg(path).status());
+    if let Err(err) = opened {
         log::warn!("open -a {app} {} failed: {err}", path.display());
     }
 }

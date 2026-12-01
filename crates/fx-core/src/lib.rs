@@ -6,6 +6,7 @@ mod list;
 mod listing;
 pub mod meta;
 mod pool;
+mod programs;
 mod search;
 mod sort;
 mod storage;
@@ -25,6 +26,7 @@ pub use copy::{
 };
 pub use list::{Backend, ListError, ListOptions, Listed, list_dir};
 pub use listing::{Entry, EntryKind, Listing, creation_time};
+pub use programs::system_program;
 pub use search::{
     GlobScope, Hit, SearchEvent, SearchOptions, SearchQuery, UnreadableFolder, search,
 };
