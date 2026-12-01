@@ -5,7 +5,8 @@ use crate::theme;
 use crate::views::{CONTENT_PADDING, modal};
 use eframe::egui::{
     Align, Align2, Area, Button, CentralPanel, Context, Frame, Id, Key, Layout, Margin, Modifiers,
-    Order, Panel, RichText, ScrollArea, Ui, ViewportBuilder, ViewportClass, ViewportId, vec2,
+    Order, Panel, Popup, RichText, ScrollArea, Ui, ViewportBuilder, ViewportClass, ViewportId,
+    vec2,
 };
 use fx_app::{Properties, TabKind, t, tr};
 use std::time::{Duration, Instant};
@@ -74,10 +75,10 @@ impl Window {
     /// One frame of the window's content. Returns true when it should be closed.
     pub fn frame(&mut self, ui: &mut Ui) -> bool {
         let ctx = ui.ctx().clone();
-        // While the question is open, Escape answers it instead of closing the window.
-        let asking = self.properties.confirmation().is_some();
+        // Escape first closes an open list or answers the question, not the window.
+        let busy_with_it = self.properties.confirmation().is_some() || Popup::is_any_open(&ctx);
         let dismissed = ctx.input(|i| i.viewport().close_requested())
-            || !asking && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+            || !busy_with_it && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         let style = ui.style().clone();
         let padded = |frame: Frame| frame.inner_margin(Margin::same(CONTENT_PADDING));
         Panel::top(Id::unique(("properties-tabs", self.serial)))

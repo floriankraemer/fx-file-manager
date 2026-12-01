@@ -435,8 +435,19 @@ mod editing {
             .click();
         harness.run();
         let text = name.map_or(gid.to_string(), |name| format!("{name} ({gid})"));
+        let entry = harness.get_by_label(&text).accesskit_node();
+        assert_ne!(entry.toggled(), Some(Toggled::True), "not the current one");
         harness.get_by_label(&text).click();
         harness.run();
+        harness
+            .get_by_role_and_label(Role::ComboBox, t("props.group"))
+            .click();
+        harness.run();
+        let entry = harness.get_by_role_and_label(Role::Button, &text);
+        assert_eq!(entry.accesskit_node().toggled(), Some(Toggled::True));
+        harness.key_press(Key::Escape);
+        harness.run();
+        assert!(!harness.state().closed, "Escape only closed the list");
         button(&harness, "button.apply").click();
         harness.step();
         wait(&mut harness, idle);
