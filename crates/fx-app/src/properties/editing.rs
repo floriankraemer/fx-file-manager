@@ -50,7 +50,11 @@ impl Properties {
 
     /// Whether the changes also go to everything inside folders.
     pub fn set_recursive(&mut self, recursive: bool) {
-        self.edit(|pending, _| pending.recursive = recursive);
+        let idle = !self.applying && !self.confirming;
+        if idle && (self.editable().is_some() || self.security().is_some()) {
+            self.pending.recursive = recursive;
+            self.rebuild(self.totals());
+        }
     }
 
     fn permission_change(&self) -> Option<(Vec<PathBuf>, PermissionChange)> {
@@ -70,7 +74,9 @@ impl Properties {
 
     pub fn can_apply(&self) -> bool {
         let idle = !self.applying && !self.confirming;
-        let changed = self.renamed_draft() || self.permission_change().is_some();
+        let changed = self.renamed_draft()
+            || self.permission_change().is_some()
+            || self.windows_change().is_some();
         idle && changed && !self.has_invalid_input()
     }
 
@@ -80,12 +86,19 @@ impl Properties {
         if !self.can_apply() {
             return;
         }
-        let recursive = self.permission_change().is_some_and(|(_, c)| c.recursive);
-        if recursive {
+        if self.reaches_inside() {
             self.confirming = true;
         } else {
             self.start();
         }
+    }
+
+    /// The change also goes to what is inside folders.
+    fn reaches_inside(&self) -> bool {
+        self.permission_change().is_some_and(|(_, c)| c.recursive)
+            || self
+                .windows_change()
+                .is_some_and(|(_, c)| c.replace_children)
     }
 
     /// The question to answer before a recursive apply.
@@ -93,9 +106,16 @@ impl Properties {
         if !self.confirming {
             return None;
         }
+        let replace = self
+            .windows_change()
+            .is_some_and(|(_, c)| c.replace_children);
+        let (one, many) = match replace {
+            true => ("props.confirm_replace", "props.confirm_replace_items"),
+            false => ("props.confirm_recursive", "props.confirm_recursive_items"),
+        };
         Some(match self.paths.as_slice() {
-            [only] => crate::tr("props.confirm_recursive", &[("name", &display_name(only))]),
-            all => crate::tn("props.confirm_recursive_items", all.len() as u64, &[]),
+            [only] => crate::tr(one, &[("name", &display_name(only))]),
+            all => crate::tn(many, all.len() as u64, &[]),
         })
     }
 
@@ -134,6 +154,7 @@ impl Properties {
         let job = Apply {
             rename,
             permissions: self.permission_change(),
+            windows: self.windows_change(),
         };
         self.applying = true;
         self.error = None;
@@ -159,7 +180,9 @@ impl Properties {
             self.outcome = Some(outcome);
         }
         if applied.touched {
+            let selected = self.pending.windows.selected.take();
             self.pending = Pending::default();
+            self.pending.windows.selected = selected;
             self.load();
         }
     }

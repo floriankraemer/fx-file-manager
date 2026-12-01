@@ -14,7 +14,12 @@ use std::path::Path;
 const LISTED: usize = 100;
 
 /// `totals` has one entry per subject; only folders ever count something.
-pub(super) fn general(subjects: &[Subject], totals: &[Totals], done: bool) -> Vec<Item> {
+pub(super) fn general(
+    subjects: &[Subject],
+    totals: &[Totals],
+    done: bool,
+    attributes: Vec<Item>,
+) -> Vec<Item> {
     let metas = readable(subjects);
     let sum = Totals::sum(totals, done);
     let dirs = subjects.iter().filter(|s| s.is_dir()).count() as u64;
@@ -33,6 +38,7 @@ pub(super) fn general(subjects: &[Subject], totals: &[Totals], done: bool) -> Ve
         let same = metas.iter().all(|m| m.volume == first.volume);
         items.extend(same.then(|| volume(&first.volume)).into_iter().flatten());
     }
+    items.extend(attributes);
     items.push(heading("props.items_heading"));
     items.extend(listed(subjects, totals, done));
     items

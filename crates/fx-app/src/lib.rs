@@ -35,6 +35,7 @@ pub use format::{
     AgeBucket, age, extension, format_elapsed, format_millis, format_number, format_size,
     format_time, format_time_seconds, set_date_format, stem_chars,
 };
+pub use fx_core::meta::{Right, Sid};
 pub use fx_core::{ArchiveFormat, Level};
 pub use fx_thumbs::Thumb;
 pub use i18n::{Language, t, tn, tr};
@@ -43,7 +44,9 @@ pub use ops::{NameError, Notice, NoticeKind, validate_name};
 pub use path_input::{PathSuggestions, SuggestionCaption, SuggestionRow};
 pub use place_group::PlaceGroup;
 pub use places::{Place, bookmark_places, breadcrumbs, relabel_places};
-pub use properties::{Check, Item, Properties, Tab as PropertiesTab, TabKind, Tri};
+pub use properties::{
+    AccountRow, Check, Item, Press, Properties, RightBox, Tab as PropertiesTab, TabKind, Tri,
+};
 pub use search::{SearchStatus, SearchView};
 pub use settings::{
     ArchiveSettings, ConflictChoice, DEFAULT_THEME, DateFormat, Density, DragModifier, FolderOrder,

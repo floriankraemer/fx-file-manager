@@ -2,13 +2,17 @@
 
 use crate::ops::{Job, NoticeKind, Outcome, plain};
 use fx_core::WalkControl;
-use fx_core::meta::{ApplyReport, PermissionChange, apply_permissions};
+use fx_core::meta::{
+    ApplyReport, PermissionChange, WindowsChange, apply_permissions, apply_windows,
+};
 use std::path::PathBuf;
 
 #[derive(Debug, Default)]
 pub(super) struct Apply {
     pub rename: Option<(PathBuf, PathBuf)>,
     pub permissions: Option<(Vec<PathBuf>, PermissionChange)>,
+    /// Attributes and access lists; only Windows entries have them.
+    pub windows: Option<(Vec<PathBuf>, WindowsChange)>,
 }
 
 #[derive(Default)]
@@ -39,13 +43,22 @@ impl Apply {
             applied.renamed = Some((to, outcome));
             applied.touched = true;
         }
+        // Only a single entry can be renamed, so its new path is the only target.
+        let at = |targets| new_path.clone().map_or(targets, |path| vec![path]);
         if let Some((targets, change)) = self.permissions {
-            // Only a single entry can be renamed, so its new path is the only target.
-            let targets = new_path.map_or(targets, |path| vec![path]);
-            applied.error = failure(&apply_permissions(&targets, &change, control));
-            applied.touched = true;
+            applied.report(&apply_permissions(&at(targets), &change, control));
+        }
+        if let Some((targets, change)) = self.windows {
+            applied.report(&apply_windows(&at(targets), &change, control));
         }
         applied
+    }
+}
+
+impl Applied {
+    fn report(&mut self, report: &ApplyReport) {
+        self.error = self.error.take().or_else(|| failure(report));
+        self.touched = true;
     }
 }
 

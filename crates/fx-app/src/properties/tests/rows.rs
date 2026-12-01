@@ -1,4 +1,4 @@
-use super::super::edit::shared_bit;
+use super::super::boxes::shared_bit;
 use super::super::model::{Check, Item, Tab, TabKind, Tri, as_text, mono, row};
 use super::super::permissions;
 use super::super::subject::{Subject, Types};
@@ -358,7 +358,7 @@ fn two_files_and_a_folder() -> (Vec<Subject>, Vec<Totals>) {
 #[test]
 fn a_selection_is_summed_up() {
     let (subjects, totals) = two_files_and_a_folder();
-    let items = multi::general(&subjects, &totals, true);
+    let items = multi::general(&subjects, &totals, true, Vec::new());
     assert_eq!(
         value_of(&items, "props.selection").unwrap(),
         tn("props.items", 3, &[])
@@ -413,7 +413,7 @@ fn a_selection_across_places_and_failures_says_so() {
         unreadable("/p/locked"),
     ];
     let totals = [Totals::default(); 3];
-    let items = multi::general(&subjects, &totals, false);
+    let items = multi::general(&subjects, &totals, false, Vec::new());
     assert_eq!(
         value_of(&items, "props.location").unwrap(),
         t("props.mixed")
@@ -445,7 +445,7 @@ fn a_huge_selection_lists_only_the_first_items() {
     let subjects: Vec<Subject> = (0..103)
         .map(|n| subject(&format!("/p/{n}"), meta(EntryKind::File)))
         .collect();
-    let items = multi::general(&subjects, &vec![Totals::default(); 103], true);
+    let items = multi::general(&subjects, &vec![Totals::default(); 103], true, Vec::new());
     assert!(labelled(&items, "99").is_some());
     assert_eq!(labelled(&items, "100"), None);
     assert_eq!(

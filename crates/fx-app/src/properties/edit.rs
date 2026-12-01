@@ -1,6 +1,8 @@
 //! What the user changed on the Permissions tab and has not applied yet. Only differences are kept.
 
+use super::boxes::{force, state_of, toggle_bit};
 use super::model::Tri;
+use super::winpending::WinPending;
 use fx_core::meta::{ModeChange, PERMISSION_BITS, octal, parse_octal};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -8,18 +10,9 @@ pub(crate) struct Pending {
     pub mode: ModeChange,
     pub group: Option<u32>,
     pub recursive: bool,
+    pub windows: WinPending,
     /// The octal field as typed; `None` while it follows the boxes.
     octal: Option<String>,
-}
-
-/// On when every mode has the bit, off when none has.
-pub(super) fn shared_bit(modes: &[u32], bit: u32) -> Tri {
-    let set = modes.iter().filter(|&&mode| mode & bit != 0).count();
-    match set {
-        0 => Tri::Off,
-        n if n == modes.len() => Tri::On,
-        _ => Tri::Mixed,
-    }
 }
 
 fn bits() -> impl Iterator<Item = u32> {
@@ -29,38 +22,13 @@ fn bits() -> impl Iterator<Item = u32> {
 impl Pending {
     /// The box of `bit` as it would be after applying.
     pub fn state(&self, modes: &[u32], bit: u32) -> Tri {
-        if self.mode.set & bit != 0 {
-            Tri::On
-        } else if self.mode.clear & bit != 0 {
-            Tri::Off
-        } else {
-            shared_bit(modes, bit)
-        }
+        state_of(self.mode, modes, bit)
     }
 
-    /// A click on a box. One that started mixed goes on, off and back to "leave as it is".
+    /// A click on a box.
     pub fn toggle(&mut self, modes: &[u32], bit: u32) {
-        let next = match self.state(modes, bit) {
-            Tri::Mixed => Tri::On,
-            Tri::On => Tri::Off,
-            Tri::Off if shared_bit(modes, bit) == Tri::Mixed => Tri::Mixed,
-            Tri::Off => Tri::On,
-        };
         self.octal = None;
-        self.force(modes, bit, next);
-    }
-
-    fn force(&mut self, modes: &[u32], bit: u32, wanted: Tri) {
-        self.mode.set &= !bit;
-        self.mode.clear &= !bit;
-        if wanted == shared_bit(modes, bit) {
-            return;
-        }
-        match wanted {
-            Tri::On => self.mode.set |= bit,
-            Tri::Off => self.mode.clear |= bit,
-            Tri::Mixed => {}
-        }
+        toggle_bit(&mut self.mode, modes, bit);
     }
 
     /// A complete octal number sets all bits; anything else waits to be completed.
@@ -71,7 +39,7 @@ impl Pending {
         };
         for bit in bits() {
             let wanted = if value & bit != 0 { Tri::On } else { Tri::Off };
-            self.force(modes, bit, wanted);
+            force(&mut self.mode, modes, bit, wanted);
         }
     }
 

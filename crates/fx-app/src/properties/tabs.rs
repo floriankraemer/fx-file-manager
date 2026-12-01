@@ -4,7 +4,7 @@ use super::edit::Pending;
 use super::model::{Item, Tab, TabKind, note};
 use super::subject::Subject;
 use super::totals::Totals;
-use super::{details, general, multi, permissions};
+use super::{attributes, details, general, multi, permissions, security};
 use fx_core::meta::Identity;
 
 /// What the tabs are built from.
@@ -19,13 +19,23 @@ pub(super) struct Content<'a> {
 
 /// Tabs without content are left out, except General.
 pub(super) fn build(content: &Content) -> Vec<Tab> {
-    let permissions = || permissions::items(content.subjects, content.identity, content.pending);
+    // Each is empty for entries of the other kind of system.
+    let permissions = || {
+        let mut items = permissions::items(content.subjects, content.identity, content.pending);
+        items.extend(security::items(content.subjects, content.pending));
+        items
+    };
     let tabs = match content.subjects {
         [only] => single(only, content, permissions),
         subjects => vec![
             (
                 TabKind::General,
-                multi::general(subjects, content.totals, content.done),
+                multi::general(
+                    subjects,
+                    content.totals,
+                    content.done,
+                    attributes::items(subjects, content.pending),
+                ),
             ),
             (TabKind::Permissions, permissions()),
         ],
@@ -49,8 +59,10 @@ fn single(
         }
     };
     let totals = content.totals.first().copied().unwrap_or_default();
+    let mut general = general::items(subject, meta, totals);
+    general.extend(attributes::items(content.subjects, content.pending));
     vec![
-        (TabKind::General, general::items(subject, meta, totals)),
+        (TabKind::General, general),
         (TabKind::Permissions, permissions()),
         (TabKind::Details, details::items(meta)),
     ]

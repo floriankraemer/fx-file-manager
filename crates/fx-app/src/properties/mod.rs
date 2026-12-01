@@ -2,24 +2,31 @@
 //! Dropping it cancels the work; answers that belong to an older reading are ignored.
 
 mod apply;
+mod attributes;
+mod boxes;
 mod details;
 mod edit;
 mod editing;
 mod general;
 mod model;
 mod multi;
+mod native;
 mod permissions;
+mod security;
 mod subject;
 mod tabs;
 mod totals;
+mod winedit;
+mod winpending;
 
-pub use model::{Check, Item, Tab, TabKind, Tri};
+pub use model::{AccountRow, Check, Item, Press, RightBox, Tab, TabKind, Tri};
 
 use crate::ops::{Outcome, display_name, validate_name};
 use apply::Applied;
 use edit::Pending;
 use fx_core::WalkControl;
-use fx_core::meta::{Identity, Tally, identity, measure};
+use fx_core::meta::{Account, Identity, Tally, identity, lookup_account, measure};
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -56,6 +63,10 @@ pub struct Properties {
     shown: Vec<Totals>,
     tabs: Vec<Tab>,
     name_draft: String,
+    account_draft: String,
+    account_error: Option<String>,
+    /// Resolves a typed account name.
+    lookup: fn(&str) -> io::Result<Account>,
     applying: bool,
     error: Option<String>,
     close_after_apply: bool,
@@ -87,6 +98,9 @@ impl Properties {
             measured: false,
             shown: Vec::new(),
             tabs: Vec::new(),
+            account_draft: String::new(),
+            account_error: None,
+            lookup: lookup_account,
             applying: false,
             error: None,
             close_after_apply: false,

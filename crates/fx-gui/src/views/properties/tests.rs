@@ -3,7 +3,7 @@ use super::window::{Choice, Window, button_order};
 use eframe::egui::{self, Key, OutputCommand, Role};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use fx_app::{Explorer, TabKind, t, tr};
+use fx_app::{AccountRow, Check, Explorer, Item, Press, Right, RightBox, Sid, TabKind, Tri, t, tr};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -543,5 +543,67 @@ mod editing {
         harness.step();
         wait(&mut harness, |f| f.closed);
         assert_eq!(mode(&path.join("a")), 0o664);
+    }
+}
+
+/// The Windows rows are plain data, so they are drawn here on every host.
+fn windows_rows(enabled: bool) -> Harness<'static, (Fixture, Vec<Item>)> {
+    let sid = Sid::from_bytes(&[1, 0, 0, 0, 0, 0, 0, 5]).unwrap();
+    let check = Check {
+        bit: 2,
+        state: Tri::On,
+    };
+    let right = |state| RightBox { state, enabled };
+    let items = vec![
+        Item::Attributes {
+            checks: vec![("Hidden".into(), check, enabled)],
+        },
+        Item::Accounts {
+            rows: vec![AccountRow {
+                sid,
+                name: "sam".into(),
+                summary: "Modify".into(),
+                selected: true,
+            }],
+        },
+        Item::Rights {
+            columns: vec!["Allow".into(), "Deny".into()],
+            rows: vec![(
+                "Write".into(),
+                Right::Write,
+                [right(Tri::On), right(Tri::Mixed)],
+            )],
+        },
+        Item::AddAccount,
+        Item::Buttons(vec![(Press::Unblock, "Unblock".into(), enabled)]),
+    ];
+    let (_dir, fixture) = fixture(&["a"]);
+    let mut harness = Harness::builder().with_size([480.0, 600.0]).build_ui_state(
+        |ui, (f, items): &mut (Fixture, Vec<Item>)| {
+            super::rows::show(ui, items, &mut f.window.properties);
+        },
+        (fixture, items),
+    );
+    harness.run();
+    harness
+}
+
+#[test]
+fn windows_rows_are_labelled_and_follow_their_enabled_state() {
+    for enabled in [true, false] {
+        let mut harness = windows_rows(enabled);
+        for name in ["Hidden", "Write Allow", "Write Deny"] {
+            let node = harness.get_by_role_and_label(Role::CheckBox, name);
+            assert_eq!(node.accesskit_node().is_disabled(), !enabled, "{name}");
+            node.click();
+        }
+        let unblock = harness.get_by_role_and_label(Role::Button, "Unblock");
+        assert_eq!(unblock.accesskit_node().is_disabled(), !enabled);
+        harness.get_by_label_contains("sam").click();
+        harness
+            .get_by_role_and_label(Role::Button, t("props.sec.add"))
+            .click();
+        harness.run();
+        assert!(harness.query_by_label(t("props.sec.add_label")).is_some());
     }
 }

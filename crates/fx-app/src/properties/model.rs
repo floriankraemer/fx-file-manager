@@ -1,5 +1,8 @@
 //! What the Properties window shows. The same rows are drawn on screen and written by "Copy all".
 
+use fx_core::meta::{Right, Sid};
+use std::borrow::Cow;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TabKind {
     General,
@@ -39,6 +42,35 @@ pub enum Tri {
     On,
     /// The selected entries differ.
     Mixed,
+}
+
+/// One account of an access list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccountRow {
+    pub sid: Sid,
+    pub name: String,
+    /// Its widest right, e.g. "Modify".
+    pub summary: String,
+    pub selected: bool,
+}
+
+/// An allow or deny box of a Windows right.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RightBox {
+    pub state: Tri,
+    /// False when it is inherited or nothing can be changed.
+    pub enabled: bool,
+}
+
+/// A button among the rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Press {
+    /// Removes the shown account.
+    Remove,
+    /// The security dialog of the system.
+    Advanced,
+    /// Removes the download mark.
+    Unblock,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -90,6 +122,23 @@ pub enum Item {
         checked: bool,
         enabled: bool,
     },
+    /// Windows file attributes, each with whether it can be changed.
+    Attributes {
+        checks: Vec<(String, Check, bool)>,
+    },
+    /// The accounts of an access list; choosing one shows its rights.
+    Accounts {
+        rows: Vec<AccountRow>,
+    },
+    /// Allow and deny boxes per right.
+    Rights {
+        columns: Vec<String>,
+        rows: Vec<(String, Right, [RightBox; 2])>,
+    },
+    /// The field that names an account to add.
+    AddAccount,
+    /// Each with its text and whether it can be pressed.
+    Buttons(Vec<(Press, String, bool)>),
 }
 
 pub(crate) fn heading(key: &'static str) -> Item {
@@ -122,18 +171,48 @@ pub(crate) fn row(label: impl Into<String>, value: impl Into<String>) -> Item {
     }
 }
 
+/// Label and value of one line of "Copy all".
+type Line<'a> = (Cow<'a, str>, Cow<'a, str>);
+
+fn line<'a>(label: &'a str, value: &'a str) -> Line<'a> {
+    (label.into(), value.into())
+}
+
+/// The names of the ticked boxes, and those on which the entries differ.
+fn ticked(checks: &[(String, Check, bool)]) -> Line<'_> {
+    let named = checks
+        .iter()
+        .filter_map(|(name, check, _)| match check.state {
+            Tri::On => Some(name.clone()),
+            Tri::Mixed => Some(format!("{name} {}", crate::t("props.mixed"))),
+            Tri::Off => None,
+        });
+    let text = named.collect::<Vec<_>>().join(", ");
+    let text = if text.is_empty() {
+        "—".to_owned()
+    } else {
+        text
+    };
+    (crate::t("props.attributes").into(), text.into())
+}
+
 impl Item {
-    /// Label and value of rows that carry text.
-    fn text_pair(&self) -> Option<(&str, &str)> {
+    /// What "Copy all" writes for the row.
+    fn lines(&self) -> Vec<Line<'_>> {
         match self {
             Self::Name { label, value }
             | Self::Value { label, value, .. }
-            | Self::Choice { label, value, .. } => Some((label, value)),
+            | Self::Choice { label, value, .. } => vec![line(label, value)],
             Self::Octal { label, value, .. } if value.is_empty() => {
-                Some((label, crate::t("props.mixed")))
+                vec![line(label, crate::t("props.mixed"))]
             }
-            Self::Octal { label, value, .. } => Some((label, value)),
-            _ => None,
+            Self::Octal { label, value, .. } => vec![line(label, value)],
+            Self::Attributes { checks } => vec![ticked(checks)],
+            Self::Accounts { rows } => rows
+                .iter()
+                .map(|row| line(&row.name, &row.summary))
+                .collect(),
+            _ => Vec::new(),
         }
     }
 }
@@ -141,12 +220,8 @@ impl Item {
 /// Every tab as plain text with the values in one column.
 // ponytail: aligned by character count, so wide CJK labels drift; measure display width if that matters.
 pub fn as_text(title: &str, tabs: &[Tab]) -> String {
-    let pairs = || {
-        tabs.iter()
-            .flat_map(|t| &t.items)
-            .filter_map(Item::text_pair)
-    };
-    let width = pairs()
+    let all = || tabs.iter().flat_map(|t| &t.items).flat_map(Item::lines);
+    let width = all()
         .map(|(label, _)| label.chars().count())
         .max()
         .unwrap_or(0)
@@ -155,9 +230,9 @@ pub fn as_text(title: &str, tabs: &[Tab]) -> String {
     for tab in tabs {
         lines.push(String::new());
         lines.push(format!("[{}]", tab.kind.label()));
-        let rows = tab.items.iter().filter_map(Item::text_pair);
+        let rows = tab.items.iter().flat_map(Item::lines);
         lines.extend(
-            rows.map(|(label, value)| format!("{:<width$}{}", one_line(label), one_line(value))),
+            rows.map(|(label, value)| format!("{:<width$}{}", one_line(&label), one_line(&value))),
         );
     }
     lines.join("\n")

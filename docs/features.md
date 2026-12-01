@@ -177,6 +177,7 @@ It does not block the file window, several can be open, and asking for the same 
 
 - General: name (editable), type, location, size, dates and volume; for a folder, size and contents are counted in the background.
 - Permissions (Linux and macOS): owner, group, access bits and special bits, the access control list (read-only), and on Linux the security context.
+- Security (Windows): see below.
 - Details (one item only): inode, device, mount options and extended attributes; macOS shows fewer facts.
 
 Permissions can be changed by their owner (or root).
@@ -186,6 +187,14 @@ With several entries a differing box shows as mixed, and only the boxes you chan
 For folders, the changes can also go to everything inside after a confirmation.
 Symbolic links are never followed, and entries that could not be changed are counted and the first one is named.
 The tab says why when it is read-only: someone else's entry, a symbolic link, or a file system that does not store permissions.
+
+On Windows, General also shows the size on disk and the attributes read-only, hidden, system (fixed), archive and not indexed.
+The Security tab lists the owner and the users and groups of the access list.
+Basic rights can be allowed or denied for the chosen account, inherited ones are shown but fixed, and accounts can be added by name or removed.
+"Replace permissions on everything inside" drops the own entries of everything in a folder after a confirmation, without following links or junctions.
+Without the right to change permissions the tab is read-only, and "Advanced" opens the Windows dialog.
+Details shows the file ID, volume, hard links, short name, version info of programs and libraries, and alternate data streams, where "Unblock" removes the download mark at once.
+Digital signatures are not shown.
 
 Click a row, or press Enter while it is focused, to copy its value.
 "Copy all" copies every tab as aligned text.

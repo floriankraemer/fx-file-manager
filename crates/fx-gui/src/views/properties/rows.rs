@@ -3,10 +3,10 @@
 use crate::theme;
 use crate::views::icons::{self, Glyph};
 use eframe::egui::{
-    Align, Checkbox, ComboBox, CursorIcon, Frame, Grid, Key, Label, Layout, Rect, RichText, Role,
-    Sense, Shape, Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2,
+    Align, Button, Checkbox, ComboBox, CursorIcon, Frame, Grid, Key, Label, Layout, Rect, RichText,
+    Role, Sense, Shape, Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2,
 };
-use fx_app::{Check, Item, Properties, Tri, t};
+use fx_app::{AccountRow, Check, Item, Press, Properties, Right, RightBox, Sid, Tri, t};
 
 /// Wide enough for the longer translations of the labels.
 const LABEL_WIDTH: f32 = 150.0;
@@ -76,6 +76,27 @@ fn row(ui: &mut Ui, item: &Item, properties: &mut Properties) -> Option<String> 
         } => {
             if let Some(on) = toggle(ui, label, *checked, *enabled) {
                 properties.set_recursive(on);
+            }
+        }
+        Item::Attributes { checks } => {
+            if let Some(bit) = attributes(ui, checks) {
+                properties.toggle_attribute(bit);
+            }
+        }
+        Item::Accounts { rows } => {
+            if let Some(sid) = accounts(ui, rows) {
+                properties.select_account(&sid);
+            }
+        }
+        Item::Rights { columns, rows } => {
+            if let Some((right, allow)) = rights(ui, columns, rows) {
+                properties.toggle_right(right, allow);
+            }
+        }
+        Item::AddAccount => add_account(ui, properties),
+        Item::Buttons(list) => {
+            if let Some(press) = buttons(ui, list) {
+                properties.press(press);
             }
         }
     }
@@ -296,4 +317,104 @@ fn toggle(ui: &mut Ui, label: &str, checked: bool, enabled: bool) -> Option<bool
     ui.add_space(8.0);
     let response = ui.add_enabled(enabled, Checkbox::new(&mut on, label));
     response.changed().then_some(on)
+}
+
+fn attributes(ui: &mut Ui, checks: &[(String, Check, bool)]) -> Option<u32> {
+    ui.horizontal_wrapped(|ui| {
+        let mut clicked = None;
+        for (name, check, enabled) in checks {
+            if state_box(ui, check.state, name, name, *enabled) {
+                clicked = Some(check.bit);
+            }
+        }
+        clicked
+    })
+    .inner
+}
+
+/// One selectable line per account. Returns the account clicked.
+fn accounts(ui: &mut Ui, rows: &[AccountRow]) -> Option<Sid> {
+    let mut clicked = None;
+    for row in rows {
+        let button = Button::selectable(row.selected, row.name.as_str())
+            .right_text(RichText::new(&row.summary).color(theme::dim()))
+            .truncate()
+            .min_size(vec2(ui.available_width(), 0.0));
+        if ui.add(button).clicked() {
+            clicked = Some(row.sid.clone());
+        }
+    }
+    clicked
+}
+
+/// Returns the right whose box was clicked, and whether it was the allow box.
+fn rights(
+    ui: &mut Ui,
+    columns: &[String],
+    rows: &[(String, Right, [RightBox; 2])],
+) -> Option<(Right, bool)> {
+    let grid = Grid::new("rights")
+        .num_columns(columns.len() + 1)
+        .min_col_width(72.0)
+        .striped(true);
+    grid.show(ui, |ui| {
+        ui.label("");
+        for column in columns {
+            ui.label(RichText::new(column).color(theme::dim()));
+        }
+        ui.end_row();
+        let mut clicked = None;
+        for (name, right, boxes) in rows {
+            let allow = rights_row(ui, columns, name, boxes);
+            clicked = allow.map(|allow| (*right, allow)).or(clicked);
+        }
+        clicked
+    })
+    .inner
+}
+
+/// The first box of a row allows, the second denies.
+fn rights_row(ui: &mut Ui, columns: &[String], name: &str, boxes: &[RightBox; 2]) -> Option<bool> {
+    ui.label(name);
+    let mut clicked = None;
+    for ((column, right), allow) in columns.iter().zip(boxes).zip([true, false]) {
+        let spoken = format!("{name} {column}");
+        if state_box(ui, right.state, "", &spoken, right.enabled) {
+            clicked = Some(allow);
+        }
+    }
+    ui.end_row();
+    clicked
+}
+
+fn add_account(ui: &mut Ui, properties: &mut Properties) {
+    let mut add = false;
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        let label = label_cell(ui, t("props.sec.add_label"));
+        let field = TextEdit::singleline(properties.account_draft()).desired_width(CHOICE_WIDTH);
+        let response = ui.add(field).labelled_by(label.id);
+        let entered = response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        add = ui.button(t("props.sec.add")).clicked() || entered;
+    });
+    if let Some(error) = properties.account_error() {
+        ui.colored_label(theme::error(), error);
+    }
+    if add {
+        properties.add_account();
+    }
+}
+
+fn buttons(ui: &mut Ui, list: &[(Press, String, bool)]) -> Option<Press> {
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        let mut clicked = None;
+        for (press, text, enabled) in list {
+            if ui.add_enabled(*enabled, Button::new(text)).clicked() {
+                clicked = Some(*press);
+            }
+        }
+        clicked
+    })
+    .inner
 }
