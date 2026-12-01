@@ -1,0 +1,148 @@
+//! Writes mode bits and group on Linux and macOS. Symlinks are never followed.
+
+use super::{ApplyReport, PERMISSION_BITS, PermissionChange};
+use crate::walk::WalkControl;
+use rustix::fd::{AsRawFd, BorrowedFd, OwnedFd};
+use rustix::fs::{AtFlags, CWD, Dir, FileType, Gid, Mode, OFlags, Stat, chownat, openat, statat};
+use std::ffi::{CStr, CString, OsStr};
+use std::io;
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+
+/// Applies `change` to `paths`, collecting failures instead of stopping at them.
+pub fn apply_permissions(
+    paths: &[PathBuf],
+    change: &PermissionChange,
+    control: &WalkControl,
+) -> ApplyReport {
+    let mut run = Run {
+        change: *change,
+        control,
+        report: ApplyReport::default(),
+    };
+    for path in paths {
+        match CString::new(path.as_os_str().as_bytes()) {
+            Ok(name) => run.entry(CWD, &name, path),
+            Err(err) => run.report.fail(path.clone(), err.into()),
+        }
+    }
+    run.report
+}
+
+struct Run<'a> {
+    change: PermissionChange,
+    control: &'a WalkControl,
+    report: ApplyReport,
+}
+
+impl Run<'_> {
+    /// `name` is looked up in `dir`; `path` only names it in reports.
+    fn entry(&mut self, dir: BorrowedFd<'_>, name: &CStr, path: &Path) {
+        if self.control.is_cancelled() {
+            return;
+        }
+        let stat = match statat(dir, name, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(stat) => stat,
+            Err(err) => return self.report.fail(path.to_path_buf(), err.into()),
+        };
+        if self.change.recursive && file_type(&stat) == FileType::Directory {
+            self.grant(dir, name, &stat);
+            self.inside(dir, name, path);
+        }
+        match self.write(dir, name, &stat) {
+            Ok(true) => self.report.changed += 1,
+            Ok(false) => {}
+            Err(err) => self.report.fail(path.to_path_buf(), err),
+        }
+    }
+
+    /// Adds the new bits before entering a folder, so that granting access to a locked one works.
+    /// Bits are only taken away after its content is done.
+    fn grant(&self, dir: BorrowedFd<'_>, name: &CStr, stat: &Stat) {
+        let mode = mode_of(stat);
+        if mode | self.change.mode.set != mode {
+            // A refusal shows up again, and is reported, when the final mode is written.
+            let _ = chmod(dir, name, mode | self.change.mode.set);
+        }
+    }
+
+    // ponytail: one open folder per level; a tree deeper than the descriptor limit reports failures.
+    fn inside(&mut self, dir: BorrowedFd<'_>, name: &CStr, path: &Path) {
+        let (folder, names) = match open_folder(dir, name) {
+            Ok(opened) => opened,
+            Err(err) => return self.report.fail(path.to_path_buf(), err),
+        };
+        for child in names {
+            let child_path = path.join(OsStr::from_bytes(child.as_bytes()));
+            self.entry(rustix::fd::AsFd::as_fd(&folder), &child, &child_path);
+        }
+    }
+
+    /// Returns false when the entry already is as asked.
+    fn write(&self, dir: BorrowedFd<'_>, name: &CStr, stat: &Stat) -> io::Result<bool> {
+        let mode = mode_of(stat);
+        let group = self.change.group.filter(|&gid| gid != stat.st_gid);
+        let wanted = self.change.mode.apply(mode);
+        // A symlink has no mode of its own, and writing it would reach for the target.
+        let link = file_type(stat) == FileType::Symlink;
+        // Changing the group drops set-id bits, so a mode change is written again after it.
+        let rewrite = group.is_some() && !self.change.mode.is_empty();
+        let write_mode = !link && (wanted != mode || rewrite);
+        if let Some(gid) = group {
+            let gid = Some(Gid::from_raw(gid));
+            chownat(dir, name, None, gid, AtFlags::SYMLINK_NOFOLLOW)?;
+        }
+        if write_mode {
+            chmod(dir, name, wanted)?;
+        }
+        Ok(group.is_some() || write_mode)
+    }
+}
+
+fn file_type(stat: &Stat) -> FileType {
+    FileType::from_raw_mode(stat.st_mode)
+}
+
+fn mode_of(stat: &Stat) -> u32 {
+    widen(stat.st_mode) & PERMISSION_BITS
+}
+
+/// `st_mode` is narrower than 32 bits on macOS.
+fn widen(mode: impl Into<u32>) -> u32 {
+    mode.into()
+}
+
+/// `fchmodat` that refuses symlinks, which rustix does not offer on Linux.
+fn chmod(dir: BorrowedFd<'_>, name: &CStr, mode: u32) -> io::Result<()> {
+    // SAFETY: `dir` is an open descriptor (or `AT_FDCWD`) and `name` is NUL-terminated;
+    // both outlive the call, which keeps no pointer.
+    let code = unsafe {
+        libc::fchmodat(
+            dir.as_raw_fd(),
+            name.as_ptr(),
+            mode as libc::mode_t,
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    };
+    match code {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
+/// The folder and the names in it. A symlink put in its place meanwhile is refused.
+fn open_folder(dir: BorrowedFd<'_>, name: &CStr) -> io::Result<(OwnedFd, Vec<CString>)> {
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let folder = openat(dir, name, flags, Mode::empty())?;
+    let mut names = Vec::new();
+    for entry in Dir::read_from(&folder)? {
+        let name = entry?.file_name().to_owned();
+        if !matches!(name.as_bytes(), b"." | b"..") {
+            names.push(name);
+        }
+    }
+    Ok((folder, names))
+}
+
+#[cfg(test)]
+mod tests;

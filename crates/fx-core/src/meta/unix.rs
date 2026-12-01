@@ -1,6 +1,6 @@
 //! Owner, group, mode and free space on Linux and macOS.
 
-use super::{Space, UnixMeta};
+use super::{Identity, Space, UnixMeta};
 use std::ffi::{CStr, c_char};
 use std::fs::Metadata;
 use std::mem::MaybeUninit;
@@ -22,6 +22,19 @@ pub(super) fn describe(meta: &Metadata) -> UnixMeta {
         inode: meta.ino(),
         links: meta.nlink(),
         block_size: meta.blksize(),
+    }
+}
+
+pub(super) fn identity() -> Identity {
+    let mut gids = vec![rustix::process::getegid().as_raw()];
+    // Without the list the effective group alone is still right.
+    let others = rustix::process::getgroups().unwrap_or_default();
+    gids.extend(others.iter().map(|gid| gid.as_raw()));
+    gids.sort_unstable();
+    gids.dedup();
+    Identity {
+        uid: rustix::process::geteuid().as_raw(),
+        groups: gids.into_iter().map(|id| (id, group_name(id))).collect(),
     }
 }
 
@@ -92,6 +105,17 @@ mod tests {
         assert!(group_name(0).is_some_and(|name| !name.is_empty()));
         assert_eq!(user_name(u32::MAX - 7), None);
         assert_eq!(group_name(u32::MAX - 7), None);
+    }
+
+    #[test]
+    fn the_identity_is_the_effective_user_and_their_groups() {
+        let identity = identity();
+        let egid = rustix::process::getegid().as_raw();
+        assert_eq!(identity.uid, rustix::process::geteuid().as_raw());
+        assert!(identity.groups.iter().any(|(id, _)| *id == egid));
+        assert!(identity.groups.is_sorted_by(|a, b| a.0 < b.0));
+        let named = |(id, name): &(u32, Option<String>)| *name == group_name(*id);
+        assert!(identity.groups.iter().all(named));
     }
 
     #[test]

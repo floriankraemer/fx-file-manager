@@ -2,7 +2,12 @@
 //! Nothing here follows a final symlink or needs more rights than the user has.
 
 mod acl;
+mod change;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod chmod;
 mod filetype;
+#[cfg(target_os = "macos")]
+mod macos_acl;
 mod measure;
 mod mode;
 mod mounts;
@@ -13,7 +18,12 @@ mod windows;
 #[cfg(target_os = "linux")]
 mod xattrs;
 
-pub use acl::{AclRow, AclWho, RawAcl, parse_posix_acl};
+pub use acl::{AclRow, AclWho, RawAcl, parse_macos_acl, parse_posix_acl};
+pub use change::{
+    ApplyReport, Identity, ModeChange, PERMISSION_BITS, PermissionChange, parse_octal,
+};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub use chmod::apply_permissions;
 pub use filetype::{Globs, XdgDirs};
 pub use measure::{Tally, measure};
 pub use mode::{octal, symbolic};
@@ -41,7 +51,7 @@ pub struct EntryMeta {
     pub volume: Volume,
     /// User extended attributes (Linux).
     pub xattrs: Vec<Xattr>,
-    /// Entries of the access control list beyond the permission bits (Linux).
+    /// Entries of the access control list beyond the permission bits (Linux, macOS).
     pub acl: Vec<AclRow>,
     pub selinux: Option<String>,
 }
@@ -210,7 +220,31 @@ fn add_attributes(path: &Path, entry: &mut EntryMeta) {
 }
 
 #[cfg(target_os = "macos")]
-fn add_attributes(_path: &Path, _entry: &mut EntryMeta) {}
+fn add_attributes(path: &Path, entry: &mut EntryMeta) {
+    entry.acl = macos_acl::read(path);
+}
+
+/// The user and their own groups; empty where there are no Unix permissions.
+pub fn identity() -> Identity {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    return unix::identity();
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    Identity::default()
+}
+
+/// There are no Unix permissions to write here.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+pub fn apply_permissions(
+    paths: &[PathBuf],
+    _change: &PermissionChange,
+    _control: &crate::WalkControl,
+) -> ApplyReport {
+    let mut report = ApplyReport::default();
+    for path in paths {
+        report.fail(path.clone(), io::ErrorKind::Unsupported.into());
+    }
+    report
+}
 
 #[cfg(test)]
 mod tests;

@@ -1,4 +1,4 @@
-//! POSIX access control lists as Linux stores them in `system.posix_acl_*` attributes.
+//! Access control lists: Linux `system.posix_acl_*` attributes and the text macOS prints.
 
 const VERSION: u32 = 2;
 const ENTRY: usize = 8;
@@ -66,6 +66,25 @@ pub fn parse_posix_acl(bytes: &[u8], default: bool) -> Option<Vec<RawAcl>> {
         .map(|entry| parse_entry(entry, default))
         .collect();
     Some(parsed?.into_iter().flatten().collect())
+}
+
+/// The rows of `acl_to_text` on macOS: `tag:uuid:name:id:verdict[,flags]:permissions`.
+/// The header and lines that do not look like entries are skipped.
+pub fn parse_macos_acl(text: &str) -> Vec<AclRow> {
+    text.lines().filter_map(parse_macos_entry).collect()
+}
+
+fn parse_macos_entry(line: &str) -> Option<AclRow> {
+    let fields: Vec<&str> = line.split(':').collect();
+    let [tag, _uuid, name, id, verdict, permissions] = fields[..] else {
+        return None;
+    };
+    let name = if name.is_empty() { id } else { name };
+    let verdict = verdict.split(',').next()?;
+    Some(AclRow {
+        who: format!("{tag}:{name}"),
+        perms: format!("{verdict} {}", permissions.replace(',', ", ")),
+    })
 }
 
 /// `Ok(None)` for the base entries the permission bits already show.
@@ -136,6 +155,39 @@ mod tests {
         assert_eq!(parse_posix_acl(&truncated, false), None);
         assert_eq!(parse_posix_acl(&acl(2, &[(0x40, 6, 1)]), false), None);
         assert_eq!(parse_posix_acl(&acl(2, &[]), false), Some(Vec::new()));
+    }
+
+    #[test]
+    fn macos_entries_show_who_and_what() {
+        let text = "!#acl 1\n\
+            group:ABCDEFAB-0000:everyone:12:deny:delete\n\
+            user:FFFFEEEE-0000:sam:501:allow,file_inherit:read,list,search\n\
+            user:FFFFEEEE-0001::502:allow:write\n";
+        let rows: Vec<_> = parse_macos_acl(text)
+            .into_iter()
+            .map(|row| format!("{}|{}", row.who, row.perms))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                "group:everyone|deny delete",
+                "user:sam|allow read, list, search",
+                "user:502|allow write"
+            ]
+        );
+    }
+
+    #[test]
+    fn text_that_is_not_a_macos_acl_has_no_rows() {
+        for text in [
+            "",
+            "!#acl 1",
+            "user:a:b:1:allow",
+            "a:b:c:d:e:f:g",
+            "garbage",
+        ] {
+            assert!(parse_macos_acl(text).is_empty(), "{text}");
+        }
     }
 
     #[test]
