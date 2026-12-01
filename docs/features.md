@@ -175,11 +175,15 @@ Items go to the Trash by default.
 Alt+Enter, or "Properties" in the context menu, opens a window of its own for the selection.
 It does not block the file window, several can be open, and asking for the same selection again focuses the open one.
 
+![General tab of the Properties window](images/features/properties-general.png)
+
 - General: name (editable), type, location, size, dates and volume; for a folder, size and contents are counted in the background.
 - Permissions (Linux and macOS): owner, group, access bits and special bits, the access control list (read-only), and on Linux the security context.
 - Security (Windows): see below.
 - Sharing (one folder only): who else can reach the folder over the network; see below.
 - Details (one item only): inode, device, mount options and extended attributes; macOS is described below.
+
+![Permissions tab with owner, group, access and special bits](images/features/properties-permissions.png)
 
 Permissions can be changed by their owner (or root).
 Boxes and the octal field stay in step, and the group can be set to one of your own groups.
@@ -203,8 +207,10 @@ Details shows the volume, the uniform type identifier, where a file was download
 "Remove quarantine" takes effect at once.
 "Hide extension" is not offered.
 
-On Linux, the Sharing tab edits Samba usershares (`net usershare`): sharing on or off, name, comment, and who has read-only, full or denied access.
+On Linux, the Sharing tab (shown for a single folder) edits Samba usershares (`net usershare`): sharing on or off, name, comment, and who has read-only, full or denied access.
 Guest access is offered only where Samba allows it, and the network paths of a share can be copied.
+![Sharing tab](images/features/properties-sharing.png)
+
 Without Samba or the right to share, the tab shows the commands to install it, join the `sambashare` group and set a Samba password; fx never runs them.
 "Also grant the folder permissions these users need" is off by default and asks first.
 It adds read and enter access (plus write for full control) for the group and others of that folder only, not of its parents, and only after the share was written.
@@ -215,6 +221,8 @@ Reopen the window to see changes made there.
 Click a row, or press Enter while it is focused, to copy its value.
 "Copy all" copies every tab as aligned text.
 Several selected items show a combined summary, with "(mixed)" where they differ.
+
+![Properties of two selected files](images/features/properties-several.png)
 
 ### Copy, cut and paste
 
@@ -275,42 +283,115 @@ A notice appears before the first search from a filesystem root.
 ## Themes
 
 27 themes are [built in](themes.md#built-in-themes), including popular editor color schemes, and you can [write your own](themes.md).
-Some of them are shown here.
+All of them are shown here.
 
 ### Nord Dark
-
 
 ![Nord Dark theme](images/features/theme-nord-dark.png)
 
 ### Nord Light
 
-
 ![Nord Light theme](images/features/theme-nord-light.png)
 
 ### Solarized Dark
-
 
 ![Solarized Dark theme](images/features/theme-solarized-dark.png)
 
 ### Solarized Light
 
-
 ![Solarized Light theme](images/features/theme-solarized-light.png)
 
 ### Dracula
-
 
 ![Dracula theme](images/features/theme-dracula.png)
 
 ### Gruvbox Dark
 
-
 ![Gruvbox Dark theme](images/features/theme-gruvbox-dark.png)
 
 ### High Contrast
 
-
 ![High Contrast theme](images/features/theme-high-contrast.png)
+
+### VS Code Dark
+
+![VS Code Dark theme](images/features/theme-vscode-dark.png)
+
+### VS Code Light
+
+![VS Code Light theme](images/features/theme-vscode-light.png)
+
+### One Dark
+
+![One Dark theme](images/features/theme-one-dark.png)
+
+### One Light
+
+![One Light theme](images/features/theme-one-light.png)
+
+### GitHub Dark
+
+![GitHub Dark theme](images/features/theme-github-dark.png)
+
+### GitHub Light
+
+![GitHub Light theme](images/features/theme-github-light.png)
+
+### Monokai
+
+![Monokai theme](images/features/theme-monokai.png)
+
+### Tokyo Night
+
+![Tokyo Night theme](images/features/theme-tokyo-night.png)
+
+### Catppuccin Mocha
+
+![Catppuccin Mocha theme](images/features/theme-catppuccin-mocha.png)
+
+### Catppuccin Latte
+
+![Catppuccin Latte theme](images/features/theme-catppuccin-latte.png)
+
+### Night Owl
+
+![Night Owl theme](images/features/theme-night-owl.png)
+
+### Cobalt2
+
+![Cobalt2 theme](images/features/theme-cobalt2.png)
+
+### SynthWave '84
+
+![SynthWave '84 theme](images/features/theme-synthwave-84.png)
+
+### Material Palenight
+
+![Material Palenight theme](images/features/theme-palenight.png)
+
+### Ayu Mirage
+
+![Ayu Mirage theme](images/features/theme-ayu-mirage.png)
+
+### Rosé Pine
+
+![Rosé Pine theme](images/features/theme-rose-pine.png)
+
+### Rosé Pine Dawn
+
+![Rosé Pine Dawn theme](images/features/theme-rose-pine-dawn.png)
+
+### Everforest Dark
+
+![Everforest Dark theme](images/features/theme-everforest-dark.png)
+
+### Kanagawa
+
+![Kanagawa theme](images/features/theme-kanagawa.png)
+
+### Gruvbox Light
+
+![Gruvbox Light theme](images/features/theme-gruvbox-light.png)
 
 ## Languages
 
