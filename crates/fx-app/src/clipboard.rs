@@ -37,13 +37,22 @@ impl FileClipboard {
         self.refresh();
     }
 
-    pub fn set(&mut self, files: ClipboardFiles) {
-        if let Some(system) = &mut self.system {
-            system.write(&files);
-        }
+    /// Without `share` the system clipboard is emptied, so other programs do not paste older files.
+    pub fn set(&mut self, files: ClipboardFiles, share: bool) {
+        self.publish(&files, share);
         let published = self.system_files();
         self.own = Some(Copied { files, published });
         self.has_files = true;
+    }
+
+    fn publish(&mut self, files: &ClipboardFiles, share: bool) {
+        let Some(system) = &mut self.system else {
+            return;
+        };
+        if !share {
+            return system.clear();
+        }
+        system.write(files);
     }
 
     pub fn contents(&mut self) -> Option<ClipboardFiles> {

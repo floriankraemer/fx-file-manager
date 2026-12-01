@@ -1,13 +1,14 @@
 //! Bookmarked folders and their background availability checks.
 
 use super::{Explorer, absolute};
+use crate::location::is_browsable;
 use crate::probe::timed;
 use crate::state::Bookmark;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
-/// Result of the background `is_dir` check of one bookmark.
+/// Result of the background folder check of one bookmark.
 pub(super) struct BookmarkChecked {
     path: PathBuf,
     available: bool,
@@ -107,6 +108,7 @@ impl Explorer {
 
     /// One short-lived thread per path, so a dead mount only stalls its own check.
     fn spawn_bookmark_checks(&mut self, paths: Vec<PathBuf>) {
+        let limits = self.settings.archive.limits();
         for path in paths {
             if !self.bookmark_checking.insert(path.clone()) {
                 log::debug!(
@@ -118,7 +120,8 @@ impl Explorer {
             let tx = self.bookmark_tx.clone();
             let wake = Arc::clone(&self.wake);
             thread::spawn(move || {
-                let available = timed("bookmark check", path.display(), || path.is_dir());
+                let check = || is_browsable(&path, limits);
+                let available = timed("bookmark check", path.display(), check);
                 let _ = tx.send(BookmarkChecked { path, available });
                 wake();
             });

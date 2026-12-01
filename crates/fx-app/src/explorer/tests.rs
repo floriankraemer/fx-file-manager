@@ -1491,7 +1491,7 @@ fn stale_preload_results_are_dropped() {
     });
     explorer.cancel_for_test();
     let stale = explorer.windows[0].preload_gen.load(Ordering::Acquire) - 1;
-    let listed = list_view(root.join("a"));
+    let listed = list_view(root.join("a"), Default::default());
     explorer
         .preload_tx
         .send(PreloadDone {

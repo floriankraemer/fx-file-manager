@@ -30,6 +30,8 @@ pub struct DirView {
     pub mtime: Option<SystemTime>,
     /// Wall-clock time when the listing started; compared with `mtime` to spot racy stamps.
     pub listed_at: SystemTime,
+    /// The archive file this folder is in, or is.
+    pub archive: Option<PathBuf>,
 }
 
 /// A directory mtime this close to the listing start may have been shared by a change we missed
@@ -87,6 +89,7 @@ impl DirView {
             total_file_bytes,
             mtime,
             listed_at,
+            archive: None,
         }
     }
 }

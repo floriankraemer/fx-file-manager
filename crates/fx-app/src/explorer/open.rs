@@ -1,8 +1,8 @@
 //! Opening the folder or file behind a row. The listing already knows most kinds; only a symlink needs its target checked, off the UI thread.
 
-use super::{Explorer, open_with_system};
+use super::Explorer;
 use crate::probe::timed;
-use fx_core::EntryKind;
+use fx_core::{ArchiveFormat, EntryKind};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,13 +23,31 @@ pub(super) struct OpenChecked {
 }
 
 impl Explorer {
-    /// Enters `path` when it is a folder (or a symlink to one); opens a file with the system handler.
+    /// Enters `path` when it is a folder or an archive (or a symlink to one); opens another file with the system handler.
     /// `kind` is what the listing said about it, so only a symlink or an unusual entry costs a background check.
     pub(super) fn open_path(&mut self, path: PathBuf, kind: EntryKind, target: OpenTarget) {
         match kind {
             EntryKind::Dir => self.enter(path, target),
-            EntryKind::File => open_file(&path, target),
+            _ if self.inside_archive(&path) => self.open_inside(&path, kind, target),
+            EntryKind::File if ArchiveFormat::from_path(&path).is_some() => {
+                self.enter(path, target);
+            }
+            EntryKind::File => self.open_file(&path, target),
             EntryKind::Symlink | EntryKind::Other => self.probe_open(path, target),
+        }
+    }
+
+    /// Links and special files in an archive are never extracted, so only files can be opened.
+    fn open_inside(&mut self, path: &Path, kind: EntryKind, target: OpenTarget) {
+        if self.refuse_unavailable(kind != EntryKind::File) || target == OpenTarget::NewTab {
+            return;
+        }
+        self.open_member(path);
+    }
+
+    fn open_file(&mut self, path: &Path, target: OpenTarget) {
+        if target == OpenTarget::ThisTab {
+            self.open_with_handler(path);
         }
     }
 
@@ -47,9 +65,7 @@ impl Explorer {
         let tx = self.open_tx.clone();
         let wake = Arc::clone(&self.wake);
         thread::spawn(move || {
-            let is_dir = timed("folder check", path.display(), || {
-                fs::metadata(&path).is_ok_and(|meta| meta.is_dir())
-            });
+            let is_dir = timed("folder check", path.display(), || is_enterable(&path));
             let _ = tx.send(OpenChecked {
                 generation,
                 path,
@@ -71,18 +87,15 @@ impl Explorer {
                 self.enter(checked.path, checked.target);
                 changed = true;
             } else {
-                open_file(&checked.path, checked.target);
+                self.open_file(&checked.path, checked.target);
             }
         }
         changed
     }
 }
 
-fn open_file(path: &Path, target: OpenTarget) {
-    if target == OpenTarget::NewTab {
-        return;
-    }
-    if let Err(err) = open_with_system(path) {
-        log::warn!("cannot open {}: {err}", path.display());
-    }
+fn is_enterable(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|meta| {
+        meta.is_dir() || (meta.is_file() && ArchiveFormat::from_path(path).is_some())
+    })
 }

@@ -25,10 +25,13 @@ impl Explorer {
     }
 
     /// Lets the user pick the application for the file at `row`; shows a notice when the system has no chooser.
-    pub fn open_with(&self, row: usize) {
+    pub fn open_with(&mut self, row: usize) {
         let Some(path) = self.entry_path(row) else {
             return;
         };
+        if self.refuse_unavailable(self.inside_archive(&path)) {
+            return;
+        }
         let tx = self.error_tx.clone();
         let wake = Arc::clone(&self.wake);
         open_with_chooser(&path, move || {
@@ -61,7 +64,7 @@ impl Explorer {
         Some(tab.path().join(tab.name_at(row)?))
     }
 
-    fn entry_kind(&self, row: usize) -> Option<EntryKind> {
+    pub(super) fn entry_kind(&self, row: usize) -> Option<EntryKind> {
         let tab = self.active();
         let LoadState::Loaded(view) = tab.state() else {
             return None;

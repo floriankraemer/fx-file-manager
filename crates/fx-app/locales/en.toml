@@ -11,6 +11,11 @@ help = "Help"
 about = "About fx"
 
 [cmd]
+extract_here = "Extract here"
+extract_to = "Extract to \"{name}/\""
+open_system = "Open with system handler"
+compress_zip = "Compress to {name}"
+compress = "Compress…"
 view = "View"
 open = "Open"
 open_new_tab = "Open in new tab"
@@ -100,6 +105,7 @@ months = "{n}mo"
 years = "{n}y"
 
 [button]
+compress = "Compress"
 ok = "OK"
 cancel = "Cancel"
 apply = "Apply"
@@ -109,6 +115,16 @@ create = "Create"
 rename = "Rename"
 delete_permanently = "Delete permanently"
 move_to_trash = "Move to Trash"
+
+[dialog.compress]
+title = "Compress"
+name = "Name"
+format = "Format"
+level = "Compression"
+level_store = "None"
+level_fast = "Fast"
+level_normal = "Normal"
+level_best = "Best"
 
 [dialog.delete]
 permanent_single = "Permanently delete \"{name}\"? This cannot be undone."
@@ -278,6 +294,9 @@ everforest-dark = "Everforest Dark"
 kanagawa = "Kanagawa"
 gruvbox-light = "Gruvbox Light"
 
+[archive]
+default_name = "Archive"
+
 [error]
 name_empty = "The name must not be empty"
 name_separator = "The name must not contain a path separator"
@@ -286,6 +305,13 @@ paste_into_self = "a folder cannot be pasted into itself"
 invalid_name = "invalid name"
 
 [notice]
+archive_read_only = "Archives are read-only"
+archive_unavailable = "Not available inside archives"
+open_failed = "Could not open {name}: {error}"
+extracted = "Extracted {name}"
+compressed = "Created {name}"
+extract_partial = "Problems while extracting {name}. {first}"
+compress_partial = "Problems while creating {name}. {first}"
 open_with_unavailable = "No application chooser is available. Install xdg-desktop-portal and a portal backend for your desktop."
 save_failed = "Could not save settings: {error}"
 keymap_ignored = "Ignored keymap entry: {entry}"
@@ -318,6 +344,10 @@ folder_created = "Created folder {name}"
 folder_failed = "Could not create folder {name}: {error}"
 
 [transfer]
+extracting = "Extracting {name} to {dest}"
+opening = "Opening {name}"
+compressing.one = "Compressing {n} item to {name}"
+compressing.other = "Compressing {n} items to {name}"
 copying.one = "Copying {n} item to {dest}"
 copying.other = "Copying {n} items to {dest}"
 moving.one = "Moving {n} item to {dest}"
@@ -416,6 +446,10 @@ clipboard = "Clipboard"
 application = "Application"
 
 [command]
+extract_here = "Extract here"
+extract_to_folder = "Extract to a new folder"
+compress_zip = "Compress to zip"
+compress = "Compress…"
 add_tab_to_new_group = "Add tab to new group"
 move_left = "Move selection left"
 move_right = "Move selection right"

@@ -6,7 +6,7 @@ use crate::action::Action;
 use crate::command::{Command, hint};
 use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{self, Modifiers, Sense, Ui};
-use fx_app::{DirView, Explorer, Tab, t};
+use fx_app::{DirView, Explorer, Tab, archive_folder_name, t, tr};
 use fx_core::EntryKind;
 use std::path::{Path, PathBuf};
 
@@ -47,9 +47,23 @@ pub(super) fn respond(
     }
     let is_dir = kind == EntryKind::Dir;
     resp.context_menu(|ui| {
+        let rows = if is_selected {
+            ctx.tab.selection()
+        } else {
+            vec![row]
+        };
+        let read_only = ctx.explorer.active_archive().is_some();
+        let is_archive = ctx.explorer.is_archive_row(row);
+        let extract_folder = match ctx.explorer.active_archive() {
+            Some(archive) => Some(folder_label(archive)),
+            None => is_archive.then(|| folder_label(Path::new(name))),
+        };
         let menu = RowMenu {
             row,
             is_dir,
+            is_archive,
+            extract_folder,
+            zip_name: (!read_only).then(|| ctx.explorer.quick_zip_name(&rows)),
             bookmarked: is_dir && ctx.explorer.is_bookmarked(&ctx.folder.join(name)),
             selected: if is_selected {
                 ctx.tab.selection_len()
@@ -57,6 +71,7 @@ pub(super) fn respond(
                 1
             },
             can_paste: ctx.can_paste,
+            read_only,
         };
         row_menu(ui, &menu, actions);
     });
@@ -96,8 +111,7 @@ fn drop_on_folder(resp: &egui::Response, folder: PathBuf) -> Option<(Vec<PathBuf
 pub(super) fn background(
     ui: &mut Ui,
     empty: egui::Rect,
-    show_hidden: bool,
-    can_paste: bool,
+    menu: BackgroundMenu,
     actions: &mut Vec<Action>,
 ) {
     if empty.height() <= 1.0 {
@@ -108,7 +122,15 @@ pub(super) fn background(
         ui.scope_id().with("entries-background"),
         Sense::click(),
     );
-    background.context_menu(|ui| background_menu(ui, show_hidden, can_paste, actions));
+    background.context_menu(|ui| background_menu(ui, &menu, actions));
+}
+
+/// What the background context menu offers.
+pub(super) struct BackgroundMenu {
+    pub(super) show_hidden: bool,
+    pub(super) can_paste: bool,
+    /// The archive being browsed.
+    pub(super) archive: Option<PathBuf>,
 }
 
 /// The part of the scroll area below the last entry.
@@ -155,7 +177,12 @@ fn start_drag(ui: &Ui, explorer: &mut Explorer, row: usize) {
         .iter()
         .filter_map(|&r| explorer.entry_path(r))
         .collect();
-    dnd::start(ui.ctx(), explorer.window(), paths);
+    let dragged = dnd::Dragged {
+        paths,
+        from: explorer.window(),
+        in_archive: explorer.active_archive().is_some(),
+    };
+    dnd::start(ui.ctx(), dragged);
 }
 
 /// What the entry context menu offers.
@@ -165,13 +192,38 @@ struct RowMenu {
     bookmarked: bool,
     selected: usize,
     can_paste: bool,
+    /// Inside an archive, where nothing can be changed.
+    read_only: bool,
+    /// The clicked entry is a file that opens as an archive.
+    is_archive: bool,
+    /// The folder "Extract to" would create; `None` when there is nothing to extract.
+    extract_folder: Option<String>,
+    zip_name: Option<String>,
+}
+
+fn folder_label(archive: &Path) -> String {
+    archive_folder_name(archive).to_string_lossy().into_owned()
 }
 
 fn row_menu(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     open_items(ui, menu, actions);
     ui.separator();
+    archive_items(ui, menu, actions);
     clipboard_items(ui, menu, actions);
     ui.separator();
+    if !menu.read_only {
+        change_items(ui, menu, actions);
+        ui.separator();
+    }
+    if menu::item(ui, t("cmd.copy_path"), "", true) {
+        actions.push(Action::CopyPath);
+    }
+    if !menu.read_only {
+        properties_item(ui, menu, actions);
+    }
+}
+
+fn change_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     if menu::item(
         ui,
         t("cmd.rename"),
@@ -183,10 +235,9 @@ fn row_menu(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     if menu::item(ui, t("cmd.delete"), &hint(Command::Delete), true) {
         actions.push(Action::Delete { permanent: false });
     }
-    ui.separator();
-    if menu::item(ui, t("cmd.copy_path"), "", true) {
-        actions.push(Action::CopyPath);
-    }
+}
+
+fn properties_item(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     let properties = hint(Command::Properties);
     if menu::item(ui, t("cmd.properties"), &properties, menu.selected == 1) {
         actions.push(Action::Properties);
@@ -197,16 +248,58 @@ fn open_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     if menu::item(ui, t("cmd.open"), "Enter", true) {
         actions.push(Action::Open(menu.row));
     }
-    if menu.is_dir && menu::item(ui, t("cmd.open_new_tab"), "", true) {
+    let enterable = menu.is_dir || (menu.is_archive && !menu.read_only);
+    if enterable && menu::item(ui, t("cmd.open_new_tab"), "", true) {
         actions.push(Action::OpenInNewTab(menu.row));
     }
-    if !menu.is_dir && menu::item(ui, t("cmd.open_with"), "", true) {
+    if !menu.is_dir && !menu.read_only && menu::item(ui, t("cmd.open_with"), "", true) {
         actions.push(Action::OpenWith(menu.row));
+    }
+    if menu.is_archive && menu::item(ui, t("cmd.open_system"), "", true) {
+        actions.push(Action::OpenInSystem(menu.row));
+    }
+}
+
+fn archive_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
+    if let Some(folder) = &menu.extract_folder {
+        extract_items(ui, folder, false, actions);
+    }
+    if let Some(name) = &menu.zip_name {
+        compress_items(ui, name, actions);
+    }
+    if menu.extract_folder.is_some() || menu.zip_name.is_some() {
+        ui.separator();
+    }
+}
+
+fn extract_items(ui: &mut Ui, folder: &str, whole: bool, actions: &mut Vec<Action>) {
+    if menu::item(ui, t("cmd.extract_here"), &hint(Command::ExtractHere), true) {
+        actions.push(Action::Extract {
+            to_folder: false,
+            whole,
+        });
+    }
+    let label = tr("cmd.extract_to", &[("name", folder)]);
+    if menu::item(ui, &label, &hint(Command::ExtractToFolder), true) {
+        actions.push(Action::Extract {
+            to_folder: true,
+            whole,
+        });
+    }
+}
+
+fn compress_items(ui: &mut Ui, zip_name: &str, actions: &mut Vec<Action>) {
+    let label = tr("cmd.compress_zip", &[("name", zip_name)]);
+    if menu::item(ui, &label, &hint(Command::CompressZip), true) {
+        actions.push(Action::CompressZip);
+    }
+    if menu::item(ui, t("cmd.compress"), &hint(Command::Compress), true) {
+        actions.push(Action::Compress);
     }
 }
 
 fn clipboard_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
-    if menu::item(ui, t("cmd.cut"), &hint(Command::Cut), true) {
+    if !menu.read_only && menu::item(ui, t("cmd.cut"), &hint(Command::Cut), true) {
         actions.push(Action::Cut);
     }
     if menu::item(ui, t("cmd.copy"), &hint(Command::Copy), true) {
@@ -215,7 +308,7 @@ fn clipboard_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     if !menu.is_dir {
         return;
     }
-    if menu::item(ui, t("cmd.paste_into"), "", menu.can_paste) {
+    if !menu.read_only && menu::item(ui, t("cmd.paste_into"), "", menu.can_paste) {
         actions.push(Action::PasteInto(menu.row));
     }
     let bookmark = if menu.bookmarked {
@@ -228,12 +321,10 @@ fn clipboard_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     }
 }
 
-fn background_menu(ui: &mut Ui, show_hidden: bool, can_paste: bool, actions: &mut Vec<Action>) {
-    if menu::item(ui, t("cmd.new_folder"), &hint(Command::NewFolder), true) {
-        actions.push(Action::NewFolder);
-    }
-    if menu::item(ui, t("cmd.paste"), &hint(Command::Paste), can_paste) {
-        actions.push(Action::Paste);
+fn background_menu(ui: &mut Ui, menu: &BackgroundMenu, actions: &mut Vec<Action>) {
+    match &menu.archive {
+        Some(archive) => extract_items(ui, &folder_label(archive), true, actions),
+        None => create_items(ui, menu.can_paste, actions),
     }
     if menu::item(ui, t("cmd.refresh"), &hint(Command::Refresh), true) {
         actions.push(Action::Refresh);
@@ -242,11 +333,20 @@ fn background_menu(ui: &mut Ui, show_hidden: bool, can_paste: bool, actions: &mu
         actions.push(Action::SelectAll);
     }
     ui.separator();
-    if menu::check(ui, t("settings.show_hidden"), show_hidden) {
-        actions.push(Action::SetShowHidden(!show_hidden));
+    if menu::check(ui, t("settings.show_hidden"), menu.show_hidden) {
+        actions.push(Action::SetShowHidden(!menu.show_hidden));
     }
     ui.separator();
     if menu::item(ui, t("cmd.settings"), &hint(Command::OpenSettings), true) {
         actions.push(Action::OpenSettings);
+    }
+}
+
+fn create_items(ui: &mut Ui, can_paste: bool, actions: &mut Vec<Action>) {
+    if menu::item(ui, t("cmd.new_folder"), &hint(Command::NewFolder), true) {
+        actions.push(Action::NewFolder);
+    }
+    if menu::item(ui, t("cmd.paste"), &hint(Command::Paste), can_paste) {
+        actions.push(Action::Paste);
     }
 }

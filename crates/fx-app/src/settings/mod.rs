@@ -1,5 +1,6 @@
 //! User settings as plain data, persisted as TOML in the platform config directory.
 
+mod archive;
 mod choices;
 mod columns;
 mod paths;
@@ -16,6 +17,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub use archive::ArchiveSettings;
 pub use choices::{
     ConflictChoice, DateFormat, Density, DragModifier, FolderOrder, GlobScopeChoice, ViewMode,
 };
@@ -99,6 +101,8 @@ pub struct Settings {
     pub list_column_widths: BTreeMap<ListColumn, f32>,
     /// Recursive search below the current folder.
     pub search: SearchSettings,
+    /// Extraction limits.
+    pub archive: ArchiveSettings,
 }
 
 impl Default for Settings {
@@ -135,6 +139,7 @@ impl Default for Settings {
             keymap: BTreeMap::new(),
             list_column_widths: BTreeMap::new(),
             search: SearchSettings::default(),
+            archive: ArchiveSettings::default(),
         }
     }
 }
@@ -328,6 +333,11 @@ mod tests {
                 glob_scope: GlobScopeChoice::RelativePath,
                 case_sensitive: true,
                 warn_root: false,
+            },
+            archive: ArchiveSettings {
+                max_total_gib: 2,
+                max_entries: 10,
+                max_ratio: 20,
             },
             keymap: BTreeMap::from([
                 (

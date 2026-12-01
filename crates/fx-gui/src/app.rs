@@ -177,6 +177,7 @@ impl App {
             Action::Delete { permanent } => self.delete_selection(index, permanent),
             Action::DeletePaths(paths) => self.delete(index, paths, false),
             Action::Properties => self.open_properties(index),
+            Action::Compress => self.open_dialog(index, Dialog::compress(&self.explorer)),
             Action::OpenSettings => self.open_settings(ctx, index),
             Action::NewWindow => self.new_window(ctx),
             Action::MoveGroupToNewWindow(group) => self.move_group_to_new_window(group),
@@ -292,6 +293,9 @@ impl App {
         if ex.search().is_some() && command::needs_folder_listing(command) {
             return false;
         }
+        if refused_in_archive(ex, command) {
+            return false;
+        }
         if let Some(action) = search::command_action(command, ex) {
             actions.push(Action::Search(action));
             return false;
@@ -371,6 +375,10 @@ fn command_action(command: Command) -> Option<Action> {
         Command::Paste => Action::Paste,
         Command::NewFolder => Action::NewFolder,
         Command::Properties => Action::Properties,
+        Command::ExtractHere => extract_selection(false),
+        Command::ExtractToFolder => extract_selection(true),
+        Command::CompressZip => Action::CompressZip,
+        Command::Compress => Action::Compress,
         Command::NewWindow => Action::NewWindow,
         Command::AddTabToNewGroup => Action::NewTabGroup,
         Command::OpenSettings => Action::OpenSettings,
@@ -379,6 +387,27 @@ fn command_action(command: Command) -> Option<Action> {
         Command::Exit => Action::Exit,
         _ => return None,
     })
+}
+
+fn extract_selection(to_folder: bool) -> Action {
+    Action::Extract {
+        to_folder,
+        whole: false,
+    }
+}
+
+/// With nothing in `rows`, an archive being browsed is extracted entirely.
+fn extract(ex: &mut Explorer, to_folder: bool, whole: bool) {
+    let rows = if whole {
+        Vec::new()
+    } else {
+        ex.active().selection()
+    };
+    if to_folder {
+        ex.extract_to_folder(&rows);
+    } else {
+        ex.extract_here(&rows);
+    }
 }
 
 /// Runs the commands that act on the explorer directly; `row` is how many entries a grid row holds.
@@ -418,6 +447,9 @@ fn dispatch_explorer(ctx: &Context, ex: &mut Explorer, action: Action) {
         Action::OpenInNewTab(row) => ex.open_in_new_tab(row),
         Action::ToggleBookmark(row) => toggle_bookmark(ex, row),
         Action::OpenWith(row) => ex.open_with(row),
+        Action::OpenInSystem(row) => ex.open_in_system(row),
+        Action::Extract { to_folder, whole } => extract(ex, to_folder, whole),
+        Action::CompressZip => ex.compress_to_zip(&ex.active().selection()),
         Action::CopyPath => copy_paths(ctx, ex),
         Action::Copy => ex.copy_to_clipboard(&ex.active().selection(), false),
         Action::Cut => ex.copy_to_clipboard(&ex.active().selection(), true),
@@ -746,7 +778,7 @@ impl App {
         let Some(dragged) = DragAndDrop::payload::<Dragged>(ctx) else {
             return;
         };
-        if dragged.from != self.windows[index].id {
+        if dragged.from != self.windows[index].id || dragged.in_archive {
             return;
         }
         let Some(pointer) = dnd::screen_pointer(ctx) else {
@@ -981,9 +1013,42 @@ impl eframe::App for App {
     }
 }
 
+/// Commands that would open a dialog or search bar inside an archive explain themselves instead.
+fn refused_in_archive(explorer: &mut Explorer, command: Command) -> bool {
+    if explorer.active_archive().is_none() || !command::opens_ui(command) {
+        return false;
+    }
+    match command {
+        Command::Search => explorer.explain_unavailable_in_archive(),
+        _ => explorer.explain_read_only(),
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortcuts_refused_in_an_archive_say_why() {
+        let (mut explorer, dir) = crate::test_support::archive_explorer("shortcuts");
+        assert!(!refused_in_archive(&mut explorer, Command::Delete));
+        explorer.navigate(dir.join("alpha.zip"));
+        crate::test_support::wait_for(&mut explorer, |e| e.active_archive().is_some());
+        while explorer.take_notice().is_some() {}
+        for (command, notice) in [
+            (Command::Rename, "notice.archive_read_only"),
+            (Command::Delete, "notice.archive_read_only"),
+            (Command::DeletePermanent, "notice.archive_read_only"),
+            (Command::NewFolder, "notice.archive_read_only"),
+            (Command::Search, "notice.archive_unavailable"),
+        ] {
+            assert!(refused_in_archive(&mut explorer, command));
+            let got = explorer.take_notice().map(|n| n.text);
+            assert_eq!(got.as_deref(), Some(fx_app::t(notice)), "{command:?}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn drops_on_the_strip_move_and_group_tabs() {

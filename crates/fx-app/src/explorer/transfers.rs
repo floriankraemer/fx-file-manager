@@ -2,6 +2,7 @@
 
 use super::Explorer;
 use crate::clipboard::{ClipboardFiles, SystemClipboard};
+use crate::jobs::{Finished, Work};
 use crate::ops::{NoticeKind, display_name};
 use crate::transfers::TransferInfo;
 use fx_core::{Op, Request, Resolution};
@@ -27,7 +28,13 @@ impl Explorer {
         if paths.is_empty() {
             return self.notify(NoticeKind::Error, crate::t("notice.nothing_selected"));
         }
-        self.clipboard.set(ClipboardFiles { paths, cut });
+        let archived = !self.archive_parents(&paths).is_empty();
+        if self.refuse_read_only(cut && archived) {
+            return;
+        }
+        // Paths inside an archive do not exist for other programs, so those stay inside fx.
+        let share = !archived;
+        self.clipboard.set(ClipboardFiles { paths, cut }, share);
     }
 
     pub fn can_paste(&self) -> bool {
@@ -41,6 +48,9 @@ impl Explorer {
             return;
         };
         let dest = folder.unwrap_or_else(|| self.active().path().to_path_buf());
+        if self.refuse_read_only(self.is_archive_location(&dest)) {
+            return;
+        }
         if cut {
             self.clipboard.spend();
         }
@@ -48,8 +58,22 @@ impl Explorer {
     }
 
     /// Copies (`copy = true`) or moves `sources` into the folder `dest` as a background transfer.
-    /// A move into the item's own folder does nothing.
+    /// A move into the item's own folder does nothing. Entries from inside an archive are always
+    /// extracted, which leaves the archive as it is; nothing can be dropped into one.
     pub fn drop_into(&mut self, sources: Vec<PathBuf>, dest: &Path, copy: bool) {
+        if self.refuse_read_only(self.is_archive_location(dest)) {
+            return;
+        }
+        let archived = self.archive_parents(&sources);
+        let (members, sources): (Vec<PathBuf>, Vec<PathBuf>) = sources
+            .into_iter()
+            .partition(|src| src.parent().is_some_and(|p| archived.contains(p)));
+        self.extract_into(&members, dest);
+        self.transfer_files(sources, dest, copy);
+        self.poll_transfers();
+    }
+
+    fn transfer_files(&mut self, sources: Vec<PathBuf>, dest: &Path, copy: bool) {
         let sources: Vec<PathBuf> = sources
             .into_iter()
             .filter(|src| copy || src.parent() != Some(dest))
@@ -69,11 +93,10 @@ impl Explorer {
             "transfer.moving"
         };
         let label = crate::tn(key, sources.len() as u64, &[("dest", &display_name(dest))]);
-        self.transfers.submit(req, label);
-        self.poll_transfers();
+        self.transfers.submit(Work::Copy(req), label);
     }
 
-    /// Copy and move jobs for a transfer panel, oldest first.
+    /// Copy, move and archive jobs for a transfer panel, oldest first.
     pub fn transfers(&self) -> Vec<TransferInfo> {
         self.transfers.infos()
     }
@@ -122,9 +145,12 @@ impl Explorer {
     }
 
     pub(super) fn poll_transfers(&mut self) -> bool {
-        let (outcomes, changed) = self.transfers.poll(&self.wake);
-        for outcome in outcomes {
-            self.apply_outcome(outcome);
+        let (finished, changed) = self.transfers.poll(&self.wake);
+        for done in finished {
+            match done {
+                Finished::Apply(outcome) => self.apply_outcome(outcome),
+                Finished::Open(file) => self.open_with_handler(&file),
+            }
         }
         changed
     }

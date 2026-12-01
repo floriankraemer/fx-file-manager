@@ -1,8 +1,9 @@
 //! Use case: detect storage, enumerate, enrich, sort.
 
+use crate::archive::Limits;
 use crate::listing::Listing;
 use crate::storage::{StorageKind, Strategy};
-use crate::{sort, sys};
+use crate::{archive, sort, sys};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::{fmt, io, thread};
@@ -22,6 +23,8 @@ pub struct ListOptions {
     pub backend: Backend,
     /// Overrides storage detection.
     pub storage: Option<StorageKind>,
+    /// What stops the listing of a hostile archive.
+    pub archive_limits: Limits,
 }
 
 impl Default for ListOptions {
@@ -31,6 +34,7 @@ impl Default for ListOptions {
             sort: true,
             backend: Backend::Native,
             storage: None,
+            archive_limits: Limits::default(),
         }
     }
 }
@@ -93,10 +97,13 @@ impl Error for ListError {
     }
 }
 
+/// Lists a folder, or a folder inside an archive (see [`crate::split_archive_path`]).
 pub fn list_dir(path: &Path, opts: &ListOptions) -> Result<Listed, ListError> {
+    let inside = archive::split(path);
+    let on_disk = inside.as_ref().map_or(path, |(file, _)| file);
     let storage = opts
         .storage
-        .unwrap_or_else(|| sys::native::detect_storage(path));
+        .unwrap_or_else(|| sys::native::detect_storage(on_disk));
     let cores = thread::available_parallelism().map_or(1, |n| n.get());
     let strategy = Strategy::for_kind(storage, cores);
 
@@ -105,7 +112,11 @@ pub fn list_dir(path: &Path, opts: &ListOptions) -> Result<Listed, ListError> {
         Backend::Native => sys::native::enumerate,
         Backend::Std => sys::std_fs::enumerate,
     };
-    enumerate(path, &strategy, opts.metadata, &mut listing).map_err(|e| ListError::new(path, e))?;
+    match &inside {
+        Some((file, inner)) => archive::fill(file, inner, opts.archive_limits, &mut listing),
+        None => enumerate(path, &strategy, opts.metadata, &mut listing),
+    }
+    .map_err(|e| ListError::new(path, e))?;
 
     listing.shrink_to_fit();
 

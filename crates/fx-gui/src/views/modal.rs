@@ -1,6 +1,9 @@
 //! Building blocks shared by every modal: the frame, its button row and the default-button focus.
 
-use eframe::egui::{self, Align, Context, Id, Layout, Modal, Ui};
+use eframe::egui::{
+    self, Align, Context, Id, Key, Layout, Modal, TextEdit, Ui,
+    text::{CCursor, CCursorRange},
+};
 
 const WIDTH: f32 = 380.0;
 
@@ -23,4 +26,34 @@ pub fn default_focus(ui: &Ui, response: &egui::Response) {
     if ui.memory(|m| m.focused().is_none()) {
         response.request_focus();
     }
+}
+
+/// A name field that grabs focus and pre-selects `select_chars` characters (all if `None`) when fresh.
+/// Returns true when Enter was pressed in it.
+pub fn name_field(
+    ui: &mut Ui,
+    text: &mut String,
+    fresh: &mut bool,
+    select_chars: Option<usize>,
+    label: Id,
+) -> bool {
+    let id = ui.make_persistent_id("name-field");
+    let mut out = TextEdit::singleline(text)
+        .id(id)
+        .desired_width(f32::INFINITY)
+        .show(ui);
+    let _ = out.response.response.clone().labelled_by(label);
+    if std::mem::take(fresh) {
+        out.response.request_focus();
+        let end = select_chars.unwrap_or_else(|| text.chars().count());
+        out.state
+            .cursor
+            .set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(end))));
+        out.state.store(ui.ctx(), id);
+    }
+    let submit = out.response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+    if submit {
+        out.response.request_focus();
+    }
+    submit
 }

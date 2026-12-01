@@ -8,6 +8,7 @@ use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{self, Align, Rect, ScrollArea, Sense, Ui, Vec2, pos2, vec2};
 use fx_app::{Explorer, MAX_ICON_SIZE, MIN_ICON_SIZE, ThumbKey};
 use std::ops::Range;
+use std::path::Path;
 
 const PAD: f32 = 4.0;
 const LABEL_ROWS: usize = 2;
@@ -100,13 +101,12 @@ pub fn show(
         let offset = scroll_offset(ui, &tiles, scroll_to_selection);
         body(ui, &tiles, offset, &mut out, actions)
     };
-    entries::background(
-        ui,
-        entries::below_content(&scroll),
+    let menu = entries::BackgroundMenu {
         show_hidden,
         can_paste,
-        actions,
-    );
+        archive: explorer.active_archive().map(Path::to_path_buf),
+    };
+    entries::background(ui, entries::below_content(&scroll), menu, actions);
     zoom(ui, scroll.inner_rect, icon_size, layout.icon, actions);
     explorer.want_thumbnails(out.wanted);
     entries::apply(ui, explorer, out.input, modifiers);

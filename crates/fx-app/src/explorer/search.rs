@@ -25,6 +25,9 @@ impl Explorer {
             self.clear_search();
             return SearchStart::Started;
         }
+        if self.refuse_unavailable(self.is_archive_location(self.active().path())) {
+            return SearchStart::Started;
+        }
         if self.search().is_none() && self.root_notice_due() {
             self.active_mut().search_slot_mut().hold(text.to_owned());
             return SearchStart::NeedsRootNotice;

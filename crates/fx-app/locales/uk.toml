@@ -10,6 +10,11 @@ help = "Довідка"
 about = "Про fx"
 
 [cmd]
+extract_here = "Видобути сюди"
+extract_to = "Видобути в «{name}/»"
+open_system = "Відкрити системною програмою"
+compress_zip = "Стиснути в {name}"
+compress = "Стиснути…"
 view = "Вигляд"
 open = "Відкрити"
 open_new_tab = "Відкрити в новій вкладці"
@@ -109,6 +114,7 @@ months = "{n} міс"
 years = "{n} р"
 
 [button]
+compress = "Стиснути"
 ok = "OK"
 cancel = "Скасувати"
 apply = "Застосувати"
@@ -118,6 +124,16 @@ create = "Створити"
 rename = "Перейменувати"
 delete_permanently = "Видалити назавжди"
 move_to_trash = "Перемістити до смітника"
+
+[dialog.compress]
+title = "Стиснути"
+name = "Назва"
+format = "Формат"
+level = "Стиснення"
+level_store = "Без стиснення"
+level_fast = "Швидке"
+level_normal = "Звичайне"
+level_best = "Максимальне"
 
 [dialog.delete]
 permanent_single = "Видалити «{name}» назавжди? Цю дію неможливо скасувати."
@@ -293,6 +309,9 @@ everforest-dark = "Everforest темна"
 kanagawa = "Kanagawa"
 gruvbox-light = "Gruvbox світла"
 
+[archive]
+default_name = "Архів"
+
 [error]
 name_empty = "Ім’я не може бути порожнім"
 name_separator = "Ім’я не може містити роздільник шляху"
@@ -301,6 +320,13 @@ paste_into_self = "папку не можна вставити в саму се�
 invalid_name = "недопустиме ім’я"
 
 [notice]
+archive_read_only = "Архіви доступні лише для читання"
+archive_unavailable = "Недоступно всередині архівів"
+open_failed = "Не вдалося відкрити {name}: {error}"
+extracted = "Розпаковано {name}"
+compressed = "Створено {name}"
+extract_partial = "Проблеми під час розпакування {name}. {first}"
+compress_partial = "Проблеми під час створення {name}. {first}"
 open_with_unavailable = "Вибір програми недоступний. Встановіть xdg-desktop-portal і бекенд порталу для вашого робочого середовища."
 save_failed = "Не вдалося зберегти налаштування: {error}"
 keymap_ignored = "Пропущено запис клавіш: {entry}"
@@ -341,6 +367,12 @@ folder_created = "Створено папку {name}"
 folder_failed = "Не вдалося створити папку {name}: {error}"
 
 [transfer]
+extracting = "Розпакування {name} до {dest}"
+opening = "Відкриття {name}"
+compressing.one = "Стиснення {n} елемента в {name}"
+compressing.few = "Стиснення {n} елементів у {name}"
+compressing.many = "Стиснення {n} елементів у {name}"
+compressing.other = "Стиснення {n} елемента в {name}"
 copying.one = "Копіювання {n} елемента до {dest}"
 copying.few = "Копіювання {n} елементів до {dest}"
 copying.many = "Копіювання {n} елементів до {dest}"
@@ -463,6 +495,10 @@ clipboard = "Буфер обміну"
 application = "Застосунок"
 
 [command]
+extract_here = "Видобути сюди"
+extract_to_folder = "Видобути в нову теку"
+compress_zip = "Стиснути в zip"
+compress = "Стиснути…"
 add_tab_to_new_group = "Додати вкладку в нову групу"
 move_left = "Перемістити виділення ліворуч"
 move_right = "Перемістити виділення праворуч"

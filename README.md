@@ -4,12 +4,14 @@
 
 A performance optimized cross platform file manager written in Rust.
 It searches file names recursively with results that stream in while the walk runs, and needs no index.
+It browses, extracts and creates zip and tar archives, including `.tar.gz` and `.tar.zst`.
 
 <p align="center"><img src="docs/screenshot.png" alt="Screenshot of the fx File Manager"></p>
 
 ## Documentation
 
 - [Features, with screenshots](docs/features.md)
+- [Archives](docs/archives.md)
 - [Layout](docs/layout.md)
 - [Settings](docs/settings.md)
 - [Themes](docs/themes.md)

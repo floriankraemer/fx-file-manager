@@ -2,6 +2,7 @@
 
 use super::Explorer;
 use crate::tree::{Children, FolderTree, TreeNode, list_children};
+use fx_core::split_archive_path;
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -63,10 +64,15 @@ impl Explorer {
         else {
             return;
         };
-        for dir in path.ancestors().skip(1) {
-            if !dir.starts_with(root) {
-                break;
-            }
+        // The tree shows real folders only, so nothing inside an archive is expanded.
+        // One check for the whole path, not one per ancestor.
+        let archive = split_archive_path(path).map(|(file, _)| file);
+        let ancestors = path.ancestors().skip(1);
+        let on_disk = |dir: &&Path| !archive.as_ref().is_some_and(|a| dir.starts_with(a));
+        for dir in ancestors
+            .take_while(|dir| dir.starts_with(root))
+            .filter(on_disk)
+        {
             self.tree_expand(dir.to_path_buf());
         }
     }

@@ -4,11 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-CI (`.github/workflows/test.yml`, also called by the release workflows) runs on Linux, Windows and macOS: fmt check, clippy with `-D warnings`, tests, then a release `fx` smoke run.
+CI (`.github/workflows/test.yml`, also called by the release workflows) runs on Linux, Windows and macOS: fmt check, clippy with `-D warnings`, tests, then a release `fx` smoke run. Separate Linux jobs run the coupling gate and the dependency audit.
 
 ```
-make check                    # cargo fmt --check + clippy -D warnings + tests + coupling (host)
+make check                    # cargo fmt --check + clippy -D warnings + tests + coupling + audit (host)
 make coupling                 # cargo-coupling gate per crate (cargo install --locked cargo-coupling)
+make audit                    # RustSec advisories for Cargo.lock (cargo install --locked cargo-audit)
 make mutants ARGS="-p fx-core"   # mutation tests, manual, not in CI (cargo install --locked cargo-mutants)
 cargo test --workspace
 cargo test -p fx-core --test oracle          # one integration test file
@@ -33,6 +34,7 @@ Six-crate workspace with strict layering; dependencies point downward only.
   - `storage.rs`/`volume.rs` classify a path (SSD, HDD, network, USB) and that picks the concurrency strategy.
   - `copy/`: `plan.rs` is a pure planner that picks workers, schedule and an ordered method chain per source/destination volume pair; `pipeline/` executes it (one submodule per concern: preflight, conflicts, entry, streaming, two_phase, moves, links); `progress.rs` is atomic counters sampled by the UI. Methods unsupported for a pair are disabled on first failure. `tests/copy.rs` runs every schedule and method.
   - Names live in one byte arena, entries refer by offset; sorting/filtering work on `u32` index vectors. Keep these invariants when touching `list.rs`/`listing.rs`/`sort.rs`.
+  - `archive/` treats zip and tar archives as read-only folders (`split`, a cached index behind `list_dir`) and runs `extract`/`compress` as `Transfer`s. Every extracted path goes through `safe_join` in `names.rs`. See `docs/archives.md`.
 - `fx-thumbs`: thumbnails, no UI. Per-OS backends: `freedesktop.rs` + `tumbler.rs` (Linux, reads and writes `~/.cache/thumbnails`), `windows.rs` (`IShellItemImageFactory`), `macos.rs` (QuickLook); `decode.rs` is the in-process fallback (scaled-IDCT JPEG, `image`, SIMD resize, size limits).
 - `fx-app`: UI-agnostic view-model (`Explorer` owns tabs, history, `DirView` sort/filter, file ops, transfers, settings, i18n). Background loads carry a generation counter so stale results are dropped. No egui dependency.
 - `fx-gui`: egui/eframe presentation only; "renders state and forwards input; holds no logic".

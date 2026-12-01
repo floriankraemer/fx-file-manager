@@ -105,6 +105,23 @@ Hidden matches follow `show_hidden`: a match counts as hidden when the entry its
 The OS hidden attribute of such parent folders is not consulted.
 Hidden entries and anything below a hidden folder follow `show_hidden`; a leading dot marks an entry as hidden, also on Windows.
 
+## Archives
+
+These limits protect extraction against archive bombs, see [Archives](archives.md).
+They have no page in the settings dialog.
+
+```toml
+[archive]
+max_total_gib = 64
+max_entries = 1000000
+max_ratio = 1000
+```
+
+- `max_total_gib` is the most uncompressed data one extraction writes, in GiB.
+  Free space at the destination minus 100 MiB lowers it further.
+- `max_entries` is the most entries an archive may hold to be browsed or extracted.
+- `max_ratio` is the highest accepted ratio of uncompressed to compressed size, checked once the output passes 1 GiB.
+
 ## Keyboard
 
 The Keyboard page lists every command with its shortcuts.

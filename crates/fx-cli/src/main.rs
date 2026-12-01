@@ -237,6 +237,7 @@ fn run_list(args: &ListArgs) -> Result<(), Box<dyn std::error::Error>> {
         sort: !args.no_sort,
         backend: args.backend.into(),
         storage: args.storage.map(Into::into),
+        ..ListOptions::default()
     };
 
     let start = Instant::now();

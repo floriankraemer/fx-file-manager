@@ -10,6 +10,11 @@ help = "Ayuda"
 about = "Acerca de fx"
 
 [cmd]
+extract_here = "Extraer aquí"
+extract_to = "Extraer en \"{name}/\""
+open_system = "Abrir con la aplicación del sistema"
+compress_zip = "Comprimir en {name}"
+compress = "Comprimir…"
 view = "Vista"
 open = "Abrir"
 open_new_tab = "Abrir en una pestaña nueva"
@@ -99,6 +104,7 @@ months = "{n} m"
 years = "{n} a"
 
 [button]
+compress = "Comprimir"
 ok = "Aceptar"
 cancel = "Cancelar"
 apply = "Aplicar"
@@ -108,6 +114,16 @@ create = "Crear"
 rename = "Renombrar"
 delete_permanently = "Eliminar definitivamente"
 move_to_trash = "Mover a la papelera"
+
+[dialog.compress]
+title = "Comprimir"
+name = "Nombre"
+format = "Formato"
+level = "Compresión"
+level_store = "Ninguna"
+level_fast = "Rápida"
+level_normal = "Normal"
+level_best = "Máxima"
 
 [dialog.delete]
 permanent_single = "¿Eliminar definitivamente «{name}»? Esta acción no se puede deshacer."
@@ -277,6 +293,9 @@ everforest-dark = "Everforest oscuro"
 kanagawa = "Kanagawa"
 gruvbox-light = "Gruvbox claro"
 
+[archive]
+default_name = "Archivo comprimido"
+
 [error]
 name_empty = "El nombre no puede estar vacío"
 name_separator = "El nombre no puede contener un separador de ruta"
@@ -285,6 +304,13 @@ paste_into_self = "una carpeta no se puede pegar dentro de sí misma"
 invalid_name = "nombre no válido"
 
 [notice]
+archive_read_only = "Los archivos comprimidos son de solo lectura"
+archive_unavailable = "No disponible dentro de archivos comprimidos"
+open_failed = "No se pudo abrir {name}: {error}"
+extracted = "Se extrajo {name}"
+compressed = "Se creó {name}"
+extract_partial = "Problemas al extraer {name}. {first}"
+compress_partial = "Problemas al crear {name}. {first}"
 open_with_unavailable = "No hay ningún selector de aplicaciones disponible. Instala xdg-desktop-portal y un backend de portal para tu escritorio."
 save_failed = "No se pudieron guardar los ajustes: {error}"
 keymap_ignored = "Entrada de atajo ignorada: {entry}"
@@ -317,6 +343,10 @@ folder_created = "Carpeta {name} creada"
 folder_failed = "No se pudo crear la carpeta {name}: {error}"
 
 [transfer]
+extracting = "Extrayendo {name} en {dest}"
+opening = "Abriendo {name}"
+compressing.one = "Comprimiendo {n} elemento en {name}"
+compressing.other = "Comprimiendo {n} elementos en {name}"
 copying.one = "Copiando {n} elemento a {dest}"
 copying.other = "Copiando {n} elementos a {dest}"
 moving.one = "Moviendo {n} elemento a {dest}"
@@ -415,6 +445,10 @@ clipboard = "Portapapeles"
 application = "Aplicación"
 
 [command]
+extract_here = "Extraer aquí"
+extract_to_folder = "Extraer en una carpeta nueva"
+compress_zip = "Comprimir en zip"
+compress = "Comprimir…"
 add_tab_to_new_group = "Añadir pestaña a un grupo nuevo"
 move_left = "Mover la selección a la izquierda"
 move_right = "Mover la selección a la derecha"
