@@ -141,6 +141,8 @@ fn the_users_choice_beats_the_cache_and_skips_missing_apps() {
 fn no_association_or_a_path_as_id_gives_no_app() {
     let root = tempfile::tempdir().unwrap();
     put(root.path(), "sys/evil.desktop", &app("Evil"));
+    // The folder must exist for `../` to resolve, so only the check keeps the app out.
+    put(root.path(), "sys/applications/other.desktop", &app("Other"));
     put(
         root.path(),
         "config/mimeapps.list",

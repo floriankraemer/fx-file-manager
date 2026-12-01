@@ -38,6 +38,24 @@ fn the_volume_of_a_file_is_probed_at_its_folder() {
     assert_eq!(volume_dir(Path::new("b"), EntryKind::File), Path::new("."));
 }
 
+#[test]
+fn the_filesystem_is_named_by_the_mount_or_else_by_its_kind() {
+    let mount = Mount {
+        mount_point: "/".into(),
+        device: String::new(),
+        fs_type: "fuse.sshfs".into(),
+        source: String::new(),
+        options: String::new(),
+    };
+    let named = |mount, kind| fs_name(mount, kind);
+    assert_eq!(
+        named(Some(&mount), FsKind::Ntfs).as_deref(),
+        Some("fuse.sshfs")
+    );
+    assert_eq!(named(None, FsKind::Ntfs).as_deref(), Some("ntfs"));
+    assert_eq!(named(None, FsKind::Other), None);
+}
+
 #[cfg(unix)]
 mod unix_entries {
     use super::*;
@@ -143,6 +161,25 @@ mod linux_entries {
             .map(|r| (r.who.as_str(), r.perms.as_str()))
             .collect();
         assert_eq!(rows, [("user:root", "rw-"), ("mask", "rw-")]);
+    }
+
+    #[test]
+    fn a_long_attribute_is_read_in_full() {
+        let dir = tempfile::tempdir().unwrap();
+        let value = vec![b'x'; 3000];
+        // Skipped where the temp filesystem has no room for such an attribute.
+        if lsetxattr(dir.path(), "user.long", &value, XattrFlags::empty()).is_ok() {
+            assert_eq!(read(dir.path()).unwrap().xattrs[0].value, value);
+        }
+    }
+
+    #[test]
+    fn a_file_without_a_security_label_has_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let labelled = rustix::fs::lgetxattr(dir.path(), "security.selinux", &mut [0u8; 256][..]);
+        if labelled.is_err() {
+            assert_eq!(read(dir.path()).unwrap().selinux, None);
+        }
     }
 
     #[test]

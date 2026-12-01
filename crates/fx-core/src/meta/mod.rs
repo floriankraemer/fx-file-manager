@@ -20,6 +20,7 @@ pub use mode::{octal, symbolic};
 pub use mounts::{Mount, mount_for, parse_mountinfo};
 
 use crate::listing::{EntryKind, creation_time};
+use crate::volume::FsKind;
 use std::fs::{self, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -143,10 +144,7 @@ fn volume(path: &Path, kind: EntryKind) -> Volume {
     let dir = volume_dir(path, kind);
     let info = crate::sys::volume_info(dir);
     let mount = current_mount(dir);
-    let fs = mount
-        .as_ref()
-        .map(|m| m.fs_type.clone())
-        .or_else(|| (info.fs != crate::volume::FsKind::Other).then(|| info.fs.to_string()));
+    let fs = fs_name(mount.as_ref(), info.fs);
     Volume {
         fs,
         space: space(dir),
@@ -154,6 +152,14 @@ fn volume(path: &Path, kind: EntryKind) -> Volume {
             .as_ref()
             .map_or(info.caps.posix_perms, Mount::stores_permissions),
         mount,
+    }
+}
+
+/// The mount table names the type exactly; elsewhere only the known kinds have a name.
+fn fs_name(mount: Option<&Mount>, kind: FsKind) -> Option<String> {
+    match mount {
+        Some(mount) => Some(mount.fs_type.clone()),
+        None => (kind != FsKind::Other).then(|| kind.to_string()),
     }
 }
 
