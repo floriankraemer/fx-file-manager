@@ -692,6 +692,25 @@ fn sorts_by_size_both_ways() {
     assert_eq!(names(&explorer)[2..], ["small.txt", "big.bin"]);
 }
 
+/// The Sort menu offers columns the user has not enabled; unrelated setting changes keep that sort.
+#[test]
+fn only_hiding_the_sort_column_resets_the_sort() {
+    let (_dir, _root, mut explorer) = sample_tree();
+    let mut settings = explorer.settings().clone();
+    settings.set_column_shown(crate::ListColumn::Created, false);
+    explorer.set_settings(settings.clone());
+    explorer.active_mut().set_sort_column(SortColumn::Created);
+    settings.show_hidden = !settings.show_hidden;
+    explorer.set_settings(settings.clone());
+    assert_eq!(explorer.active().sort().column, SortColumn::Created);
+
+    settings.set_column_shown(crate::ListColumn::Created, true);
+    explorer.set_settings(settings.clone());
+    settings.set_column_shown(crate::ListColumn::Created, false);
+    explorer.set_settings(settings);
+    assert_eq!(explorer.active().sort(), crate::SortSpec::default());
+}
+
 #[test]
 fn navigates_into_back_forward_and_up() {
     let (_dir, root, mut explorer) = sample_tree();
