@@ -1,11 +1,13 @@
 //! Linux backend: getdents64 via `RawDir`, dirfd-relative statx, statfs + sysfs storage detection.
 
 use super::probe_cache::{TtlCache, cached};
+use crate::listing::known_birth_time;
 use crate::pool::run_in_pool;
 use crate::{EntryKind, FsCaps, FsKind, Listing, StorageKind, Strategy, VolumeInfo};
 use rayon::prelude::*;
 use rustix::fs::{
-    AtFlags, CWD, FileType, Mode, OFlags, RawDir, StatxFlags, major, minor, openat, statfs, statx,
+    AtFlags, CWD, FileType, Mode, OFlags, RawDir, StatxFlags, StatxTimestamp, major, minor, openat,
+    statfs, statx,
 };
 use std::cell::RefCell;
 use std::ffi::CStr;
@@ -21,7 +23,12 @@ const STAT_CHUNK: usize = 256;
 /// Below this many entries the pool hand-off costs more than it saves.
 const MIN_PARALLEL_ENTRIES: usize = 512;
 
-type Stat = (u64, Option<SystemTime>);
+#[derive(Clone, Copy)]
+struct Stat {
+    size: u64,
+    modified: Option<SystemTime>,
+    created: Option<SystemTime>,
+}
 
 pub(crate) fn enumerate(
     dir: &Path,
@@ -43,9 +50,10 @@ pub(crate) fn enumerate(
     if metadata {
         let stats = stat_all(fd.as_fd(), &cnames, &out.entries[first..], strategy);
         for (e, s) in out.entries[first..].iter_mut().zip(stats) {
-            if let Some((size, modified)) = s {
-                e.size = Some(size);
-                e.modified = modified;
+            if let Some(s) = s {
+                e.size = Some(s.size);
+                e.modified = s.modified;
+                e.created = s.created;
             }
         }
     }
@@ -134,19 +142,30 @@ fn kind_via_statx(dirfd: BorrowedFd<'_>, name: &CStr) -> EntryKind {
 }
 
 fn stat_one(dirfd: BorrowedFd<'_>, name: &CStr) -> Option<Stat> {
-    let flags = StatxFlags::TYPE | StatxFlags::SIZE | StatxFlags::MTIME;
+    let flags = StatxFlags::TYPE | StatxFlags::SIZE | StatxFlags::MTIME | StatxFlags::BTIME;
     let s = statx(dirfd, name, AtFlags::SYMLINK_NOFOLLOW, flags).ok()?;
-    let mtime = &s.stx_mtime;
-    let nanos = Duration::from_nanos(u64::from(mtime.tv_nsec));
-    let secs = Duration::from_secs(mtime.tv_sec.unsigned_abs());
-    // Pre-1970 stamps: seconds count backwards, nanoseconds forwards (as std does).
-    let modified = if mtime.tv_sec >= 0 {
+    // Unlike the other fields, the birth time is valid only where the filesystem set its mask bit.
+    let has_btime = s.stx_mask & StatxFlags::BTIME.bits() != 0;
+    Some(Stat {
+        size: s.stx_size,
+        modified: system_time(&s.stx_mtime),
+        created: has_btime
+            .then(|| system_time(&s.stx_btime))
+            .flatten()
+            .and_then(known_birth_time),
+    })
+}
+
+/// Pre-1970 stamps: seconds count backwards, nanoseconds forwards (as std does).
+fn system_time(t: &StatxTimestamp) -> Option<SystemTime> {
+    let nanos = Duration::from_nanos(u64::from(t.tv_nsec));
+    let secs = Duration::from_secs(t.tv_sec.unsigned_abs());
+    if t.tv_sec >= 0 {
         UNIX_EPOCH.checked_add(secs)
     } else {
         UNIX_EPOCH.checked_sub(secs)
     }
-    .and_then(|t| t.checked_add(nanos));
-    Some((s.stx_size, modified))
+    .and_then(|t| t.checked_add(nanos))
 }
 
 fn stat_all(

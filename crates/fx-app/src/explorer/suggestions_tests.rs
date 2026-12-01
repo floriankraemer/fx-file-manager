@@ -1,6 +1,7 @@
-use super::tests::settle;
+use super::tests::{settle, wait_for};
 use super::*;
 use crate::path_input::{PathSuggestions, SuggestionCaption};
+use crate::tab::LoadState;
 use std::fs;
 use std::path::Path;
 use std::thread;
@@ -92,6 +93,22 @@ fn a_visit_marks_the_state_for_saving_only_when_the_list_changes() {
     assert!(!explorer.session_dirty);
     explorer.record_recent(t.path().join("a"));
     assert!(explorer.session_dirty);
+}
+
+#[test]
+fn a_folder_painted_from_the_preload_is_a_visit_even_when_left_at_once() {
+    let t = tree(&["a"]);
+    let (root, a) = (t.path().to_path_buf(), t.path().join("a"));
+    let mut explorer = explorer_in(&root, State::default(), None);
+    wait_for(&mut explorer, "preload", |e| {
+        !e.windows[0].preloaded.is_empty()
+    });
+
+    explorer.navigate(a.clone());
+    assert!(matches!(explorer.active().state(), LoadState::Loaded(_)));
+    go(&mut explorer, &root);
+
+    assert_eq!(explorer.state.recent, [root, a]);
 }
 
 #[test]

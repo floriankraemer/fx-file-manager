@@ -38,7 +38,7 @@ Risk is the chance and cost of breaking behaviour, performance or platform suppo
 | M08 | Give the preload cache a total entry budget per window, not only a limit per folder. | `fx-app` `explorer/preload.rs` | 20 to 30 MB per window | Low |
 | M09 | Use compact per-file records with a name arena in the two-phase (HDD) copy, and do not repeat destination folder paths. | `fx-core` `copy/pipeline/two_phase.rs` | About 11 MB per 100,000 files | Medium |
 | M10 | Return freed image buffers to the system on glibc with `malloc_trim` or arena settings. | Linux only | 10 to 50 MB (low confidence) | Low to medium |
-| M12 | Pack `Entry` from 56 to 32 bytes. | `fx-core` `listing.rs` and all users | 2.4 MB per 100,000 entries and listing copy | Medium to high |
+| M12 | Pack `Entry` from 72 to 40 bytes. | `fx-core` `listing.rs` and all users | 3.2 MB per 100,000 entries and listing copy | Medium to high |
 | M13 | Reduce the HDD read-ahead batch from 64 MiB to 32 MiB. | `fx-core` `copy/pipeline/two_phase.rs` | 32 MB peak per same-disk HDD copy | Medium until benchmarked |
 | M15 | Replace the CJK and custom font heap copies with egui's memory-mapped system font fallback. | `fx-gui` `theme.rs` | 4 to 20 MB, only with Chinese or a custom font | Medium |
 | M18 | Write `stat` results straight into the entries instead of through temporary buffers. | `fx-core` `sys/linux.rs` | 7 to 10 MB peak per 100,000 entries | Low to medium |
@@ -69,7 +69,7 @@ Risk is the chance and cost of breaking behaviour, performance or platform suppo
   For M22, count a link only after it succeeded.
 - **M10:** The effect depends on the allocator and workload.
   Trimming costs time, so run it only when the thumbnail queue is empty.
-- **M12:** Every user of `size` and `modified` changes, and the oracle test reads `inode`.
+- **M12:** Every user of `size`, `modified` and `created` changes, and the oracle test reads `inode`.
   Check that a 16-bit name length is enough on all three systems.
 - **M13:** More seeks on spinning disks, so benchmark on real hardware.
 - **M15:** Han glyph selection can differ, so check Chinese text by eye.

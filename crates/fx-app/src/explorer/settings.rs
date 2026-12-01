@@ -22,7 +22,9 @@ impl Explorer {
             if tab.folder_order() != settings.folder_order {
                 tab.set_folder_order(settings.folder_order);
             }
-            if !settings.column_shown(tab.sort().column.list_column()) {
+            // Only hiding the sort column resets the sort: the Sort menu also offers hidden columns.
+            let column = tab.sort().column.list_column();
+            if self.settings.column_shown(column) && !settings.column_shown(column) {
                 tab.set_sort(SortSpec::default());
             }
         }

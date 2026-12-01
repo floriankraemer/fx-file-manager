@@ -122,6 +122,13 @@ pub(super) const ROWS: &[Row] = &[
     Row {
         category: Category::Appearance,
         group: "settings.group.columns",
+        label: "settings.created_column",
+        kind: Kind::Check,
+        show: |ui, f, l| column_check(ui, f, l, ListColumn::Created),
+    },
+    Row {
+        category: Category::Appearance,
+        group: "settings.group.columns",
         label: "settings.age_column",
         kind: Kind::Check,
         show: |ui, f, l| column_check(ui, f, l, ListColumn::Age),

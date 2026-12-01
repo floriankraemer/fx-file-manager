@@ -34,8 +34,16 @@ impl Explorer {
         {
             // Same generation as the fresh load below, which then replaces this possibly stale view.
             window.tabs[index].apply_load(generation, Ok(view));
+            self.record_shown_visit(w, index);
         }
         self.spawn_load(tab_id, generation, path, false);
+    }
+
+    /// A folder painted from the preload counts as visited, even if left before its fresh listing arrives.
+    fn record_shown_visit(&mut self, w: usize, index: usize) {
+        if let Some(folder) = self.windows[w].tabs[index].take_visit(true) {
+            self.record_recent(folder);
+        }
     }
 
     /// Like [`Explorer::start_load`] for a folder the user asked for, which joins the recent folders once shown.

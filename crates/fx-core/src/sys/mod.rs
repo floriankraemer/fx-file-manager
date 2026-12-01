@@ -2,7 +2,7 @@
 //!
 //! ```ignore
 //! /// Appends the entries of `dir` (no `.`/`..`, symlinks not followed) to `out`.
-//! /// When `metadata` is set, also fills `size`/`modified` (per-entry failure => None).
+//! /// When `metadata` is set, also fills `size`/`modified`/`created` (per-entry failure => None).
 //! /// The backend owns enrichment so it can reuse state from enumeration (Linux: the dirfd).
 //! pub(crate) fn enumerate(dir: &Path, strategy: &Strategy, metadata: bool, out: &mut Listing) -> io::Result<()>;
 //! pub(crate) fn detect_storage(path: &Path) -> StorageKind;

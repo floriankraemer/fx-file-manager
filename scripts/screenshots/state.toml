@@ -1,3 +1,12 @@
+recent = [
+  "/home/demo/Projects/website",
+  "/home/demo/Documents/Reports",
+  "/home/demo/Downloads",
+  "/home/demo/Pictures/Holiday",
+  "/home/demo/Projects/engine/src",
+  "/home/demo/Documents/Notes",
+]
+
 [[bookmarks]]
 label = "Website"
 path = "/home/demo/Projects/website"

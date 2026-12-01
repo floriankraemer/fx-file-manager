@@ -52,7 +52,10 @@ Values outside that range are clamped on load.
 - `"mixed"`: folders and files sorted together.
 - `"bottom"`: folders after files, as in Finder.
 
-`date_format` sets how the Modified column and tooltips write dates:
+`list_columns` (default `["name", "ext", "size", "modified", "created", "age"]`) lists the shown columns of the file list, left to right.
+A saved list is kept as it is, so a column added in a newer version, such as `created`, has to be switched on in the settings or the header menu.
+
+`date_format` sets how the Modified and Created columns and tooltips write dates:
 
 - `"locale"` (default): the order of the UI language, for example `04.11.2026 14:30` in German and Ukrainian, `04/11/2026 14:30` in Spanish and French, `2026年11月4日 14:30` in Chinese.
   English keeps `2026-11-04 14:30`.

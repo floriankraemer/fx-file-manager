@@ -244,6 +244,7 @@ fn sort_column(column: ListColumn) -> Option<SortColumn> {
         ListColumn::Ext => Some(SortColumn::Ext),
         ListColumn::Size => Some(SortColumn::Size),
         ListColumn::Modified => Some(SortColumn::Modified),
+        ListColumn::Created => Some(SortColumn::Created),
         ListColumn::Age => None,
     }
 }
@@ -403,7 +404,8 @@ fn entry_cells(row: &mut TableRow, entry: &Entry, name: &str, ctx: &RowContext) 
             ListColumn::Name => name_cell(ui, entry, name),
             ListColumn::Ext => ext_cell(ui, entry, name),
             ListColumn::Size => size_cell(ui, entry),
-            ListColumn::Modified => modified_cell(ui, entry),
+            ListColumn::Modified => time_cell(ui, entry.modified),
+            ListColumn::Created => time_cell(ui, entry.created),
             ListColumn::Age => age_cell(ui, entry, ctx.now),
         });
     }
@@ -424,8 +426,8 @@ fn ext_cell(ui: &mut Ui, entry: &Entry, name: &str) {
     );
 }
 
-fn modified_cell(ui: &mut Ui, entry: &Entry) {
-    if let Some(time) = entry.modified {
+fn time_cell(ui: &mut Ui, time: Option<SystemTime>) {
+    if let Some(time) = time {
         ui.colored_label(
             theme::dim(),
             RichText::new(format_time(time)).text_style(theme::list_style()),
@@ -479,4 +481,47 @@ fn age_badge(ui: &mut Ui, text: &str, color: egui::Color32) {
         .show(ui, |ui| {
             ui.label(RichText::new(text).small().color(color));
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::wait_for;
+    use egui_kittest::{Harness, kittest::Queryable};
+
+    #[test]
+    fn created_column_shows_the_birth_time_and_sorts_by_header_click() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("alpha.txt"), b"").unwrap();
+        let settings = Settings {
+            list_columns: vec![ListColumn::Name, ListColumn::Created],
+            ..Settings::default()
+        };
+        let mut explorer = Explorer::with_settings(dir.path().to_path_buf(), settings, || {});
+        wait_for(&mut explorer, |e| e.entry_path(0).is_some());
+        let metadata = std::fs::metadata(dir.path().join("alpha.txt")).unwrap();
+        let mut harness = Harness::builder()
+            .with_size(eframe::egui::vec2(600.0, 300.0))
+            .build_ui_state(
+                |ui, explorer: &mut Explorer| {
+                    // The sort arrow comes from a system font, which tests do not load.
+                    let tofu = eframe::egui::MissingGlyphPolicy::Tofu;
+                    ui.ctx().set_missing_glyph_policy(tofu);
+                    // The list text style comes with the theme.
+                    crate::theme::apply(ui.ctx(), explorer.settings());
+                    let style = ui.ctx().global_style();
+                    ui.set_style(style);
+                    show(ui, explorer, false, &mut Vec::new());
+                },
+                explorer,
+            );
+        harness.run();
+        if let Some(created) = fx_core::creation_time(&metadata) {
+            harness.get_by_label(&format_time(created));
+        }
+
+        harness.get_by_label(ListColumn::Created.header()).click();
+        harness.run();
+        assert_eq!(harness.state().active().sort().column, SortColumn::Created);
+    }
 }

@@ -1,6 +1,6 @@
 //! Disk-touching file operations. A `Job` runs on a worker thread and yields an `Outcome`; `Explorer` schedules jobs and applies outcomes.
 
-use fx_core::{EntryKind, rename_no_replace};
+use fx_core::{EntryKind, creation_time, rename_no_replace};
 use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
@@ -302,6 +302,7 @@ pub struct EntryDetails {
     pub kind: EntryKind,
     pub size: Option<u64>,
     pub modified: Option<SystemTime>,
+    pub created: Option<SystemTime>,
     /// Unix: `rwxr-xr-x`. Windows: `read-only` or `read-write`.
     pub permissions: String,
 }
@@ -324,6 +325,7 @@ pub(crate) fn details(path: &Path) -> Option<EntryDetails> {
         kind,
         size: (kind == EntryKind::File).then_some(meta.len()),
         modified: meta.modified().ok(),
+        created: creation_time(&meta),
         permissions: permissions_text(&meta),
     })
 }

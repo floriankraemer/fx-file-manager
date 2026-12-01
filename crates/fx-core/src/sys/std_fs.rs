@@ -1,6 +1,6 @@
 //! `std::fs` backend: baseline, test oracle, and fallback on other Unixes.
 
-use crate::{EntryKind, Listing, Strategy};
+use crate::{EntryKind, Listing, Strategy, creation_time};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -37,6 +37,7 @@ pub(crate) fn enumerate(
             let e = out.entries.last_mut().expect("just pushed");
             e.size = Some(md.len());
             e.modified = md.modified().ok();
+            e.created = creation_time(&md);
         }
     }
     Ok(())

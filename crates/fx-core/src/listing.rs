@@ -1,8 +1,24 @@
 //! Domain: a directory listing whose names live in one byte arena.
 
 use std::ffi::OsStr;
+use std::fs::Metadata;
 use std::io;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Seconds from 1601-01-01 (a zero FILETIME) to 1970-01-01.
+const FILETIME_EPOCH_BEFORE_UNIX: Duration = Duration::from_secs(11_644_473_600);
+
+/// Filesystems without a birth time may report a zero stamp (Unix or FILETIME epoch) instead of
+/// none; such a stamp means "unknown".
+pub(crate) fn known_birth_time(t: SystemTime) -> Option<SystemTime> {
+    let filetime_zero = UNIX_EPOCH.checked_sub(FILETIME_EPOCH_BEFORE_UNIX);
+    (t != UNIX_EPOCH && Some(t) != filetime_zero).then_some(t)
+}
+
+/// The creation (birth) time in `metadata`; `None` where the filesystem does not record one.
+pub fn creation_time(metadata: &Metadata) -> Option<SystemTime> {
+    metadata.created().ok().and_then(known_birth_time)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EntryKind {
@@ -20,6 +36,7 @@ pub struct Entry {
     pub kind: EntryKind,
     pub size: Option<u64>,
     pub modified: Option<SystemTime>,
+    pub created: Option<SystemTime>,
     pub hidden: bool,
     /// Inode number; the file id on Windows; 0 if unknown.
     pub inode: u64,
@@ -33,7 +50,7 @@ pub struct Listing {
 }
 
 impl Listing {
-    /// Appends an entry with no metadata; backends fill `size`/`modified` afterwards.
+    /// Appends an entry with no metadata; backends fill `size`/`modified`/`created` afterwards.
     pub fn push(
         &mut self,
         name: &OsStr,
@@ -63,6 +80,7 @@ impl Listing {
             kind,
             size: None,
             modified: None,
+            created: None,
             hidden,
             inode,
         });
@@ -134,6 +152,15 @@ mod tests {
         expected.extend_from_slice(&[0xED, 0xAF, 0xBF]); // U+DBFF
         expected.extend_from_slice("é".as_bytes());
         assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn zero_stamps_are_not_birth_times() {
+        let filetime_zero = UNIX_EPOCH - FILETIME_EPOCH_BEFORE_UNIX;
+        assert_eq!(known_birth_time(UNIX_EPOCH), None);
+        assert_eq!(known_birth_time(filetime_zero), None);
+        let real = UNIX_EPOCH + Duration::from_secs(1);
+        assert_eq!(known_birth_time(real), Some(real));
     }
 
     #[test]
