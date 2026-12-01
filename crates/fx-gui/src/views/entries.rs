@@ -350,3 +350,23 @@ fn create_items(ui: &mut Ui, can_paste: bool, actions: &mut Vec<Action>) {
         actions.push(Action::Paste);
     }
 }
+
+#[cfg(test)]
+mod properties_tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    #[test]
+    fn the_menu_entry_asks_for_the_properties_when_clicked() {
+        let mut harness = Harness::new_ui_state(
+            |ui, actions: &mut Vec<Action>| properties_item(ui, actions),
+            Vec::new(),
+        );
+        harness.run();
+        assert!(harness.state().is_empty());
+        harness.get_by_label_contains(t("cmd.properties")).click();
+        harness.run();
+        assert!(matches!(harness.state()[..], [Action::Properties]));
+    }
+}

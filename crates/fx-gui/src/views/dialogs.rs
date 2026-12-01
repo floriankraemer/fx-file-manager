@@ -449,3 +449,26 @@ fn file_name(path: &std::path::Path) -> String {
         .to_string_lossy()
         .into_owned()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::Key;
+    use egui_kittest::Harness;
+
+    #[test]
+    fn a_dialog_stays_until_it_is_dismissed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});
+        let mut dialog = Dialog::delete_paths(vec![dir.path().join("a")], false).unwrap();
+        let mut harness = Harness::new_ui_state(
+            |ui, closed: &mut bool| *closed |= show(ui.ctx(), &mut dialog, &mut explorer),
+            false,
+        );
+        harness.run();
+        assert!(!harness.state());
+        harness.key_press(Key::Escape);
+        harness.run();
+        assert!(harness.state());
+    }
+}

@@ -99,6 +99,18 @@ fn content(ui: &mut Ui) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::Harness;
+
+    #[test]
+    fn escape_closes_the_window() {
+        let mut harness =
+            Harness::new_ui_state(|ui, closed: &mut bool| *closed |= show(ui.ctx()), false);
+        harness.run();
+        assert!(!harness.state());
+        harness.key_press(Key::Escape);
+        harness.run();
+        assert!(harness.state());
+    }
 
     #[test]
     fn report_format() {

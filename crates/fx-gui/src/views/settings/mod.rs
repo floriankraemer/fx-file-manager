@@ -366,6 +366,28 @@ pub fn focus(ctx: &Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    #[test]
+    fn the_window_offers_apply_only_for_a_changed_draft() {
+        for changed in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let explorer = Explorer::new(dir.path().to_path_buf(), || {});
+            let mut state = State::new(explorer.settings());
+            state.draft.show_hidden ^= changed;
+            let mut out = Outcome {
+                apply: false,
+                done: false,
+            };
+            let mut harness = Harness::builder()
+                .with_accessibility_check(false)
+                .build_ui(|ui| content(ui, &explorer, &mut state, &mut out));
+            harness.run();
+            let apply = harness.get_by_label(t("button.apply"));
+            assert_eq!(apply.accesskit_node().is_disabled(), !changed);
+        }
+    }
 
     #[test]
     fn search_matches_label_or_category_case_insensitively() {

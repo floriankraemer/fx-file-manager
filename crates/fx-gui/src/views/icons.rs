@@ -484,6 +484,11 @@ mod tests {
     }
 
     #[test]
+    fn copy_has_its_own_drawing() {
+        assert_ne!(lucide_svg(Glyph::Copy), lucide_svg(Glyph::Refresh));
+    }
+
+    #[test]
     fn the_path_step_arrow_has_strokes() {
         assert_eq!(path_step_lines().len(), 2);
     }
