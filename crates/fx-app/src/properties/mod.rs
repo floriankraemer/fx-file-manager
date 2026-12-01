@@ -40,6 +40,8 @@ enum Message {
     Loaded(Vec<Subject>, Identity),
     Measured,
     Applied(Box<Applied>),
+    /// The account asked for by request number and name.
+    Looked(u64, String, io::Result<Account>),
 }
 
 pub struct Properties {
@@ -65,6 +67,9 @@ pub struct Properties {
     name_draft: String,
     account_draft: String,
     account_error: Option<String>,
+    /// Counts account lookups; answers to earlier ones are dropped.
+    lookups: u64,
+    looking: bool,
     /// Resolves a typed account name.
     lookup: fn(&str) -> io::Result<Account>,
     applying: bool,
@@ -100,6 +105,8 @@ impl Properties {
             tabs: Vec::new(),
             account_draft: String::new(),
             account_error: None,
+            lookups: 0,
+            looking: false,
             lookup: lookup_account,
             applying: false,
             error: None,
@@ -114,6 +121,7 @@ impl Properties {
     /// Starts reading `paths` again, cancelling the previous reading.
     fn load(&mut self) {
         self.control.cancel();
+        self.cancel_lookup();
         self.generation += 1;
         self.control = Arc::default();
         self.tallies = self.paths.iter().map(|_| Arc::default()).collect();
@@ -152,6 +160,10 @@ impl Properties {
         match message {
             // What was written matters even if the entries were read again meanwhile.
             Message::Applied(applied) => self.applied(*applied),
+            // Lookups have their own counter.
+            Message::Looked(request, name, found) => {
+                return self.looked_up(request, &name, found);
+            }
             _ if generation != self.generation => return false,
             Message::Loaded(subjects, identity) => {
                 self.subjects = Some(subjects);

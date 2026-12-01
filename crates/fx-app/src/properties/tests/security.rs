@@ -103,6 +103,16 @@ fn open(dir: &Path, entries: &[(EntryKind, WinMeta)]) -> Properties {
     properties
 }
 
+/// Asks for the typed account and waits for the answer.
+fn add_account(properties: &mut Properties) {
+    properties.add_account();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while properties.looking_up() {
+        assert!(Instant::now() < deadline, "no answer");
+        properties.poll();
+    }
+}
+
 fn one(dir: &Path, windows: WinMeta) -> Properties {
     open(dir, &[(EntryKind::File, windows)])
 }
@@ -267,14 +277,14 @@ fn inherited_rights_are_fixed_and_name_their_source() {
 fn accounts_are_added_by_name_selected_and_removed() {
     let dir = tempfile::tempdir().unwrap();
     let mut properties = one(dir.path(), windows());
-    properties.add_account();
+    add_account(&mut properties);
     assert!(properties.account_error().is_none(), "nothing typed");
     *properties.account_draft() = "nobody".into();
-    properties.add_account();
+    add_account(&mut properties);
     assert!(properties.account_error().unwrap().contains("nobody"));
     assert_eq!(accounts(&properties).len(), 1);
     *properties.account_draft() = "  kim ".into();
-    properties.add_account();
+    add_account(&mut properties);
     assert!(properties.account_error().is_none() && properties.account_draft().is_empty());
     assert_eq!(accounts(&properties)[1].0, "PC\\kim");
     assert!(accounts(&properties)[1].2, "the new account is shown");
@@ -308,7 +318,7 @@ fn without_the_right_to_change_everything_is_fixed() {
     properties.press(Press::Remove);
     properties.set_recursive(true);
     *properties.account_draft() = "kim".into();
-    properties.add_account();
+    add_account(&mut properties);
     assert!(!properties.can_apply());
 }
 
@@ -464,4 +474,23 @@ fn unblock_removes_the_mark_and_reports_a_missing_one() {
     assert!(std::fs::read(&mark).is_err());
     properties.press(Press::Unblock);
     assert!(properties.error().is_some());
+}
+
+#[test]
+fn only_the_answer_to_the_latest_lookup_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut properties = one(dir.path(), windows());
+    *properties.account_draft() = "kim".into();
+    properties.add_account();
+    assert!(properties.looking_up());
+    let stale = properties.lookups;
+    *properties.account_draft() = "nobody".into();
+    properties.add_account();
+    assert!(!properties.looked_up(stale, "kim", lookup("kim")));
+    assert!(properties.looking_up());
+    assert_eq!(accounts(&properties).len(), 1);
+    properties.cancel_lookup();
+    let cancelled = properties.lookups - 1;
+    assert!(!properties.looked_up(cancelled, "kim", lookup("kim")));
+    assert!(!properties.can_apply() && properties.account_error().is_none());
 }

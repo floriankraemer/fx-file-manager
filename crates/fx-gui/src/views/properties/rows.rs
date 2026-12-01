@@ -395,7 +395,12 @@ fn add_account(ui: &mut Ui, properties: &mut Properties) {
         let field = TextEdit::singleline(properties.account_draft()).desired_width(CHOICE_WIDTH);
         let response = ui.add(field).labelled_by(label.id);
         let entered = response.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-        add = ui.button(t("props.sec.add")).clicked() || entered;
+        let idle = !properties.looking_up();
+        let button = ui.add_enabled(idle, Button::new(t("props.sec.add")));
+        add = button.clicked() || entered && idle;
+        if !idle {
+            ui.spinner();
+        }
     });
     if let Some(error) = properties.account_error() {
         ui.colored_label(theme::error(), error);

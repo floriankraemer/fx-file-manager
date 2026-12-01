@@ -2,10 +2,13 @@
 
 use super::edit::Pending;
 use super::security::{self, Editable};
-use super::{Press, Properties, attributes, native};
+use super::{Message, Press, Properties, attributes, native};
 use crate::ops::plain;
-use fx_core::meta::{Right, Sid, WindowsChange, unblock};
+use fx_core::meta::{Account, Right, Sid, WindowsChange, unblock};
+use std::io;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::thread;
 
 impl Properties {
     fn idle(&self) -> bool {
@@ -63,24 +66,61 @@ impl Properties {
         self.account_error.as_deref()
     }
 
-    /// Looks the typed name up and adds the account.
-    // ponytail: looked up on the UI thread; move to a worker if slow domain controllers freeze it.
+    pub fn looking_up(&self) -> bool {
+        self.looking
+    }
+
+    /// Looks the typed name up in the background, as a domain controller may be slow, then adds
+    /// the account.
     pub fn add_account(&mut self) {
         let name = self.account_draft.trim().to_owned();
         if name.is_empty() || !self.idle() || self.security().is_none() {
             return;
         }
-        match (self.lookup)(&name) {
+        self.cancel_lookup();
+        self.looking = true;
+        self.account_error = None;
+        let (request, lookup, generation) = (self.lookups, self.lookup, self.generation);
+        let (tx, wake) = (self.tx.clone(), Arc::clone(&self.wake));
+        thread::spawn(move || {
+            let found = lookup(&name);
+            // A closed window has dropped the receiver and wants no answer.
+            let _ = tx.send((generation, Message::Looked(request, name, found)));
+            wake();
+        });
+    }
+
+    /// Whatever is still being looked up is no longer wanted.
+    pub(super) fn cancel_lookup(&mut self) {
+        self.lookups += 1;
+        self.looking = false;
+    }
+
+    /// Returns false for an answer nobody waits for.
+    pub(super) fn looked_up(
+        &mut self,
+        request: u64,
+        name: &str,
+        found: io::Result<Account>,
+    ) -> bool {
+        if !self.looking || request != self.lookups {
+            return false;
+        }
+        self.looking = false;
+        match found {
             Ok(account) => {
-                self.account_draft.clear();
-                self.account_error = None;
+                // Something typed meanwhile stays.
+                if self.account_draft.trim() == name {
+                    self.account_draft.clear();
+                }
                 self.edit_windows(|pending| pending.windows.add(account));
             }
             Err(error) => {
-                let args = [("name", name.as_str()), ("error", &plain(&error))];
+                let args = [("name", name), ("error", &plain(&error))];
                 self.account_error = Some(crate::tr("props.sec.unknown_account", &args));
             }
         }
+        true
     }
 
     pub fn press(&mut self, press: Press) {

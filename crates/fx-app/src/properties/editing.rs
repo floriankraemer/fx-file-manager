@@ -86,6 +86,7 @@ impl Properties {
         if !self.can_apply() {
             return;
         }
+        self.cancel_lookup();
         if self.reaches_inside() {
             self.confirming = true;
         } else {
