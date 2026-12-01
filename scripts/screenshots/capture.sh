@@ -120,10 +120,6 @@ file_operations() {
 	click 330 215
 	key Delete
 	shot delete-confirm 440x120+380+318
-	start "$HOME/Documents"
-	click 330 215
-	key alt+Return
-	shot properties 440x270+380+240
 	conflicts
 	transfer
 	drag_and_drop

@@ -13,6 +13,7 @@ mod path_input;
 mod place_group;
 mod places;
 mod probe;
+mod properties;
 mod search;
 mod settings;
 mod state;
@@ -29,21 +30,24 @@ mod wsl;
 
 pub use clipboard::{ClipboardFiles, SystemClipboard};
 pub use columns::ListColumn;
-pub use explorer::{
-    DetailsState, Explorer, REVALIDATE_INTERVAL, SearchStart, WindowId, open_with_system,
-};
+pub use explorer::{Explorer, REVALIDATE_INTERVAL, SearchStart, WindowId, open_with_system};
 pub use format::{
     AgeBucket, age, extension, format_elapsed, format_millis, format_number, format_size,
-    format_time, set_date_format, stem_chars,
+    format_time, format_time_seconds, set_date_format, stem_chars,
 };
+pub use fx_core::meta::{Right, Sid};
 pub use fx_core::{ArchiveFormat, Level};
 pub use fx_thumbs::Thumb;
 pub use i18n::{Language, t, tn, tr};
 pub use location::{archive_file_name, archive_folder_name};
-pub use ops::{EntryDetails, NameError, Notice, NoticeKind, validate_name};
+pub use ops::{NameError, Notice, NoticeKind, validate_name};
 pub use path_input::{PathSuggestions, SuggestionCaption, SuggestionRow};
 pub use place_group::PlaceGroup;
 pub use places::{Place, bookmark_places, breadcrumbs, relabel_places};
+pub use properties::{
+    AccountRow, Check, Field, Item, Press, Properties, RightBox, Switch, Tab as PropertiesTab,
+    TabKind, Tri,
+};
 pub use search::{SearchStatus, SearchView};
 pub use settings::{
     ArchiveSettings, ConflictChoice, DEFAULT_THEME, DateFormat, Density, DragModifier, FolderOrder,

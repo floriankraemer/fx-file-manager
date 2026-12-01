@@ -96,15 +96,37 @@ fn elapsed_in(lang: Language, d: std::time::Duration) -> String {
 /// Date in the language's order plus `HH:MM`, or `YYYY-MM-DD HH:MM` when the date format is ISO.
 // ponytail: UTC; local tz when a time crate is added
 pub fn format_time(time: SystemTime) -> String {
-    let lang = if ISO_DATES.load(Ordering::Relaxed) {
+    time_in(date_language(), time)
+}
+
+/// Like [`format_time`] with seconds, for places that show one exact stamp.
+pub fn format_time_seconds(time: SystemTime) -> String {
+    let (date, secs_of_day) = date_and_clock(date_language(), time);
+    let minutes = clock(secs_of_day);
+    format!("{date} {minutes}:{:02}", secs_of_day % SECS_PER_MINUTE)
+}
+
+fn date_language() -> Language {
+    if ISO_DATES.load(Ordering::Relaxed) {
         Language::En
     } else {
         current()
-    };
-    time_in(lang, time)
+    }
 }
 
 fn time_in(lang: Language, time: SystemTime) -> String {
+    let (date, secs_of_day) = date_and_clock(lang, time);
+    format!("{date} {}", clock(secs_of_day))
+}
+
+fn clock(secs_of_day: u64) -> String {
+    let hour = secs_of_day / SECS_PER_HOUR;
+    let minute = secs_of_day % SECS_PER_HOUR / SECS_PER_MINUTE;
+    format!("{hour:02}:{minute:02}")
+}
+
+/// The date in the order of `lang` and the seconds since midnight.
+fn date_and_clock(lang: Language, time: SystemTime) -> (String, u64) {
     let secs = match time.duration_since(UNIX_EPOCH) {
         Ok(d) => d.as_secs() as i64,
         // Floor for pre-epoch times, so the minute never rounds toward zero.
@@ -115,17 +137,13 @@ fn time_in(lang: Language, time: SystemTime) -> String {
     };
     let (year, month, day) = civil_from_days(secs.div_euclid(SECS_PER_DAY as i64));
     let secs_of_day = secs.rem_euclid(SECS_PER_DAY as i64) as u64;
-    let (hour, minute) = (
-        secs_of_day / SECS_PER_HOUR,
-        secs_of_day % SECS_PER_HOUR / SECS_PER_MINUTE,
-    );
     let date = match lang {
         Language::De | Language::Uk => format!("{day:02}.{month:02}.{year:04}"),
         Language::Es | Language::Fr => format!("{day:02}/{month:02}/{year:04}"),
         Language::Zh => format!("{year}年{month}月{day}日"),
         _ => format!("{year:04}-{month:02}-{day:02}"),
     };
-    format!("{date} {hour:02}:{minute:02}")
+    (date, secs_of_day)
 }
 
 /// Days since 1970-01-01 to (year, month, day) in the proleptic Gregorian calendar.
@@ -244,6 +262,15 @@ mod tests {
         assert_eq!(format_time(t), "2023-11-14 22:13");
         let before = UNIX_EPOCH - Duration::from_secs(1);
         assert_eq!(format_time(before), "1969-12-31 23:59");
+    }
+
+    #[test]
+    fn exact_stamps_have_seconds() {
+        let t = UNIX_EPOCH + Duration::from_secs(1_700_000_007);
+        assert_eq!(format_time_seconds(t), "2023-11-14 22:13:27");
+        assert_eq!(format_time_seconds(UNIX_EPOCH), "1970-01-01 00:00:00");
+        let before = UNIX_EPOCH - Duration::from_secs(1);
+        assert_eq!(format_time_seconds(before), "1969-12-31 23:59:59");
     }
 
     #[test]

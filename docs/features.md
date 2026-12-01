@@ -172,8 +172,49 @@ Items go to the Trash by default.
 
 ### Properties
 
+Alt+Enter, or "Properties" in the context menu, opens a window of its own for the selection.
+It does not block the file window, several can be open, and asking for the same selection again focuses the open one.
 
-![Properties dialog](images/features/properties.png)
+- General: name (editable), type, location, size, dates and volume; for a folder, size and contents are counted in the background.
+- Permissions (Linux and macOS): owner, group, access bits and special bits, the access control list (read-only), and on Linux the security context.
+- Security (Windows): see below.
+- Sharing (one folder only): who else can reach the folder over the network; see below.
+- Details (one item only): inode, device, mount options and extended attributes; macOS is described below.
+
+Permissions can be changed by their owner (or root).
+Boxes and the octal field stay in step, and the group can be set to one of your own groups.
+The owner is fixed, because giving a file away needs root and fx never elevates.
+With several entries a differing box shows as mixed, and only the boxes you change are applied.
+For folders, the changes can also go to everything inside after a confirmation.
+Symbolic links are never followed, and entries that could not be changed are counted and the first one is named.
+The tab says why when it is read-only: someone else's entry, a symbolic link, or a file system that does not store permissions.
+
+On Windows, General also shows the size on disk and the attributes read-only, hidden, system (fixed), archive and not indexed.
+The Security tab lists the owner and the users and groups of the access list.
+Basic rights can be allowed or denied for the chosen account, inherited ones are shown but fixed, and accounts can be added by name or removed.
+"Replace permissions on everything inside" drops the own entries of everything in a folder after a confirmation, without following links or junctions.
+Without the right to change permissions the tab is read-only, and "Advanced" opens the Windows dialog.
+Details shows the file ID, volume, hard links, short name, version info of programs and libraries, and alternate data streams, where "Unblock" removes the download mark at once.
+Digital signatures are not shown.
+
+On macOS, General also has the flags Locked and Hidden, which only the owner can change; with several items a differing flag shows as mixed.
+Apply unlocks before the other changes and locks after them.
+Details shows the volume, the uniform type identifier, where a file was downloaded from, its tags, the quarantine mark and the other extended attributes.
+"Remove quarantine" takes effect at once.
+"Hide extension" is not offered.
+
+On Linux, the Sharing tab edits Samba usershares (`net usershare`): sharing on or off, name, comment, and who has read-only, full or denied access.
+Guest access is offered only where Samba allows it, and the network paths of a share can be copied.
+Without Samba or the right to share, the tab shows the commands to install it, join the `sambashare` group and set a Samba password; fx never runs them.
+"Also grant the folder permissions these users need" is off by default and asks first.
+It adds read and enter access (plus write for full control) for the group and others of that folder only, not of its parents, and only after the share was written.
+On Windows and macOS the tab is read-only and shows whether the folder is shared and who has access.
+Buttons open the Windows sharing dialog and the Network and Sharing Center, or the Sharing pane of macOS System Settings.
+Reopen the window to see changes made there.
+
+Click a row, or press Enter while it is focused, to copy its value.
+"Copy all" copies every tab as aligned text.
+Several selected items show a combined summary, with "(mixed)" where they differ.
 
 ### Copy, cut and paste
 

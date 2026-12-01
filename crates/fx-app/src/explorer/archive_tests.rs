@@ -120,6 +120,7 @@ fn nothing_changes_an_archive() {
     let read_only = t("notice.archive_read_only");
     let unavailable = t("notice.archive_unavailable");
     let archive = explorer.active().path().to_path_buf();
+    let inside = explorer.entry_path(row).unwrap();
     let mut refused = |act: &dyn Fn(&mut Explorer), text: &str| {
         act(&mut explorer);
         let got = notices(&mut explorer);
@@ -140,7 +141,10 @@ fn nothing_changes_an_archive() {
         &|e| assert!(matches!(e.request_search("one"), SearchStart::Started)),
         unavailable,
     );
-    refused(&|e| assert!(!e.request_details(row)), unavailable);
+    refused(
+        &|e| assert!(e.open_properties(vec![inside.clone()]).is_none()),
+        unavailable,
+    );
     refused(&|e| e.open_with(row), unavailable);
 
     // Pasting into an archive keeps the clipboard for a place that takes it.

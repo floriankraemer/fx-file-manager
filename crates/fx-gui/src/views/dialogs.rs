@@ -1,15 +1,12 @@
-//! Modal dialogs: delete confirmation, rename, new folder, properties, paste conflicts.
+//! Modal dialogs: delete confirmation, rename, new folder, paste conflicts.
 
 use super::compress;
 use super::modal::{button_row, default_focus, modal, name_field};
 use super::search;
 use crate::theme;
-use eframe::egui::{self, Button, Context, RichText, TextEdit, Ui};
-use fx_app::{
-    DetailsState, EntryDetails, Explorer, format_size, format_time, stem_chars, t, tn, tr,
-    validate_name,
-};
-use fx_core::{Conflict, EntryKind, Resolution};
+use eframe::egui::{self, Button, Context, RichText, Ui};
+use fx_app::{Explorer, format_size, format_time, stem_chars, t, tn, tr, validate_name};
+use fx_core::{Conflict, Resolution};
 use std::path::PathBuf;
 
 const LISTED_NAMES: usize = 5;
@@ -37,8 +34,6 @@ pub enum Dialog {
         text: String,
         fresh: bool,
     },
-    /// Shows [`Explorer::details`], which a background read fills in.
-    Properties,
     /// How to compress the selection into a new archive.
     Compress(compress::State),
     /// Searching from a filesystem root; the explorer holds the query that waits for the answer.
@@ -89,11 +84,6 @@ impl Dialog {
         compress::State::new(explorer).map(Self::Compress)
     }
 
-    pub fn properties(explorer: &mut Explorer) -> Option<Self> {
-        let row = explorer.active().selected()?;
-        explorer.request_details(row).then_some(Self::Properties)
-    }
-
     /// The oldest unanswered conflict of any transfer.
     pub fn conflict(explorer: &Explorer) -> Option<Self> {
         explorer.transfers().into_iter().find_map(|t| {
@@ -123,7 +113,6 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, explorer: &mut Explorer) -> bool
             text,
             fresh,
         } => rename_bookmark(ctx, explorer, *index, path, text, fresh),
-        Dialog::Properties => properties(ctx, explorer),
         Dialog::Compress(state) => compress::show(ctx, explorer, state),
         Dialog::SearchRoot => search::root_notice(ctx, explorer),
         Dialog::Conflict {
@@ -450,75 +439,6 @@ fn new_folder(ctx: &Context, explorer: &mut Explorer, text: &mut String, fresh: 
     outcome.closes()
 }
 
-fn properties(ctx: &Context, explorer: &Explorer) -> bool {
-    let details = match explorer.details() {
-        Some(DetailsState::Loading) => None,
-        Some(DetailsState::Ready(details)) => Some(details),
-        Some(DetailsState::Gone) | None => return true,
-    };
-    modal(ctx, "properties-dialog", |ui| {
-        ui.heading(t("cmd.properties"));
-        ui.add_space(6.0);
-        match details {
-            Some(details) => property_grid(ui, details),
-            None => {
-                ui.spinner();
-            }
-        }
-        let mut close = false;
-        button_row(ui, |ui| {
-            let button = ui.button(t("button.close"));
-            default_focus(ui, &button);
-            close = button.clicked();
-        });
-        close
-    })
-}
-
-fn property_grid(ui: &mut Ui, details: &EntryDetails) {
-    let size = details.size.map_or_else(
-        || "—".to_owned(),
-        |bytes| tn("prop.size_value", bytes, &[("size", &format_size(bytes))]),
-    );
-    let time_text = |time: Option<_>| time.map_or_else(|| "—".to_owned(), format_time);
-    let path = details.path.display().to_string();
-    egui::Grid::new("properties")
-        .num_columns(2)
-        .spacing([12.0, 6.0])
-        .show(ui, |ui| {
-            property_row(ui, "prop.name", &details.name);
-            dim_label(ui, t("prop.path"));
-            // A `&str` buffer is read-only but still selectable and copyable.
-            // Without a margin the field lines up with the other values.
-            ui.add(
-                TextEdit::singleline(&mut path.as_str())
-                    .desired_width(260.0)
-                    .margin(egui::Margin::ZERO),
-            );
-            ui.end_row();
-            property_row(ui, "prop.type", kind_label(details.kind));
-            property_row(ui, "prop.size", &size);
-            property_row(ui, "prop.modified", &time_text(details.modified));
-            property_row(ui, "prop.created", &time_text(details.created));
-            property_row(ui, "prop.permissions", &details.permissions);
-        });
-}
-
-fn property_row(ui: &mut Ui, label_key: &'static str, value: &str) {
-    dim_label(ui, t(label_key));
-    ui.label(value);
-    ui.end_row();
-}
-
-fn kind_label(kind: EntryKind) -> &'static str {
-    match kind {
-        EntryKind::Dir => t("kind.folder"),
-        EntryKind::File => t("kind.file"),
-        EntryKind::Symlink => t("kind.symlink"),
-        EntryKind::Other => t("kind.misc"),
-    }
-}
-
 fn dim_label(ui: &mut Ui, text: impl Into<String>) {
     ui.label(RichText::new(text).color(theme::dim()));
 }
@@ -528,4 +448,27 @@ fn file_name(path: &std::path::Path) -> String {
         .unwrap_or(path.as_os_str())
         .to_string_lossy()
         .into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::Key;
+    use egui_kittest::Harness;
+
+    #[test]
+    fn a_dialog_stays_until_it_is_dismissed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});
+        let mut dialog = Dialog::delete_paths(vec![dir.path().join("a")], false).unwrap();
+        let mut harness = Harness::new_ui_state(
+            |ui, closed: &mut bool| *closed |= show(ui.ctx(), &mut dialog, &mut explorer),
+            false,
+        );
+        harness.run();
+        assert!(!harness.state());
+        harness.key_press(Key::Escape);
+        harness.run();
+        assert!(harness.state());
+    }
 }

@@ -1,12 +1,11 @@
 //! Disk-touching file operations. A `Job` runs on a worker thread and yields an `Outcome`; `Explorer` schedules jobs and applies outcomes.
 
-use fx_core::{EntryKind, creation_time, rename_no_replace};
+use fx_core::rename_no_replace;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoticeKind {
@@ -294,78 +293,8 @@ fn create_folder(path: PathBuf) -> Outcome {
     }
 }
 
-/// Metadata for a Properties dialog. Read without following symlinks; directories get no size (no walk).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EntryDetails {
-    pub name: String,
-    pub path: PathBuf,
-    pub kind: EntryKind,
-    pub size: Option<u64>,
-    pub modified: Option<SystemTime>,
-    pub created: Option<SystemTime>,
-    /// Unix: `rwxr-xr-x`. Windows: `read-only` or `read-write`.
-    pub permissions: String,
-}
-
-pub(crate) fn details(path: &Path) -> Option<EntryDetails> {
-    let meta = fs::symlink_metadata(path).ok()?;
-    let file_type = meta.file_type();
-    let kind = if file_type.is_symlink() {
-        EntryKind::Symlink
-    } else if file_type.is_dir() {
-        EntryKind::Dir
-    } else if file_type.is_file() {
-        EntryKind::File
-    } else {
-        EntryKind::Other
-    };
-    Some(EntryDetails {
-        name: display_name(path),
-        path: path.to_path_buf(),
-        kind,
-        size: (kind == EntryKind::File).then_some(meta.len()),
-        modified: meta.modified().ok(),
-        created: creation_time(&meta),
-        permissions: permissions_text(&meta),
-    })
-}
-
-#[cfg(unix)]
-fn permissions_text(meta: &fs::Metadata) -> String {
-    use std::os::unix::fs::PermissionsExt;
-    mode_text(meta.permissions().mode())
-}
-
-/// The nine permission bits as `rwxrwxrwx`, with `-` for each unset bit.
-#[cfg(unix)]
-fn mode_text(mode: u32) -> String {
-    const BITS: [(u32, char); 9] = [
-        (0o400, 'r'),
-        (0o200, 'w'),
-        (0o100, 'x'),
-        (0o040, 'r'),
-        (0o020, 'w'),
-        (0o010, 'x'),
-        (0o004, 'r'),
-        (0o002, 'w'),
-        (0o001, 'x'),
-    ];
-    BITS.iter()
-        .map(|&(bit, c)| if mode & bit != 0 { c } else { '-' })
-        .collect()
-}
-
-#[cfg(not(unix))]
-fn permissions_text(meta: &fs::Metadata) -> String {
-    if meta.permissions().readonly() {
-        "read-only".to_owned()
-    } else {
-        "read-write".to_owned()
-    }
-}
-
 /// Common error kinds in the UI language; other kinds fall back to the OS text without its `(os error N)` suffix.
-fn plain(err: &io::Error) -> String {
+pub(crate) fn plain(err: &io::Error) -> String {
     use io::ErrorKind::*;
     let key = match err.kind() {
         NotFound => "os_error.not_found",
@@ -377,6 +306,12 @@ fn plain(err: &io::Error) -> String {
     };
     if !key.is_empty() {
         return crate::t(key).to_owned();
+    }
+    if err
+        .get_ref()
+        .is_some_and(|e| e.is::<fx_core::meta::TooDeep>())
+    {
+        return crate::t("os_error.too_deep").to_owned();
     }
     let text = err.to_string();
     match text.rsplit_once(" (os error ") {
@@ -439,14 +374,6 @@ mod tests {
         assert_eq!(unique_name("Other", free), "Other");
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn mode_bits_render_like_ls() {
-        assert_eq!(mode_text(0o755), "rwxr-xr-x");
-        assert_eq!(mode_text(0o640), "rw-r-----");
-        assert_eq!(mode_text(0o000), "---------");
-    }
-
     #[test]
     fn mapped_error_kinds_use_the_catalog() {
         use crate::i18n::{Language, find_in};
@@ -474,6 +401,13 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn plain_translates_a_too_deep_tree_and_keeps_other_messages() {
+        let deep = io::Error::other(fx_core::meta::TooDeep);
+        assert_eq!(plain(&deep), crate::t("os_error.too_deep"));
+        assert_eq!(plain(&io::Error::other("busy")), "busy");
     }
 
     #[test]

@@ -26,6 +26,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 rustix = { version = "1", features = ["fs", "std", "process"] }
 io-uring = { version = "0.7", optional = true }
 
@@ -34,7 +35,7 @@ libc = "0.2"
 rustix = { version = "1", features = ["fs", "std", "process"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_WNet", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_Security"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_WNet", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_SystemInformation", "Win32_Security", "Win32_Security_Authorization"] }
 
 [lints]
 workspace = true

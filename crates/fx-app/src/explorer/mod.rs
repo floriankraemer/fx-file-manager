@@ -5,7 +5,6 @@ mod archive;
 mod archive_tests;
 mod bookmarks;
 mod chooser;
-mod details;
 mod entries;
 mod file_ops;
 mod loading;
@@ -15,6 +14,7 @@ mod opener;
 mod places;
 mod preload;
 mod previews;
+mod properties;
 mod restore;
 mod revalidate;
 mod search;
@@ -37,7 +37,6 @@ mod tab_groups_tests;
 #[cfg(test)]
 mod tests;
 
-pub use details::DetailsState;
 pub use opener::open_with_system;
 pub use revalidate::REVALIDATE_INTERVAL;
 pub use search::SearchStart;
@@ -52,7 +51,6 @@ use crate::thumbnails::Thumbnails;
 use crate::transfers::Transfers;
 use archive::{SYSTEM_OPEN, SystemOpen};
 use bookmarks::BookmarkChecked;
-use details::DetailsLoaded;
 use loading::Completed;
 use open::OpenChecked;
 use preload::PreloadDone;
@@ -98,6 +96,8 @@ pub struct Explorer {
     wake: Arc<dyn Fn() + Send + Sync>,
     /// Replaced by tests, which must not start applications.
     system_open: SystemOpen,
+    /// Only the running application gets the real ones.
+    commands: Arc<dyn fx_core::meta::share::Runner>,
     settings: Settings,
     /// Where `set_settings` persists. `None` when the platform has no config directory.
     settings_path: Option<PathBuf>,
@@ -134,11 +134,6 @@ pub struct Explorer {
     pending_tab_checks: usize,
     tab_check_tx: Sender<TabChecked>,
     tab_check_rx: Receiver<TabChecked>,
-    /// Bumped per properties request; older answers are dropped.
-    details_generation: u64,
-    details: Option<DetailsState>,
-    details_tx: Sender<DetailsLoaded>,
-    details_rx: Receiver<DetailsLoaded>,
     places_probing: bool,
     /// The latest probed locations that the UI has not taken yet.
     fresh_places: Option<Vec<Place>>,
@@ -228,7 +223,6 @@ impl Explorer {
         let (bookmark_tx, bookmark_rx) = mpsc::channel();
         let (open_tx, open_rx) = mpsc::channel();
         let (tab_check_tx, tab_check_rx) = mpsc::channel();
-        let (details_tx, details_rx) = mpsc::channel();
         let (places_tx, places_rx) = mpsc::channel();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         Self {
@@ -251,6 +245,7 @@ impl Explorer {
             tree_generation: 0,
             wake: Arc::clone(&wake),
             system_open: SYSTEM_OPEN,
+            commands: Arc::new(fx_core::meta::share::NoRunner),
             settings,
             settings_path: Settings::path(),
             notices: VecDeque::new(),
@@ -277,10 +272,6 @@ impl Explorer {
             pending_tab_checks: 0,
             tab_check_tx,
             tab_check_rx,
-            details_generation: 0,
-            details: None,
-            details_tx,
-            details_rx,
             places_probing: false,
             fresh_places: None,
             places_tx,
@@ -302,7 +293,6 @@ impl Explorer {
         changed |= self.apply_searches();
         changed |= self.apply_open_checks();
         changed |= self.apply_tab_checks();
-        changed |= self.apply_details();
         changed |= self.apply_places();
         changed |= self.apply_suggestion_listings();
         self.apply_preloads();

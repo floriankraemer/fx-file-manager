@@ -219,7 +219,7 @@ fn row_menu(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
         actions.push(Action::CopyPath);
     }
     if !menu.read_only {
-        properties_item(ui, menu, actions);
+        properties_item(ui, actions);
     }
 }
 
@@ -237,9 +237,9 @@ fn change_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     }
 }
 
-fn properties_item(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
+fn properties_item(ui: &mut Ui, actions: &mut Vec<Action>) {
     let properties = hint(Command::Properties);
-    if menu::item(ui, t("cmd.properties"), &properties, menu.selected == 1) {
+    if menu::item(ui, t("cmd.properties"), &properties, true) {
         actions.push(Action::Properties);
     }
 }
@@ -348,5 +348,25 @@ fn create_items(ui: &mut Ui, can_paste: bool, actions: &mut Vec<Action>) {
     }
     if menu::item(ui, t("cmd.paste"), &hint(Command::Paste), can_paste) {
         actions.push(Action::Paste);
+    }
+}
+
+#[cfg(test)]
+mod properties_tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    #[test]
+    fn the_menu_entry_asks_for_the_properties_when_clicked() {
+        let mut harness = Harness::new_ui_state(
+            |ui, actions: &mut Vec<Action>| properties_item(ui, actions),
+            Vec::new(),
+        );
+        harness.run();
+        assert!(harness.state().is_empty());
+        harness.get_by_label_contains(t("cmd.properties")).click();
+        harness.run();
+        assert!(matches!(harness.state()[..], [Action::Properties]));
     }
 }

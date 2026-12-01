@@ -16,7 +16,7 @@ const OPENER: &str = "xdg-open";
 // ponytail: unreaped child per open; add a reaper thread if opens get frequent
 pub fn open_with_system(path: &Path) -> io::Result<()> {
     log::debug!("opening {} with {OPENER}", path.display());
-    Command::new(OPENER)
+    Command::new(fx_core::system_program(OPENER)?)
         .arg(path)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

@@ -1,4 +1,5 @@
 use crate::theme;
+use crate::views::CONTENT_PADDING;
 use eframe::egui::{self, Align, Context, Layout, RichText, Sense, Ui};
 use egui_extras::{Column, TableBuilder};
 use fx_app::{SearchView, t, tr};
@@ -8,7 +9,9 @@ const PATH_WIDTH: f32 = 320.0;
 
 /// The folders the walk could not read, with the reason; closing it clears `open`.
 pub fn window(ctx: &Context, view: &SearchView, open: &mut bool) {
+    let frame = egui::Frame::window(&ctx.global_style()).inner_margin(CONTENT_PADDING);
     egui::Window::new(t("search.unreadable_title"))
+        .frame(frame)
         .open(open)
         .default_size([640.0, 320.0])
         .show(ctx, |ui| content(ui, view));
