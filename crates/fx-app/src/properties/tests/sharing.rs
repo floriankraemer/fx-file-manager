@@ -641,3 +641,26 @@ fn only_members_of_the_samba_group_count_as_such() {
     assert!(read_machine(&identity("sambashare")).member);
     assert!(!read_machine(&identity("users")).member);
 }
+
+#[test]
+fn an_account_is_not_added_while_a_change_is_being_made() {
+    let (_dir, _fake, mut properties) = editing(samba());
+    properties.switch(Switch::Share, true);
+    *properties.member_draft() = "sam".into();
+    let before = members(&properties).len();
+    properties.confirming = true;
+    properties.add_member();
+    assert_eq!(members(&properties).len(), before);
+    properties.confirming = false;
+    properties.add_member();
+    assert_eq!(members(&properties).len(), before + 1);
+}
+
+#[test]
+fn a_folder_keeps_the_window_busy_until_its_sharing_is_read() {
+    let (_dir, fake, mut properties) = editing(samba());
+    assert!(!properties.busy());
+    properties.sharing = None;
+    assert!(properties.busy());
+    drop(fake);
+}

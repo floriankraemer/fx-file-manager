@@ -378,3 +378,95 @@ fn a_special_bit_asked_for_again_survives_a_group_change() {
     assert_eq!(run(&file, change).failed, 0);
     assert_eq!((gid(&file), mode(&file)), (group, 0o4755));
 }
+
+fn change_of(set: u32, clear: u32) -> ModeChange {
+    ModeChange { set, clear }
+}
+
+fn written(wanted: u32) -> Plan {
+    Plan {
+        wanted,
+        write_mode: true,
+    }
+}
+
+fn kept(wanted: u32) -> Plan {
+    Plan {
+        wanted,
+        write_mode: false,
+    }
+}
+
+#[test]
+fn a_change_is_written_unless_it_changes_nothing() {
+    use FileType::{Directory, RegularFile};
+    let add = change_of(0o020, 0);
+    assert_eq!(plan(add, 0o644, RegularFile, false, false), written(0o664));
+    let same = change_of(0o004, 0);
+    assert_eq!(plan(same, 0o644, RegularFile, false, false), kept(0o644));
+    let drop = change_of(0, 0o004);
+    assert_eq!(plan(drop, 0o644, Directory, false, false), written(0o640));
+}
+
+#[test]
+fn a_link_is_never_written() {
+    let add = change_of(0o020, 0);
+    assert_eq!(
+        plan(add, 0o777, FileType::Symlink, false, false),
+        kept(0o777)
+    );
+    assert_eq!(
+        plan(add, 0o777, FileType::Symlink, true, false),
+        kept(0o777)
+    );
+    let none = ModeChange::default();
+    assert_eq!(
+        plan(none, 0o644, FileType::Symlink, true, false),
+        kept(0o644)
+    );
+}
+
+#[test]
+fn execute_only_reaches_what_already_runs_and_only_inside_a_recursion() {
+    use FileType::{Directory, RegularFile};
+    let add_x = change_of(0o111, 0);
+    assert_eq!(plan(add_x, 0o644, RegularFile, false, true), kept(0o644));
+    assert_eq!(plan(add_x, 0o744, RegularFile, false, true), written(0o755));
+    assert_eq!(
+        plan(add_x, 0o644, RegularFile, false, false),
+        written(0o755)
+    );
+    assert_eq!(plan(add_x, 0o644, Directory, false, true), written(0o755));
+}
+
+#[test]
+fn a_new_group_rewrites_the_mode_only_when_a_mode_was_asked_for() {
+    use FileType::RegularFile;
+    let same = change_of(0o004, 0);
+    assert_eq!(plan(same, 0o644, RegularFile, true, false), written(0o644));
+    let none = ModeChange::default();
+    assert_eq!(plan(none, 0o644, RegularFile, true, false), kept(0o644));
+}
+
+#[test]
+fn old_set_id_bits_go_with_a_new_group_on_files_only_and_asked_ones_stay() {
+    use FileType::{Directory, RegularFile};
+    let drop_w = change_of(0, 0o002);
+    assert_eq!(
+        plan(drop_w, 0o6757, RegularFile, true, false),
+        written(0o755)
+    );
+    assert_eq!(
+        plan(drop_w, 0o6757, RegularFile, false, false),
+        written(0o6755)
+    );
+    assert_eq!(
+        plan(drop_w, 0o2757, Directory, true, false),
+        written(0o2755)
+    );
+    let asked = change_of(0o2000, 0);
+    assert_eq!(
+        plan(asked, 0o755, RegularFile, true, false),
+        written(0o2755)
+    );
+}

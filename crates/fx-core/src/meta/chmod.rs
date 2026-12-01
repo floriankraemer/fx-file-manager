@@ -102,20 +102,13 @@ impl Run<'_> {
     ) -> io::Result<bool> {
         let mode = mode_of(stat);
         let group = self.change.group.filter(|&gid| gid != stat.st_gid);
-        let folder = file_type(stat) == FileType::Directory;
-        let change = match inside && !folder {
-            true => executable_only_if_so(self.change.mode, mode),
-            false => self.change.mode,
-        };
-        let mut wanted = change.apply(mode);
-        if group.is_some() && file_type(stat) == FileType::RegularFile {
-            wanted = without_old_set_id(wanted, change);
-        }
-        // A symlink has no mode of its own, and writing it would reach for the target.
-        let link = file_type(stat) == FileType::Symlink;
-        // Changing the group may drop bits, so a mode change is written again after it.
-        let rewrite = group.is_some() && !self.change.mode.is_empty();
-        let write_mode = !link && (wanted != mode || rewrite);
+        let Plan { wanted, write_mode } = plan(
+            self.change.mode,
+            mode,
+            file_type(stat),
+            group.is_some(),
+            inside,
+        );
         if let Some(gid) = group {
             let gid = Some(Gid::from_raw(gid));
             chownat(dir, name, None, gid, AtFlags::SYMLINK_NOFOLLOW)?;
@@ -124,6 +117,33 @@ impl Run<'_> {
             chmod(dir, name, wanted)?;
         }
         Ok(group.is_some() || write_mode)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Plan {
+    wanted: u32,
+    write_mode: bool,
+}
+
+/// What to write to an entry of `kind` with `mode`; `regroup` is whether its group changes.
+fn plan(change: ModeChange, mode: u32, kind: FileType, regroup: bool, inside: bool) -> Plan {
+    let asked = change;
+    let change = match inside && kind != FileType::Directory {
+        true => executable_only_if_so(change, mode),
+        false => change,
+    };
+    let mut wanted = change.apply(mode);
+    if regroup && kind == FileType::RegularFile {
+        wanted = without_old_set_id(wanted, change);
+    }
+    // A symlink has no mode of its own, and writing it would reach for the target.
+    let link = kind == FileType::Symlink;
+    // Changing the group may drop bits, so a mode change is written again after it.
+    let rewrite = regroup && !asked.is_empty();
+    Plan {
+        wanted,
+        write_mode: !link && (wanted != mode || rewrite),
     }
 }
 
