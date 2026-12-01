@@ -15,7 +15,7 @@ use std::thread;
 use std::time::Duration;
 
 /// Makes a dotfile hidden on Windows too, where only the hidden attribute counts.
-fn hide(path: &Path) {
+pub(super) fn hide(path: &Path) {
     if cfg!(windows) {
         let ok = Command::new("attrib").arg("+h").arg(path).status().unwrap();
         assert!(ok.success(), "attrib +h {}", path.display());

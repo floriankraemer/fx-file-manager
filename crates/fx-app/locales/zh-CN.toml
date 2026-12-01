@@ -51,6 +51,10 @@ delete = "删除"
 close_tab = "关闭标签页"
 new_tab = "新建标签页"
 
+[suggest]
+recent = "最近访问的文件夹"
+folders_in = "{path} 中的文件夹"
+
 [filter]
 hint = "筛选…"
 

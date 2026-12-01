@@ -51,6 +51,10 @@ delete = "Eliminar"
 close_tab = "Cerrar pestaña"
 new_tab = "Nueva pestaña"
 
+[suggest]
+recent = "Carpetas recientes"
+folders_in = "Carpetas en {path}"
+
 [filter]
 hint = "Filtrar…"
 

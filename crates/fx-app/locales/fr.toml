@@ -51,6 +51,10 @@ delete = "Supprimer"
 close_tab = "Fermer l’onglet"
 new_tab = "Nouvel onglet"
 
+[suggest]
+recent = "Dossiers récents"
+folders_in = "Dossiers dans {path}"
+
 [filter]
 hint = "Filtrer…"
 

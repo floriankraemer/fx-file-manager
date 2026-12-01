@@ -51,6 +51,10 @@ delete = "Видалити"
 close_tab = "Закрити вкладку"
 new_tab = "Нова вкладка"
 
+[suggest]
+recent = "Нещодавні папки"
+folders_in = "Папки в {path}"
+
 [filter]
 hint = "Фільтр…"
 

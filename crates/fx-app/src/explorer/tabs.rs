@@ -62,7 +62,7 @@ impl Explorer {
     /// Appends an active tab to window `w` and starts loading it.
     pub(super) fn push_tab(&mut self, w: usize, path: PathBuf) {
         let index = self.add_tab(w, path);
-        self.start_load(w, index);
+        self.start_visit(w, index);
     }
 
     /// Appends an active tab to window `w` without loading it. Its generation stays 0 until the first load.
@@ -150,20 +150,20 @@ impl Explorer {
     pub fn navigate(&mut self, path: PathBuf) {
         let index = self.win().active;
         self.win_mut().tabs[index].navigate_to(absolute(path));
-        self.start_load(self.current, index);
+        self.start_visit(self.current, index);
     }
 
     pub fn back(&mut self) {
         let index = self.win().active;
         if self.win_mut().tabs[index].go_back() {
-            self.start_load(self.current, index);
+            self.start_visit(self.current, index);
         }
     }
 
     pub fn forward(&mut self) {
         let index = self.win().active;
         if self.win_mut().tabs[index].go_forward() {
-            self.start_load(self.current, index);
+            self.start_visit(self.current, index);
         }
     }
 

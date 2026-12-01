@@ -1,45 +1,26 @@
 use super::icons::{self, Glyph};
+use super::path_bar::{self, Outcome};
 use crate::command::{Command, tip};
 use crate::theme;
-use eframe::egui::text_selection::CCursorRange;
+use eframe::egui::scroll_area::ScrollBarVisibility;
 use eframe::egui::{
-    CursorIcon, Key, Layout, Response, RichText, Role, Sense, Stroke, TextEdit, TextStyle, Ui,
+    CursorIcon, Layout, Response, RichText, Role, ScrollArea, Sense, Stroke, TextStyle, Ui,
     WidgetInfo, vec2,
 };
 use fx_app::{Explorer, Tab, breadcrumbs, t};
 use std::path::{Path, PathBuf};
 
-/// The path bar while the user types a path instead of clicking crumbs.
-pub struct PathEdit {
-    text: String,
-    /// Tab and folder it was opened for; showing anything else cancels the edit.
-    tab: usize,
-    origin: PathBuf,
-    fresh: bool,
-}
-
-/// The path a user typed or pasted: trimmed, surrounding quotes removed; `None` when empty.
-pub fn parse_typed_path(text: &str) -> Option<PathBuf> {
-    let text = text.trim();
-    let unquoted = ["\"", "'"]
-        .iter()
-        .find_map(|q| text.strip_prefix(q)?.strip_suffix(q))
-        .unwrap_or(text)
-        .trim();
-    (!unquoted.is_empty()).then(|| PathBuf::from(unquoted))
-}
+pub use super::path_bar::PathEdit;
 
 /// Height of every control in the toolbar row.
 const CRUMB_HEIGHT: f32 = 28.0;
+/// Room the breadcrumbs leave free, so there is always somewhere to click to type a path.
+const EDIT_MIN_WIDTH: f32 = 32.0;
 
 pub fn show(ui: &mut Ui, explorer: &mut Explorer, path_edit: &mut Option<PathEdit>) {
-    if path_edit
-        .as_ref()
-        .is_some_and(|e| e.tab != explorer.active_index() || e.origin != explorer.active().path())
-    {
-        *path_edit = None;
+    if path_edit.as_ref().is_some_and(|e| e.is_stale(explorer)) {
+        end_edit(explorer, path_edit);
     }
-    let mut goto = None;
     ui.horizontal(|ui| {
         // Buttons, filter field and breadcrumbs share one height.
         ui.spacing_mut().interact_size.y = CRUMB_HEIGHT;
@@ -48,16 +29,11 @@ pub fn show(ui: &mut Ui, explorer: &mut Explorer, path_edit: &mut Option<PathEdi
 
         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
             filter_field(ui, explorer.active_mut());
-            goto = ui
-                .with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
-                    path_area(ui, explorer, path_edit)
-                })
-                .inner;
+            ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
+                path_area(ui, explorer, path_edit);
+            });
         });
     });
-    if let Some(path) = goto {
-        explorer.navigate(path);
-    }
 }
 
 /// Back, forward, up and refresh.
@@ -124,39 +100,51 @@ fn filter_field(ui: &mut Ui, tab: &mut Tab) {
     }
 }
 
-/// Breadcrumbs, or the path field while the user types; returns the folder to go to.
-fn path_area(
-    ui: &mut Ui,
-    explorer: &Explorer,
-    path_edit: &mut Option<PathEdit>,
-) -> Option<PathBuf> {
+/// Breadcrumbs, or the path field while the user types.
+fn path_area(ui: &mut Ui, explorer: &mut Explorer, path_edit: &mut Option<PathEdit>) {
     ui.spacing_mut().item_spacing.x = 2.0;
     if let Some(edit) = path_edit {
-        let result = edit_path(ui, edit);
-        if !matches!(result, EditResult::Editing) {
-            *path_edit = None;
+        match path_bar::show(ui, explorer, edit) {
+            Outcome::Editing => return,
+            Outcome::Cancel => {}
+            Outcome::Go(path) => explorer.navigate(path),
+            Outcome::Typed(text) => explorer.navigate_input(&text),
         }
-        return match result {
-            EditResult::Go(path) => Some(path),
-            EditResult::Editing | EditResult::Cancel => None,
-        };
+        end_edit(explorer, path_edit);
+        return;
     }
-    let goto = crumbs(ui, explorer.active().path());
+    let goto = scrolled_crumbs(ui, explorer.active().path());
     // The rest of the breadcrumb area: click to type a path.
     let rest = vec2(ui.available_width().max(0.0), CRUMB_HEIGHT);
     let (_, resp) = ui.allocate_exact_size(rest, Sense::click());
+    resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("tip.edit_path")));
     let resp = resp
         .on_hover_cursor(CursorIcon::Text)
         .on_hover_text(t("tip.edit_path"));
     if resp.clicked() {
-        *path_edit = Some(PathEdit {
-            text: explorer.active().path().display().to_string(),
-            tab: explorer.active_index(),
-            origin: explorer.active().path().to_path_buf(),
-            fresh: true,
-        });
+        // A session left over from a window closed mid-edit must not serve old folders.
+        explorer.end_path_suggestions();
+        *path_edit = Some(PathEdit::new(explorer));
     }
-    goto
+    if let Some(path) = goto {
+        explorer.navigate(path);
+    }
+}
+
+fn end_edit(explorer: &mut Explorer, path_edit: &mut Option<PathEdit>) {
+    *path_edit = None;
+    explorer.end_path_suggestions();
+}
+
+/// The crumbs, cut off at the front when they do not fit, so the current folder stays visible.
+fn scrolled_crumbs(ui: &mut Ui, path: &Path) -> Option<PathBuf> {
+    ScrollArea::horizontal()
+        .id_salt("crumbs")
+        .max_width((ui.available_width() - EDIT_MIN_WIDTH).max(0.0))
+        .stick_to_right(true)
+        .scroll_bar_visibility(ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| ui.horizontal(|ui| crumbs(ui, path)).inner)
+        .inner
 }
 
 /// The clickable path segments; returns the folder of the one clicked.
@@ -173,45 +161,6 @@ fn crumbs(ui: &mut Ui, path: &Path) -> Option<PathBuf> {
         }
     }
     goto
-}
-
-enum EditResult {
-    Editing,
-    Cancel,
-    Go(PathBuf),
-}
-
-/// A focused single-line field filling the breadcrumb area. Enter goes, Escape or losing focus cancels.
-fn edit_path(ui: &mut Ui, edit: &mut PathEdit) -> EditResult {
-    let id = ui.make_persistent_id("path-edit");
-    if edit.fresh {
-        ui.memory_mut(|m| m.request_focus(id));
-    }
-    let out = TextEdit::singleline(&mut edit.text)
-        .id(id)
-        .align(egui::Align2::LEFT_CENTER)
-        .desired_width(ui.available_width())
-        .show(ui);
-    if edit.fresh {
-        edit.fresh = false;
-        let mut state = out.state;
-        state
-            .cursor
-            .set_char_range(Some(CCursorRange::select_all_str(&edit.text)));
-        state.store(ui.ctx(), id);
-        return EditResult::Editing;
-    }
-    let resp = out.response.response;
-    let escape =
-        resp.has_focus() && ui.input_mut(|i| i.consume_key(Default::default(), Key::Escape));
-    if resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-        return parse_typed_path(&edit.text).map_or(EditResult::Cancel, EditResult::Go);
-    }
-    if escape || resp.lost_focus() {
-        EditResult::Cancel
-    } else {
-        EditResult::Editing
-    }
 }
 
 /// One clickable breadcrumb: padded, highlighted and underlined on hover, accent when current.
@@ -246,30 +195,5 @@ fn crumb(ui: &mut Ui, label: &str, current: bool) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
-
-    #[test]
-    fn toolbar_renders_without_text_glyphs() {
-        let mut explorer = Explorer::new(std::env::temp_dir(), || {});
-        let mut path_edit = None;
-        let mut harness = Harness::new_ui(|ui| show(ui, &mut explorer, &mut path_edit));
-        harness.run();
-        harness.get_by_label(t("tip.back"));
-        harness.get_by_label(t("tip.refresh"));
-    }
-
-    #[test]
-    fn typed_paths_are_trimmed_and_unquoted() {
-        assert_eq!(parse_typed_path("  /usr/bin \n"), Some("/usr/bin".into()));
-        assert_eq!(
-            parse_typed_path("\"C:\\My Dir\""),
-            Some("C:\\My Dir".into())
-        );
-        assert_eq!(parse_typed_path(" ' /tmp ' "), Some("/tmp".into()));
-        assert_eq!(parse_typed_path("  "), None);
-        assert_eq!(parse_typed_path("\"\""), None);
-    }
-}
+#[path = "toolbar_tests.rs"]
+mod tests;
