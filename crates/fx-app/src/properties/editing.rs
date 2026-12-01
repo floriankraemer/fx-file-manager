@@ -58,13 +58,11 @@ impl Properties {
     }
 
     fn permission_change(&self) -> Option<(Vec<PathBuf>, PermissionChange)> {
-        let editable = self.editable().filter(|_| !self.pending.is_empty())?;
-        let change = PermissionChange {
-            mode: self.pending.mode,
-            group: self.pending.group,
-            recursive: self.pending.recursive && editable.folders,
-        };
-        Some((editable.targets, change))
+        let editable = self.editable()?;
+        let recursive = self.pending.recursive && editable.folders;
+        let change = self.pending.permission_change(recursive);
+        let empty = change.mode.is_empty() && change.group.is_none();
+        (!empty).then_some((editable.targets, change))
     }
 
     /// Something typed cannot be used.

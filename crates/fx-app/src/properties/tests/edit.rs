@@ -96,3 +96,41 @@ fn a_group_is_a_change_unless_all_have_it() {
     pending.choose_group(&[33, 1000], 33);
     assert_eq!(pending.group, Some(33), "the selection differs");
 }
+
+#[test]
+fn a_choice_matching_the_selection_counts_only_when_it_reaches_inside() {
+    let mut pending = Pending::default();
+    let modes = [0o644];
+    pending.toggle(&modes, 0o020);
+    pending.toggle(&modes, 0o020);
+    pending.toggle(&modes, 0o400);
+    pending.toggle(&modes, 0o400);
+    pending.choose_group(&[33], 33);
+    let here = pending.permission_change(false);
+    assert_eq!((here.mode, here.group), (change(0, 0), None));
+    let inside = pending.permission_change(true);
+    assert_eq!(
+        (inside.mode, inside.group),
+        (change(0o400, 0o020), Some(33))
+    );
+}
+
+#[test]
+fn untouched_and_released_bits_never_reach_inside() {
+    let mut pending = Pending::default();
+    assert_eq!(pending.permission_change(true).mode, change(0, 0));
+    let mixed = [0o600, 0o640];
+    for _ in 0..3 {
+        pending.toggle(&mixed, 0o040);
+    }
+    assert_eq!(pending.permission_change(true).mode, change(0, 0));
+}
+
+#[test]
+fn a_typed_number_reaches_inside_with_the_bits_it_names() {
+    let mut pending = Pending::default();
+    pending.type_octal(&[0o644], "644");
+    assert_eq!(pending.permission_change(true).mode, change(0o644, 0o133));
+    pending.type_octal(&[0o644], "0644");
+    assert_eq!(pending.permission_change(true).mode, change(0o644, 0o7133));
+}

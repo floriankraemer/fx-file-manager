@@ -34,18 +34,25 @@ pub(super) fn next(shown: Tri, original: Tri) -> Tri {
     }
 }
 
-/// A click on the box of `bit`.
-pub(super) fn toggle_bit(change: &mut ModeChange, values: &[u32], bit: u32) {
+/// A click on the box of `bit`; returns where it took the box.
+pub(super) fn toggle_bit(change: &mut ModeChange, values: &[u32], bit: u32) -> Tri {
     let wanted = next(state_of(*change, values, bit), shared_bit(values, bit));
     force(change, values, bit, wanted);
+    wanted
 }
 
+/// Keeps `wanted` only where it differs from the entries.
 pub(super) fn force(change: &mut ModeChange, values: &[u32], bit: u32, wanted: Tri) {
+    match wanted == shared_bit(values, bit) {
+        true => record(change, bit, Tri::Mixed),
+        false => record(change, bit, wanted),
+    }
+}
+
+/// Keeps `wanted` whatever the entries have; mixed stands for "leave as it is".
+pub(super) fn record(change: &mut ModeChange, bit: u32, wanted: Tri) {
     change.set &= !bit;
     change.clear &= !bit;
-    if wanted == shared_bit(values, bit) {
-        return;
-    }
     match wanted {
         Tri::On => change.set |= bit,
         Tri::Off => change.clear |= bit,

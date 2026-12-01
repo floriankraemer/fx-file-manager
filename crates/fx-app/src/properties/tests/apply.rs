@@ -344,3 +344,21 @@ fn closing_without_applying_writes_nothing() {
 fn is_root() -> bool {
     fx_core::meta::identity().uid == 0
 }
+
+#[test]
+fn a_recursive_apply_writes_a_choice_the_folder_already_has() {
+    let (_dir, site) = site();
+    set_mode(&site.join("a"), 0o600);
+    let mut properties = open(&[&site]);
+    properties.toggle(0o004);
+    properties.toggle(0o004);
+    assert!(
+        !properties.can_apply(),
+        "the folder itself would not change"
+    );
+    properties.set_recursive(true);
+    properties.confirm();
+    properties.confirm_recursive();
+    wait(&mut properties, Properties::should_close);
+    assert_eq!((mode(&site), mode(&site.join("a"))), (0o755, 0o604));
+}

@@ -1,15 +1,19 @@
-//! What the user changed on the Permissions tab and has not applied yet. Only differences are kept.
+//! What the user changed on the Permissions tab and has not applied yet. Differences from the selection are kept apart from
+//! everything chosen.
 
-use super::boxes::{force, state_of, toggle_bit};
+use super::boxes::{force, record, state_of, toggle_bit};
 use super::model::Tri;
 use super::sharedraft::SharePending;
 use super::winpending::WinPending;
-use fx_core::meta::{ModeChange, PERMISSION_BITS, octal, parse_octal};
+use fx_core::meta::{ModeChange, PERMISSION_BITS, PermissionChange, octal, parse_octal};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Pending {
     pub mode: ModeChange,
     pub group: Option<u32>,
+    /// Every bit the user chose, also one the selection already has: what is inside may not.
+    chosen_mode: ModeChange,
+    chosen_group: Option<u32>,
     pub recursive: bool,
     pub windows: WinPending,
     pub share: SharePending,
@@ -32,7 +36,8 @@ impl Pending {
     /// A click on a box.
     pub fn toggle(&mut self, modes: &[u32], bit: u32) {
         self.octal = None;
-        toggle_bit(&mut self.mode, modes, bit);
+        let wanted = toggle_bit(&mut self.mode, modes, bit);
+        record(&mut self.chosen_mode, bit, wanted);
     }
 
     /// A complete octal number sets all bits; anything else waits to be completed.
@@ -44,6 +49,13 @@ impl Pending {
         for bit in bits() {
             let wanted = if value & bit != 0 { Tri::On } else { Tri::Off };
             force(&mut self.mode, modes, bit, wanted);
+            // Three digits do not speak about the special bits.
+            let named = text.len() == 4 || bit < 0o1000;
+            record(
+                &mut self.chosen_mode,
+                bit,
+                if named { wanted } else { Tri::Mixed },
+            );
         }
     }
 
@@ -69,9 +81,31 @@ impl Pending {
     pub fn choose_group(&mut self, gids: &[u32], gid: u32) {
         let already = gids.iter().all(|&current| current == gid);
         self.group = (!already).then_some(gid);
+        self.chosen_group = Some(gid);
     }
 
-    /// Whether there is anything to write.
+    /// What Apply writes. Only differences from the selection, unless the change reaches inside.
+    pub fn permission_change(&self, recursive: bool) -> PermissionChange {
+        let (mode, group) = match recursive {
+            true => (self.with_chosen(), self.chosen_group),
+            false => (self.mode, self.group),
+        };
+        PermissionChange {
+            mode,
+            group,
+            recursive,
+        }
+    }
+
+    fn with_chosen(&self) -> ModeChange {
+        ModeChange {
+            set: self.mode.set | self.chosen_mode.set,
+            clear: self.mode.clear | self.chosen_mode.clear,
+        }
+    }
+
+    /// Whether the selection itself would change.
+    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.mode.is_empty() && self.group.is_none()
     }
