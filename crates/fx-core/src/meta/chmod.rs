@@ -95,10 +95,13 @@ impl Run<'_> {
             true => executable_only_if_so(self.change.mode, mode),
             false => self.change.mode,
         };
-        let wanted = change.apply(mode);
+        let mut wanted = change.apply(mode);
+        if group.is_some() && file_type(stat) == FileType::RegularFile {
+            wanted = without_old_set_id(wanted, change);
+        }
         // A symlink has no mode of its own, and writing it would reach for the target.
         let link = file_type(stat) == FileType::Symlink;
-        // Changing the group drops set-id bits, so a mode change is written again after it.
+        // Changing the group may drop bits, so a mode change is written again after it.
         let rewrite = group.is_some() && !self.change.mode.is_empty();
         let write_mode = !link && (wanted != mode || rewrite);
         if let Some(gid) = group {
@@ -122,6 +125,12 @@ fn executable_only_if_so(change: ModeChange, mode: u32) -> ModeChange {
         set: change.set & !EXECUTE,
         ..change
     }
+}
+
+/// A program must not start to run as the new group, so only set-id bits asked for stay.
+fn without_old_set_id(mode: u32, change: ModeChange) -> u32 {
+    const SET_ID: u32 = 0o6000;
+    mode & !(SET_ID & !change.set)
 }
 
 fn file_type(stat: &Stat) -> FileType {

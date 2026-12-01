@@ -84,11 +84,17 @@ impl Pending {
         self.chosen_group = Some(gid);
     }
 
-    /// What Apply writes. Only differences from the selection, unless the change reaches inside.
+    /// What Apply writes. Only differences from the selection, unless the change reaches inside
+    /// or moves entries to another group.
     pub fn permission_change(&self, recursive: bool) -> PermissionChange {
-        let (mode, group) = match recursive {
-            true => (self.with_chosen(), self.chosen_group),
-            false => (self.mode, self.group),
+        let group = match recursive {
+            true => self.chosen_group,
+            false => self.group,
+        };
+        // A group change drops set-id bits that were not chosen, so those count then too.
+        let mode = match recursive || group.is_some() {
+            true => self.with_chosen(),
+            false => self.mode,
         };
         PermissionChange {
             mode,

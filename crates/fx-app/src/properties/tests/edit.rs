@@ -134,3 +134,15 @@ fn a_typed_number_reaches_inside_with_the_bits_it_names() {
     pending.type_octal(&[0o644], "0644");
     assert_eq!(pending.permission_change(true).mode, change(0o644, 0o7133));
 }
+
+#[test]
+fn a_new_group_carries_the_chosen_bits_and_no_group_change_does_not() {
+    let mut pending = Pending::default();
+    pending.type_octal(&[0o4755], "4755");
+    assert_eq!(pending.permission_change(false).mode, change(0, 0));
+    pending.choose_group(&[33], 1000);
+    assert_eq!(
+        pending.permission_change(false).mode,
+        change(0o4755, 0o3022)
+    );
+}

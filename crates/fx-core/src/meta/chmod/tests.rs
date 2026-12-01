@@ -197,7 +197,7 @@ fn granting_keeps_the_bits_a_folder_already_has() {
 }
 
 #[test]
-fn set_id_bits_come_back_when_the_asked_bits_are_already_there() {
+fn a_group_change_drops_set_id_bits_nobody_asked_for() {
     let (_dir, root) = tree();
     let file = root.join("a");
     set_mode(&file, 0o4755);
@@ -209,7 +209,7 @@ fn set_id_bits_come_back_when_the_asked_bits_are_already_there() {
         ..bits(0o400, 0)
     };
     assert_eq!(run(&file, change).failed, 0);
-    assert_eq!((gid(&file), mode(&file)), (group, 0o4755));
+    assert_eq!((gid(&file), mode(&file)), (group, 0o755));
 }
 
 #[test]
@@ -259,13 +259,13 @@ fn the_group_is_changed_on_entries_and_links_but_not_on_link_targets() {
 fn asked_special_bits_survive_a_group_change() {
     let (_dir, root) = tree();
     let file = root.join("a");
-    set_mode(&file, 0o4755);
+    set_mode(&file, 0o6755);
     let Some(group) = other_group(gid(&file)) else {
         return;
     };
     let change = PermissionChange {
         group: Some(group),
-        ..bits(0o020, 0)
+        ..bits(0o4020, 0)
     };
     assert_eq!(run(&file, change).failed, 0);
     assert_eq!((gid(&file), mode(&file)), (group, 0o4775));
@@ -303,4 +303,32 @@ fn a_selected_file_becomes_executable_as_asked() {
     let (_dir, root) = tree();
     run(&root.join("a"), recursive(0o111, 0));
     assert_eq!(mode(&root.join("a")), 0o755);
+}
+
+#[test]
+fn only_unasked_set_id_bits_are_dropped() {
+    let none = ModeChange::default();
+    assert_eq!(without_old_set_id(0o7755, none), 0o1755);
+    let setgid = ModeChange {
+        set: 0o2000,
+        clear: 0,
+    };
+    assert_eq!(without_old_set_id(0o6755, setgid), 0o2755);
+    assert_eq!(without_old_set_id(0o644, none), 0o644);
+}
+
+#[test]
+fn a_folder_keeps_its_set_id_bits_with_a_new_group() {
+    let (_dir, root) = tree();
+    let folder = root.join("sub");
+    set_mode(&folder, 0o2755);
+    let Some(group) = other_group(gid(&folder)) else {
+        return;
+    };
+    let change = PermissionChange {
+        group: Some(group),
+        ..bits(0o020, 0)
+    };
+    assert_eq!(run(&folder, change).failed, 0);
+    assert_eq!((gid(&folder), mode(&folder)), (group, 0o2775));
 }
