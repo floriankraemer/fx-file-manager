@@ -3,6 +3,31 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-12-01
+
+### Added
+
+- Open zip, tar, tar.gz and tar.zst archives as read-only folders (#83).
+- Extract a whole archive or a selection, in the background with progress and cancel (#83).
+  Copy, paste and drag out of an archive extract too.
+- Compress files and folders into zip, tar, tar.gz or tar.zst (#83).
+- Cut works across programs on Windows and Linux (#82).
+
+### Changed
+
+- Copy, cut and paste use the system clipboard, so files can be copied between fx and other programs (#81).
+- Default shortcuts on macOS use Cmd instead of Ctrl; tab switching stays on Ctrl (#82).
+- Files copied to the clipboard on Linux keep symlink paths instead of resolving them (#82).
+- A Linux Wayland session without an X server no longer shares files through the system clipboard (#82).
+
+### Fixed
+
+- Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste files again (#81).
+
+### Security
+
+- Update `url` to 2.5.9 (RUSTSEC-2026-0592), and audit dependencies in CI (#83).
+
 ## [0.11.0] - 2026-11-30
 
 ### Added
@@ -199,6 +224,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 First release.
 
+[0.12.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/floriankraemer/fx-file-manager/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.9.1...v0.10.0
