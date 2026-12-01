@@ -76,7 +76,8 @@ impl Properties {
         let idle = !self.applying && !self.confirming;
         let changed = self.renamed_draft()
             || self.permission_change().is_some()
-            || self.windows_change().is_some();
+            || self.windows_change().is_some()
+            || self.flags_change().is_some();
         idle && changed && !self.has_invalid_input()
     }
 
@@ -156,6 +157,7 @@ impl Properties {
             rename,
             permissions: self.permission_change(),
             windows: self.windows_change(),
+            flags: self.flags_change(),
         };
         self.applying = true;
         self.error = None;

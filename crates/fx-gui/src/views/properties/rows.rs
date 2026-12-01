@@ -78,7 +78,7 @@ fn row(ui: &mut Ui, item: &Item, properties: &mut Properties) -> Option<String> 
                 properties.set_recursive(on);
             }
         }
-        Item::Attributes { checks } => {
+        Item::Attributes { checks, .. } => {
             if let Some(bit) = attributes(ui, checks) {
                 properties.toggle_attribute(bit);
             }

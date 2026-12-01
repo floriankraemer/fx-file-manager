@@ -1,9 +1,10 @@
-//! The background side of Apply: the new name first, then the permissions.
+//! The background side of Apply: unlocking first, then the new name, the permissions and locking.
 
 use crate::ops::{Job, NoticeKind, Outcome, plain};
 use fx_core::WalkControl;
 use fx_core::meta::{
-    ApplyReport, PermissionChange, WindowsChange, apply_permissions, apply_windows,
+    ApplyReport, ModeChange, PermissionChange, WindowsChange, apply_flags, apply_permissions,
+    apply_windows,
 };
 use std::path::PathBuf;
 
@@ -13,6 +14,8 @@ pub(super) struct Apply {
     pub permissions: Option<(Vec<PathBuf>, PermissionChange)>,
     /// Attributes and access lists; only Windows entries have them.
     pub windows: Option<(Vec<PathBuf>, WindowsChange)>,
+    /// macOS file flags.
+    pub flags: Option<(Vec<PathBuf>, ModeChange)>,
 }
 
 #[derive(Default)]
@@ -25,23 +28,19 @@ pub(super) struct Applied {
 }
 
 impl Apply {
-    /// A failed rename stops everything: the permissions stay pending.
+    /// A locked entry refuses every other change, so flags are cleared first and set last.
+    /// A failed rename stops everything: the rest stays pending.
     pub fn run(self, control: &WalkControl) -> Applied {
         let mut applied = Applied::default();
+        let (targets, flags) = self.flags.unwrap_or_default();
+        let (unlock, lock) = in_steps(flags);
+        applied.flags(&targets, unlock, control);
         let mut new_path = None;
         if let Some((from, to)) = self.rename {
-            let outcome = Job::Rename {
-                from,
-                to: to.clone(),
-            }
-            .run();
-            if outcome.notice.kind == NoticeKind::Error {
-                applied.error = Some(outcome.notice.text);
+            if !applied.rename(from, to.clone()) {
                 return applied;
             }
-            new_path = Some(to.clone());
-            applied.renamed = Some((to, outcome));
-            applied.touched = true;
+            new_path = Some(to);
         }
         // Only a single entry can be renamed, so its new path is the only target.
         let at = |targets| new_path.clone().map_or(targets, |path| vec![path]);
@@ -51,11 +50,47 @@ impl Apply {
         if let Some((targets, change)) = self.windows {
             applied.report(&apply_windows(&at(targets), &change, control));
         }
+        applied.flags(&at(targets), lock, control);
         applied
     }
 }
 
+/// What to clear before and what to set after the other changes.
+fn in_steps(flags: ModeChange) -> (ModeChange, ModeChange) {
+    let clear = ModeChange {
+        set: 0,
+        clear: flags.clear,
+    };
+    let set = ModeChange {
+        set: flags.set,
+        clear: 0,
+    };
+    (clear, set)
+}
+
 impl Applied {
+    /// Returns false when the entry kept its name.
+    fn rename(&mut self, from: PathBuf, to: PathBuf) -> bool {
+        let outcome = Job::Rename {
+            from,
+            to: to.clone(),
+        }
+        .run();
+        if outcome.notice.kind == NoticeKind::Error {
+            self.error = Some(outcome.notice.text);
+            return false;
+        }
+        self.renamed = Some((to, outcome));
+        self.touched = true;
+        true
+    }
+
+    fn flags(&mut self, targets: &[PathBuf], change: ModeChange, control: &WalkControl) {
+        if !change.is_empty() {
+            self.report(&apply_flags(targets, change, control));
+        }
+    }
+
     fn report(&mut self, report: &ApplyReport) {
         self.error = self.error.take().or_else(|| failure(report));
         self.touched = true;
@@ -72,4 +107,16 @@ fn failure(report: &ApplyReport) -> Option<String> {
         ("path", &path.display().to_string()),
     ];
     Some(crate::tn("props.apply_failed", report.failed, &args))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flags_are_cleared_before_and_set_after_the_other_changes() {
+        let (clear, set) = in_steps(ModeChange { set: 1, clear: 2 });
+        assert_eq!((clear.set, clear.clear), (0, 2));
+        assert_eq!((set.set, set.clear), (1, 0));
+    }
 }

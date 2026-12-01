@@ -71,6 +71,8 @@ pub enum Press {
     Advanced,
     /// Removes the download mark.
     Unblock,
+    /// The same on macOS.
+    RemoveQuarantine,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,8 +124,9 @@ pub enum Item {
         checked: bool,
         enabled: bool,
     },
-    /// Windows file attributes, each with whether it can be changed.
+    /// Windows file attributes or macOS flags, each with whether it can be changed.
     Attributes {
+        label: String,
         checks: Vec<(String, Check, bool)>,
     },
     /// The accounts of an access list; choosing one shows its rights.
@@ -179,7 +182,7 @@ fn line<'a>(label: &'a str, value: &'a str) -> Line<'a> {
 }
 
 /// The names of the ticked boxes, and those on which the entries differ.
-fn ticked(checks: &[(String, Check, bool)]) -> Line<'_> {
+fn ticked<'a>(label: &'a str, checks: &[(String, Check, bool)]) -> Line<'a> {
     let named = checks
         .iter()
         .filter_map(|(name, check, _)| match check.state {
@@ -193,7 +196,7 @@ fn ticked(checks: &[(String, Check, bool)]) -> Line<'_> {
     } else {
         text
     };
-    (crate::t("props.attributes").into(), text.into())
+    (label.into(), text.into())
 }
 
 impl Item {
@@ -207,7 +210,7 @@ impl Item {
                 vec![line(label, crate::t("props.mixed"))]
             }
             Self::Octal { label, value, .. } => vec![line(label, value)],
-            Self::Attributes { checks } => vec![ticked(checks)],
+            Self::Attributes { label, checks } => vec![ticked(label, checks)],
             Self::Accounts { rows } => rows
                 .iter()
                 .map(|row| line(&row.name, &row.summary))

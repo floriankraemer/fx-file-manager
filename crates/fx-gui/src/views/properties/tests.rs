@@ -556,6 +556,7 @@ fn windows_rows(enabled: bool) -> Harness<'static, (Fixture, Vec<Item>)> {
     let right = |state| RightBox { state, enabled };
     let items = vec![
         Item::Attributes {
+            label: "Attributes".into(),
             checks: vec![("Hidden".into(), check, enabled)],
         },
         Item::Accounts {

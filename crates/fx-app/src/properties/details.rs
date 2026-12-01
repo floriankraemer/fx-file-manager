@@ -1,5 +1,6 @@
 //! The Details tab: what the file system knows about one entry.
 
+use super::macdetails;
 use super::model::{Item, Press, heading, mono, row, value};
 use crate::format::format_size;
 use fx_core::meta::{
@@ -17,7 +18,10 @@ const ZONES: [&str; 5] = [
 
 pub(super) fn items(meta: &EntryMeta) -> Vec<Item> {
     match (&meta.unix, &meta.windows) {
-        (Some(unix), _) => unix_items(meta, unix),
+        (Some(unix), _) => match &meta.mac {
+            Some(mac) => macdetails::items(unix, mac, attributes(&meta.xattrs)),
+            None => unix_items(meta, unix),
+        },
         (None, Some(windows)) => windows_items(windows),
         (None, None) => Vec::new(),
     }

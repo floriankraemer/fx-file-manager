@@ -178,7 +178,7 @@ It does not block the file window, several can be open, and asking for the same 
 - General: name (editable), type, location, size, dates and volume; for a folder, size and contents are counted in the background.
 - Permissions (Linux and macOS): owner, group, access bits and special bits, the access control list (read-only), and on Linux the security context.
 - Security (Windows): see below.
-- Details (one item only): inode, device, mount options and extended attributes; macOS shows fewer facts.
+- Details (one item only): inode, device, mount options and extended attributes; macOS is described below.
 
 Permissions can be changed by their owner (or root).
 Boxes and the octal field stay in step, and the group can be set to one of your own groups.
@@ -195,6 +195,12 @@ Basic rights can be allowed or denied for the chosen account, inherited ones are
 Without the right to change permissions the tab is read-only, and "Advanced" opens the Windows dialog.
 Details shows the file ID, volume, hard links, short name, version info of programs and libraries, and alternate data streams, where "Unblock" removes the download mark at once.
 Digital signatures are not shown.
+
+On macOS, General also has the flags Locked and Hidden, which only the owner can change; with several items a differing flag shows as mixed.
+Apply unlocks before the other changes and locks after them.
+Details shows the volume, the uniform type identifier, where a file was downloaded from, its tags, the quarantine mark and the other extended attributes.
+"Remove quarantine" takes effect at once.
+"Hide extension" is not offered.
 
 Click a row, or press Enter while it is focused, to copy its value.
 "Copy all" copies every tab as aligned text.

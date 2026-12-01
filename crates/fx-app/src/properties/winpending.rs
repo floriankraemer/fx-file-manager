@@ -1,6 +1,6 @@
 //! What the user changed in the Windows boxes and has not applied yet.
 
-use super::boxes::{next, toggle_bit};
+use super::boxes::next;
 use super::model::Tri;
 use fx_core::meta::{Account, Dacl, DaclEdit, ModeChange, Right, Sid, plan};
 
@@ -37,10 +37,6 @@ pub(super) fn right_state(
 }
 
 impl WinPending {
-    pub fn toggle_attribute(&mut self, values: &[u32], bit: u32) {
-        toggle_bit(&mut self.attributes, values, bit);
-    }
-
     /// An earlier click on the same box is forgotten, so clicking back leaves no change.
     pub fn toggle_right(&mut self, lists: &[List], sid: &Sid, allow: bool, right: Right) {
         let shown = right_state(lists, &self.acl, sid, allow, right);

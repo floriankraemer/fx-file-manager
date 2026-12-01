@@ -11,6 +11,8 @@ pub(crate) struct Pending {
     pub group: Option<u32>,
     pub recursive: bool,
     pub windows: WinPending,
+    /// macOS file flags.
+    pub flags: ModeChange,
     /// The octal field as typed; `None` while it follows the boxes.
     octal: Option<String>,
 }

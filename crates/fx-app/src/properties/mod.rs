@@ -8,6 +8,7 @@ mod details;
 mod edit;
 mod editing;
 mod general;
+mod macdetails;
 mod model;
 mod multi;
 mod native;

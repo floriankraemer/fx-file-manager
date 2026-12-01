@@ -34,7 +34,7 @@ pub(super) fn build(content: &Content) -> Vec<Tab> {
                     subjects,
                     content.totals,
                     content.done,
-                    attributes::items(subjects, content.pending),
+                    attributes::items(subjects, content.identity, content.pending),
                 ),
             ),
             (TabKind::Permissions, permissions()),
@@ -60,7 +60,11 @@ fn single(
     };
     let totals = content.totals.first().copied().unwrap_or_default();
     let mut general = general::items(subject, meta, totals);
-    general.extend(attributes::items(content.subjects, content.pending));
+    general.extend(attributes::items(
+        content.subjects,
+        content.identity,
+        content.pending,
+    ));
     vec![
         (TabKind::General, general),
         (TabKind::Permissions, permissions()),

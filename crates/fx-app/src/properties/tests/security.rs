@@ -148,7 +148,7 @@ fn attributes(properties: &Properties) -> Vec<(Tri, bool)> {
     let found = tab(properties, TabKind::General)
         .iter()
         .find_map(|item| match item {
-            Item::Attributes { checks } => Some(checks),
+            Item::Attributes { checks, .. } => Some(checks),
             _ => None,
         });
     let checks = found.expect("attributes").iter();

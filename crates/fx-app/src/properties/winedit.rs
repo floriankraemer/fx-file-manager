@@ -2,16 +2,16 @@
 
 use super::edit::Pending;
 use super::security::{self, Editable};
-use super::{Message, Press, Properties, attributes, native};
+use super::{Message, Press, Properties, native};
 use crate::ops::plain;
-use fx_core::meta::{Account, Right, Sid, WindowsChange, unblock};
+use fx_core::meta::{Account, Right, Sid, WindowsChange, remove_quarantine, unblock};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
 impl Properties {
-    fn idle(&self) -> bool {
+    pub(super) fn idle(&self) -> bool {
         !self.applying && !self.confirming
     }
 
@@ -25,15 +25,6 @@ impl Properties {
             change(&mut self.pending);
             self.rebuild(self.totals());
         }
-    }
-
-    /// A click on an attribute box.
-    pub fn toggle_attribute(&mut self, bit: u32) {
-        let values = self.subjects.as_deref().and_then(attributes::values);
-        let Some(values) = values.filter(|_| attributes::may_set(bit)) else {
-            return;
-        };
-        self.edit_windows(|pending| pending.windows.toggle_attribute(&values, bit));
     }
 
     fn selected_account(&self) -> Option<Sid> {
@@ -127,7 +118,10 @@ impl Properties {
         match press {
             Press::Remove => self.remove_account(),
             Press::Advanced => self.show_native_security(),
-            Press::Unblock => self.unblock(),
+            Press::Unblock => self.remove_mark(unblock, "props.unblock_failed"),
+            Press::RemoveQuarantine => {
+                self.remove_mark(remove_quarantine, "props.remove_quarantine_failed");
+            }
         }
     }
 
@@ -146,19 +140,19 @@ impl Properties {
         }
     }
 
-    /// Takes effect at once, like in Windows, and reads the entry again.
-    fn unblock(&mut self) {
+    /// Removes a download mark at once, as the systems do, and reads the entry again.
+    fn remove_mark(&mut self, remove: fn(&Path) -> io::Result<()>, failed: &'static str) {
         if !self.idle() || self.paths.len() != 1 {
             return;
         }
-        match unblock(&self.paths[0]) {
+        match remove(&self.paths[0]) {
             Ok(()) => {
                 self.error = None;
                 self.load();
             }
             Err(error) => {
                 let text = plain(&error);
-                self.error = Some(crate::tr("props.unblock_failed", &[("error", &text)]));
+                self.error = Some(crate::tr(failed, &[("error", &text)]));
             }
         }
     }
