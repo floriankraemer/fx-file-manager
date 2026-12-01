@@ -1,6 +1,6 @@
 //! Writes mode bits and group on Linux and macOS. Symlinks are never followed.
 
-use super::{ApplyReport, PERMISSION_BITS, PermissionChange};
+use super::{ApplyReport, ModeChange, PERMISSION_BITS, PermissionChange};
 use crate::walk::WalkControl;
 use rustix::fd::{AsRawFd, BorrowedFd, OwnedFd};
 use rustix::fs::{AtFlags, CWD, Dir, FileType, Gid, Mode, OFlags, Stat, chownat, openat, statat};
@@ -22,7 +22,7 @@ pub fn apply_permissions(
     };
     for path in paths {
         match CString::new(path.as_os_str().as_bytes()) {
-            Ok(name) => run.entry(CWD, &name, path),
+            Ok(name) => run.entry(CWD, &name, path, false),
             Err(err) => run.report.fail(path.clone(), err.into()),
         }
     }
@@ -36,8 +36,9 @@ struct Run<'a> {
 }
 
 impl Run<'_> {
-    /// `name` is looked up in `dir`; `path` only names it in reports.
-    fn entry(&mut self, dir: BorrowedFd<'_>, name: &CStr, path: &Path) {
+    /// `name` is looked up in `dir`; `path` only names it in reports. `inside` marks an entry
+    /// reached by recursion rather than selected.
+    fn entry(&mut self, dir: BorrowedFd<'_>, name: &CStr, path: &Path, inside: bool) {
         if self.control.is_cancelled() {
             return;
         }
@@ -49,7 +50,7 @@ impl Run<'_> {
             self.grant(dir, name, &stat);
             self.inside(dir, name, path);
         }
-        match self.write(dir, name, &stat) {
+        match self.write(dir, name, &stat, inside) {
             Ok(true) => self.report.changed += 1,
             Ok(false) => {}
             Err(err) => self.report.fail(path.to_path_buf(), err),
@@ -75,15 +76,26 @@ impl Run<'_> {
         };
         for child in names {
             let child_path = path.join(OsStr::from_bytes(child.as_bytes()));
-            self.entry(rustix::fd::AsFd::as_fd(&folder), &child, &child_path);
+            self.entry(rustix::fd::AsFd::as_fd(&folder), &child, &child_path, true);
         }
     }
 
     /// Returns false when the entry already is as asked.
-    fn write(&self, dir: BorrowedFd<'_>, name: &CStr, stat: &Stat) -> io::Result<bool> {
+    fn write(
+        &self,
+        dir: BorrowedFd<'_>,
+        name: &CStr,
+        stat: &Stat,
+        inside: bool,
+    ) -> io::Result<bool> {
         let mode = mode_of(stat);
         let group = self.change.group.filter(|&gid| gid != stat.st_gid);
-        let wanted = self.change.mode.apply(mode);
+        let folder = file_type(stat) == FileType::Directory;
+        let change = match inside && !folder {
+            true => executable_only_if_so(self.change.mode, mode),
+            false => self.change.mode,
+        };
+        let wanted = change.apply(mode);
         // A symlink has no mode of its own, and writing it would reach for the target.
         let link = file_type(stat) == FileType::Symlink;
         // Changing the group drops set-id bits, so a mode change is written again after it.
@@ -97,6 +109,18 @@ impl Run<'_> {
             chmod(dir, name, wanted)?;
         }
         Ok(group.is_some() || write_mode)
+    }
+}
+
+/// `chmod`'s `X`: recursion lets a folder be entered without turning the files in it into programs.
+fn executable_only_if_so(change: ModeChange, mode: u32) -> ModeChange {
+    const EXECUTE: u32 = 0o111;
+    if mode & EXECUTE != 0 {
+        return change;
+    }
+    ModeChange {
+        set: change.set & !EXECUTE,
+        ..change
     }
 }
 

@@ -144,7 +144,7 @@ fn granting_access_to_a_locked_folder_reaches_its_content() {
     let report = run(&root, recursive(0o700, 0));
     assert_eq!(report.failed, 0);
     assert_eq!(mode(&root.join("sub")), 0o700);
-    assert_eq!(mode(&root.join("sub/b")), 0o744);
+    assert_eq!(mode(&root.join("sub/b")), 0o644);
 }
 
 #[test]
@@ -193,7 +193,7 @@ fn granting_keeps_the_bits_a_folder_already_has() {
     set_mode(&root.join("sub"), 0o500);
     let report = run(&root, recursive(0o700, 0));
     assert_eq!(report.failed, 0);
-    assert_eq!(mode(&root.join("sub/b")), 0o744);
+    assert_eq!(mode(&root.join("sub/b")), 0o644);
 }
 
 #[test]
@@ -284,4 +284,23 @@ fn a_group_the_user_is_not_in_is_refused() {
     let report = run(&root, change);
     assert_eq!((report.changed, report.failed), (0, 1));
     assert_eq!(mode(&root), 0o755, "nothing is written after the refusal");
+}
+
+#[test]
+fn recursion_makes_no_file_executable_that_was_not() {
+    let (_dir, root) = tree();
+    set_mode(&root.join("sub/b"), 0o744);
+    set_mode(&root.join("sub"), 0o600);
+    let report = run(&root, recursive(0o111, 0));
+    assert_eq!(report.failed, 0);
+    assert_eq!(mode(&root.join("a")), 0o644);
+    assert_eq!(mode(&root.join("sub")), 0o711);
+    assert_eq!(mode(&root.join("sub/b")), 0o755);
+}
+
+#[test]
+fn a_selected_file_becomes_executable_as_asked() {
+    let (_dir, root) = tree();
+    run(&root.join("a"), recursive(0o111, 0));
+    assert_eq!(mode(&root.join("a")), 0o755);
 }
