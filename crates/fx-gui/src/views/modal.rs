@@ -11,7 +11,8 @@ const WIDTH: f32 = 380.0;
 pub fn modal(ctx: &Context, id: &str, content: impl FnOnce(&mut Ui) -> bool) -> bool {
     let modal = Modal::new(Id::unique(id)).frame(frame(ctx));
     let response = modal.show(ctx, |ui| {
-        ui.set_width(WIDTH);
+        let margins = 4.0 * f32::from(CONTENT_PADDING);
+        ui.set_width(WIDTH.min(ui.ctx().content_rect().width() - margins));
         content(ui)
     });
     response.inner || response.should_close()
