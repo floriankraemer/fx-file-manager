@@ -83,6 +83,8 @@ pub enum Problem {
     NameTaken,
     Comment,
     User(String),
+    /// Samba reads an empty access list as read access for everyone.
+    NoAccess,
     Path,
 }
 
@@ -152,6 +154,9 @@ pub fn check(settings: &Settings) -> Result<(), Problem> {
     }
     if !valid_comment(&settings.comment) {
         return Err(Problem::Comment);
+    }
+    if settings.access.is_empty() {
+        return Err(Problem::NoAccess);
     }
     match settings.access.iter().find(|(user, _)| !valid_user(user)) {
         Some((user, _)) => Err(Problem::User(user.clone())),

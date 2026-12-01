@@ -149,6 +149,7 @@ fn problem_text(problem: &Problem) -> String {
         Problem::NameTaken => text("props.share.name_taken"),
         Problem::Comment => text("props.share.bad_comment"),
         Problem::User(user) => crate::tr("props.share.bad_user", &[("name", user)]),
+        Problem::NoAccess => text("props.share.empty_access"),
         Problem::Path => text("props.share.bad_path"),
     }
 }
@@ -210,6 +211,9 @@ fn members(draft: &Draft, view: &View) -> Vec<Item> {
         });
         let remove = (Press::RemoveMember, text("props.sec.remove"), true);
         items.push(Item::Buttons(vec![remove]));
+    }
+    if access.is_empty() {
+        items.push(note(problem_text(&Problem::NoAccess), true));
     }
     items.push(Item::AddMember);
     items

@@ -298,3 +298,16 @@ fn a_pasted_name_cannot_break_out_of_its_word() {
     assert_eq!(shell_word("o'brien"), r"'o'\''brien'");
     assert_eq!(shell_word("-x"), "'-x'");
 }
+
+#[test]
+fn an_empty_access_list_is_refused_and_a_single_denial_is_not() {
+    let fake = Fake::default();
+    let mut wanted = settings("a");
+    wanted.access.clear();
+    assert_eq!(check(&wanted), Err(Problem::NoAccess));
+    let failure = apply(&fake, Path::new("/srv/a"), Some("a"), Some(&wanted)).unwrap_err();
+    assert!(matches!(failure.error, Error::Problem(Problem::NoAccess)));
+    assert!(fake.changes().is_empty());
+    wanted.access.push(("sam".to_owned(), Access::Deny));
+    assert_eq!(check(&wanted), Ok(()));
+}

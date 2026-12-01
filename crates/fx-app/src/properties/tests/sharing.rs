@@ -289,7 +289,13 @@ fn accounts_can_be_selected_and_removed_and_not_doubled() {
     properties.press(Press::RemoveMember);
     assert!(members(&properties).is_empty());
     properties.press(Press::RemoveMember);
+    assert!(!properties.can_apply());
+    let why = (t("props.share.empty_access").to_owned(), true);
+    assert!(notes(items(&properties)).contains(&why));
+    *properties.member_draft() = "sam".into();
+    properties.add_member();
     assert!(properties.can_apply());
+    assert!(!notes(items(&properties)).contains(&why));
 }
 
 #[test]
