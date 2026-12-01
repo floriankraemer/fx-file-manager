@@ -235,3 +235,20 @@ fn granting_what_is_there_and_adding_a_known_account_change_nothing() {
     let refused = dacl(&[Ace::new(false, 0, WRITE, &sid(1))]);
     assert_eq!(plan(&refused, &[DaclEdit::Add(sid(1))], false), refused);
 }
+
+#[test]
+fn a_word_is_read_up_to_the_last_byte_and_not_past_it() {
+    assert_eq!(word(&[9, 1, 0], 1), Some(1));
+    assert_eq!(word(&[0, 0, 0, 0, 7, 0], 4), Some(7));
+    assert_eq!(word(&[0, 0, 0, 0, 7], 4), None);
+    assert_eq!(word(&[0, 0, 0, 5], 3), None);
+    assert_eq!(word(&[], 0), None);
+}
+
+#[test]
+fn granting_what_the_entry_has_in_part_keeps_all_of_it() {
+    let start = dacl(&[Ace::new(true, 0, MODIFY, &sid(1))]);
+    let planned = plan(&start, &[grant(1, true, Right::Read, true)], false);
+    assert_eq!(planned.aces.len(), 1);
+    assert_eq!(expand(planned.aces[0].mask()), expand(MODIFY));
+}

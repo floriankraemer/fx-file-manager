@@ -81,4 +81,10 @@ mod tests {
         assert_eq!(windows_tool("net", Path::new("/windows/System32")), None);
         assert_eq!(mac_tool("powershell.exe"), None);
     }
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    #[test]
+    fn a_tool_is_searched_on_the_path_where_there_is_no_common_place() {
+        assert_eq!(system_program("net").unwrap(), PathBuf::from("net"));
+    }
 }

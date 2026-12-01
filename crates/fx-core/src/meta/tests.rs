@@ -259,3 +259,48 @@ fn the_current_user_owns_what_it_creates() {
     let owner = read(dir.path()).unwrap().unix.unwrap().owner;
     assert_eq!(current_user(), owner);
 }
+
+#[cfg(unix)]
+#[test]
+fn the_size_on_disk_counts_whole_blocks() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("big");
+    fs::write(&path, vec![1u8; 10_000]).unwrap();
+    let meta = fs::symlink_metadata(&path).unwrap();
+    let size = size_on_disk(&path, &meta).unwrap();
+    assert!(size >= 10_000, "{size}");
+    assert_eq!(size % 512, 0);
+    let empty = dir.path().join("empty");
+    fs::write(&empty, b"").unwrap();
+    let meta = fs::symlink_metadata(&empty).unwrap();
+    assert_eq!(size_on_disk(&empty, &meta), Some(0));
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_file_carries_its_unix_facts_and_its_volume_space() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a");
+    fs::write(&path, b"x").unwrap();
+    let meta = read(&path).unwrap();
+    assert!(meta.unix.is_some());
+    let space = space(dir.path()).unwrap();
+    assert!(space.total > 0 && space.free <= space.total, "{space:?}");
+    assert!(meta.volume.space.is_some());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_mount_holding_a_folder_contains_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mount = current_mount(dir.path()).unwrap();
+    assert!(!mount.fs_type.is_empty());
+    let real = fs::canonicalize(dir.path()).unwrap();
+    assert!(real.starts_with(&mount.mount_point));
+    assert_eq!(current_mount(&dir.path().join("gone")), None);
+}
+
+#[test]
+fn a_folder_too_deep_says_so() {
+    assert_eq!(TooDeep.to_string(), "folders are nested too deeply");
+}

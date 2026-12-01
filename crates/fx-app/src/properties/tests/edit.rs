@@ -146,3 +146,13 @@ fn a_new_group_carries_the_chosen_bits_and_no_group_change_does_not() {
         change(0o4755, 0o3022)
     );
 }
+
+#[test]
+fn what_was_chosen_adds_up_with_what_differs() {
+    let mut pending = Pending::default();
+    let modes = [0o600, 0o640];
+    pending.toggle(&modes, 0o040);
+    pending.toggle(&modes, 0o200);
+    let both = pending.permission_change(true).mode;
+    assert_eq!(both, change(0o040, 0o200));
+}
