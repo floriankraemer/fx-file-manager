@@ -531,18 +531,28 @@ fn cancel_keeps_finished_files_and_leaves_no_partial_ones() {
     let t = tempfile::tempdir().unwrap();
     let (src, dst) = (t.path().join("src"), t.path().join("dst"));
     small_tree(&src, 40, 50);
+    // The unanswered conflict holds one worker, so the job cannot finish before the cancel.
+    fs::create_dir_all(&dst).unwrap();
+    fs::write(dst.join("top.txt"), b"top").unwrap();
     let handle = TransferHandle::new(|| {});
     let req = request(
         vec![item(&src, &dst)],
         Op::Copy,
-        ConflictPolicy::Skip,
-        Overrides::default(),
+        ConflictPolicy::Ask,
+        Overrides {
+            workers: Some(4),
+            ..Overrides::default()
+        },
     );
     let worker = {
         let handle = handle.clone();
         thread::spawn(move || handle.run(&req))
     };
-    while handle.snapshot().files_done < 50 && !worker.is_finished() {
+    while handle.snapshot().files_done < 50 || handle.conflicts().is_empty() {
+        assert!(
+            !worker.is_finished(),
+            "finished without waiting for the conflict"
+        );
         thread::yield_now();
     }
     handle.cancel();
