@@ -208,6 +208,16 @@ fn pending_changes_show_in_every_row_and_in_the_text() {
 }
 
 #[test]
+fn copied_text_has_the_number_when_all_agree() {
+    let text = as_text("t", &built_tabs(&[file(0o640)], &[], true));
+    let line = text
+        .lines()
+        .find(|line| line.starts_with(t("props.octal")))
+        .unwrap();
+    assert!(line.ends_with("0640"), "{line}");
+}
+
+#[test]
 fn copied_text_says_mixed_for_a_mixed_number() {
     let tabs = built_tabs(&[file(0o600), file(0o640)], &[], true);
     let text = as_text("t", &tabs);
