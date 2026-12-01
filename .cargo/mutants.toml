@@ -1,0 +1,23 @@
+# Mutants that no test can or should kill. Each line says why.
+exclude_re = [
+    # Painting and layout of the windows: checked by eye, not by tests.
+    '^crates/fx-gui/src/(app|views/icons|views/modal)\.rs',
+    '^crates/fx-gui/src/views/properties/(rows|sharing)\.rs',
+    # Start the system's own programs and dialogs.
+    '^crates/fx-app/src/explorer/(chooser|opener)\.rs',
+    '^crates/fx-app/src/properties/native\.rs',
+    'replace Explorer::use_system_commands with',
+    # Code of other systems, which this host does not build.
+    'delete match arm 0 in show_page',
+    'replace match guard cfg!\(windows\) with false',
+    '^crates/fx-core/src/programs\.rs.*(system_program -> .*Ok\(Default|in system_directory|replace system_directory)',
+    # Windows, macOS and other-system variants, or answers that the sandbox account cannot give.
+    '^crates/fx-core/src/meta/mod.rs:(174|179|214|224|229|241|259|264|356):',
+    'meta/mod.rs:.*replace current_user -> ',
+    '^crates/fx-core/src/meta/(macos_acl|xattrs)\.rs',
+    # Same result for every input: the bits never overlap.
+    'replace \| with \^ in <impl fmt::Display for Sid>::fmt',
+    'replace \| with \^ in int',
+    'replace < with <= in string_array',
+    'replace \| with \^ in Dacl::add_right',
+]
