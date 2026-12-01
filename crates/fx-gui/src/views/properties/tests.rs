@@ -608,3 +608,25 @@ fn windows_rows_are_labelled_and_follow_their_enabled_state() {
         assert!(harness.query_by_label(t("props.sec.add_label")).is_some());
     }
 }
+
+#[test]
+fn the_sharing_tab_of_a_folder_draws_its_setup_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("site");
+    std::fs::create_dir(&folder).unwrap();
+    // No commands are given to the explorer, so the system is not asked.
+    let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});
+    let properties = explorer.open_properties(vec![folder]).unwrap();
+    let mut window = Window::new(1, properties);
+    settle(&mut explorer, &mut window);
+    window.tab = TabKind::Sharing;
+    let expected = window.properties.copy_all();
+    let harness = harness(Fixture {
+        explorer,
+        window,
+        closed: false,
+    });
+    let tab = format!("[{}]", t("props.tab.sharing"));
+    assert!(expected.contains(&tab));
+    assert!(harness.query_by_label(t("props.tab.sharing")).is_some());
+}

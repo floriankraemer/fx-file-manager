@@ -2,6 +2,7 @@
 
 use super::boxes::{force, state_of, toggle_bit};
 use super::model::Tri;
+use super::sharedraft::SharePending;
 use super::winpending::WinPending;
 use fx_core::meta::{ModeChange, PERMISSION_BITS, octal, parse_octal};
 
@@ -11,6 +12,7 @@ pub(crate) struct Pending {
     pub group: Option<u32>,
     pub recursive: bool,
     pub windows: WinPending,
+    pub share: SharePending,
     /// macOS file flags.
     pub flags: ModeChange,
     /// The octal field as typed; `None` while it follows the boxes.

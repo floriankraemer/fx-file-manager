@@ -2,11 +2,14 @@
 
 use crate::ops::{Job, NoticeKind, Outcome, plain};
 use fx_core::WalkControl;
+use fx_core::meta::share::Runner;
+use fx_core::meta::share::samba::{self, Error, Settings};
 use fx_core::meta::{
     ApplyReport, ModeChange, PermissionChange, WindowsChange, apply_flags, apply_permissions,
     apply_windows,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 #[derive(Debug, Default)]
 pub(super) struct Apply {
@@ -16,6 +19,19 @@ pub(super) struct Apply {
     pub windows: Option<(Vec<PathBuf>, WindowsChange)>,
     /// macOS file flags.
     pub flags: Option<(Vec<PathBuf>, ModeChange)>,
+    pub share: Option<ShareJob>,
+    /// Folder permissions that go with the share.
+    pub grant: Option<(PathBuf, ModeChange)>,
+}
+
+#[derive(Debug)]
+pub(super) struct ShareJob {
+    pub commands: Arc<dyn Runner>,
+    pub path: PathBuf,
+    /// The name of the share the folder has now.
+    pub current: Option<String>,
+    /// `None` stops sharing.
+    pub wanted: Option<Settings>,
 }
 
 #[derive(Default)]
@@ -49,6 +65,18 @@ impl Apply {
         }
         if let Some((targets, change)) = self.windows {
             applied.report(&apply_windows(&at(targets), &change, control));
+        }
+        let shared = self
+            .share
+            .is_none_or(|job| applied.share(&job, new_path.as_deref().unwrap_or(&job.path)));
+        // Permissions are only loosened for a share that exists.
+        if let Some((path, mode)) = self.grant.filter(|_| shared) {
+            let change = PermissionChange {
+                mode,
+                group: None,
+                recursive: false,
+            };
+            applied.report(&apply_permissions(&at(vec![path]), &change, control));
         }
         applied.flags(&at(targets), lock, control);
         applied
@@ -89,6 +117,29 @@ impl Applied {
         if !change.is_empty() {
             self.report(&apply_flags(targets, change, control));
         }
+    }
+
+    /// Returns false when the share was not written.
+    fn share(&mut self, job: &ShareJob, path: &Path) -> bool {
+        let result = samba::apply(
+            job.commands.as_ref(),
+            path,
+            job.current.as_deref(),
+            job.wanted.as_ref(),
+        );
+        let Err(failure) = result else {
+            self.touched = true;
+            return true;
+        };
+        self.touched |= failure.changed;
+        let reason = match failure.error {
+            Error::Command(message) => message,
+            Error::Io(error) => plain(&error),
+            Error::Problem(_) => crate::t("props.share.changed_meanwhile").to_owned(),
+        };
+        let message = crate::tr("props.share.failed", &[("error", &reason)]);
+        self.error.get_or_insert(message);
+        false
     }
 
     fn report(&mut self, report: &ApplyReport) {

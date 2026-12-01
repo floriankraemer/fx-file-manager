@@ -3,17 +3,16 @@
 use std::io;
 use std::path::Path;
 
-/// Opens the Windows security page of `path`, from which "Advanced" is reachable.
+/// Opens a page of the Windows properties of `path`; the page is chosen by its translated title.
 #[cfg(windows)]
-pub(super) fn show_security(path: &Path) -> io::Result<()> {
+pub(super) fn show_page(path: &Path, title: &str) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use std::ptr;
     use windows_sys::Win32::UI::Shell::{SHOP_FILEPATH, SHObjectProperties};
 
     let wide = |text: &std::ffi::OsStr| -> Vec<u16> { text.encode_wide().chain([0]).collect() };
     let path = wide(path.as_os_str());
-    // The page is chosen by its title, which Windows translates.
-    let page = wide(crate::t("props.tab.security").as_ref());
+    let page = wide(title.as_ref());
     // SAFETY: both strings are NUL-terminated and copied by the shell before it returns.
     let shown = unsafe {
         SHObjectProperties(
@@ -30,6 +29,6 @@ pub(super) fn show_security(path: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(windows))]
-pub(super) fn show_security(_path: &Path) -> io::Result<()> {
+pub(super) fn show_page(_path: &Path, _title: &str) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }

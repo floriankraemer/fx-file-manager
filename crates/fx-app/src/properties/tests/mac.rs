@@ -56,6 +56,7 @@ fn tab(entries: &[EntryMeta], kind: TabKind, pending: &Pending) -> Vec<Item> {
         done: true,
         identity: &me(),
         pending,
+        sharing: None,
     });
     tabs.into_iter()
         .find(|t| t.kind == kind)

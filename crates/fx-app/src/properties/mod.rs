@@ -14,19 +14,24 @@ mod multi;
 mod native;
 mod permissions;
 mod security;
+mod sharedraft;
+mod shareedit;
+mod sharing;
 mod subject;
 mod tabs;
 mod totals;
 mod winedit;
 mod winpending;
 
-pub use model::{AccountRow, Check, Item, Press, RightBox, Tab, TabKind, Tri};
+pub use model::{AccountRow, Check, Field, Item, Press, RightBox, Switch, Tab, TabKind, Tri};
 
 use crate::ops::{Outcome, display_name, validate_name};
 use apply::Applied;
 use edit::Pending;
 use fx_core::WalkControl;
+use fx_core::meta::share::{NoRunner, Runner};
 use fx_core::meta::{Account, Identity, Tally, identity, lookup_account, measure};
+use sharing::Sharing;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -43,6 +48,9 @@ enum Message {
     Applied(Box<Applied>),
     /// The account asked for by request number and name.
     Looked(u64, String, io::Result<Account>),
+    Shared(Box<Sharing>),
+    /// A dialog of the system did not open.
+    Failed(String),
 }
 
 pub struct Properties {
@@ -71,6 +79,12 @@ pub struct Properties {
     /// Counts account lookups; answers to earlier ones are dropped.
     lookups: u64,
     looking: bool,
+    /// Runs the system commands of the Sharing tab.
+    commands: Arc<dyn Runner>,
+    /// `None` until the system has answered.
+    sharing: Option<Sharing>,
+    member_draft: String,
+    member_error: Option<String>,
     /// Resolves a typed account name.
     lookup: fn(&str) -> io::Result<Account>,
     applying: bool,
@@ -108,6 +122,10 @@ impl Properties {
             account_error: None,
             lookups: 0,
             looking: false,
+            commands: Arc::new(NoRunner),
+            sharing: None,
+            member_draft: String::new(),
+            member_error: None,
             lookup: lookup_account,
             applying: false,
             error: None,
@@ -127,6 +145,7 @@ impl Properties {
         self.control = Arc::default();
         self.tallies = self.paths.iter().map(|_| Arc::default()).collect();
         self.subjects = None;
+        self.sharing = None;
         self.measured = false;
         let reading = Reading {
             paths: self.paths.clone(),
@@ -169,7 +188,10 @@ impl Properties {
             Message::Loaded(subjects, identity) => {
                 self.subjects = Some(subjects);
                 self.identity = identity;
+                self.read_sharing();
             }
+            Message::Shared(sharing) => self.sharing = Some(*sharing),
+            Message::Failed(error) => self.error = Some(error),
             Message::Measured => self.measured = true,
         }
         true
@@ -189,6 +211,7 @@ impl Properties {
             done: self.measured,
             identity: &self.identity,
             pending: &self.pending,
+            sharing: self.sharing.as_ref(),
         });
         self.shown = totals;
     }
@@ -221,7 +244,7 @@ impl Properties {
 
     /// True while reading, counting or applying: the totals move without a wake, so keep polling.
     pub fn busy(&self) -> bool {
-        self.subjects.is_none() || !self.measured || self.applying
+        self.subjects.is_none() || !self.measured || self.applying || self.awaiting_sharing()
     }
 
     pub fn copy_all(&self) -> String {

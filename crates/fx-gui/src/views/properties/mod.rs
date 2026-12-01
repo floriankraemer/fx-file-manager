@@ -1,6 +1,8 @@
 //! The Properties windows: one native window per selection, none of them blocks the file windows.
 
 mod rows;
+mod sharing;
+mod widgets;
 mod window;
 
 use eframe::egui::{Context, ViewportCommand};

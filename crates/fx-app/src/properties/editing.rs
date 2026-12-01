@@ -69,7 +69,7 @@ impl Properties {
 
     /// Something typed cannot be used.
     fn has_invalid_input(&self) -> bool {
-        self.name_error().is_some() || self.pending.octal_is_invalid()
+        self.name_error().is_some() || self.pending.octal_is_invalid() || self.share_is_invalid()
     }
 
     pub fn can_apply(&self) -> bool {
@@ -77,18 +77,21 @@ impl Properties {
         let changed = self.renamed_draft()
             || self.permission_change().is_some()
             || self.windows_change().is_some()
-            || self.flags_change().is_some();
+            || self.flags_change().is_some()
+            || self.share_job().is_some()
+            || self.grant_change().is_some();
         idle && changed && !self.has_invalid_input()
     }
 
-    /// Writes the changes in the background; a recursive one asks for confirmation first.
+    /// Writes the changes in the background; a recursive one, or one that loosens permissions
+    /// for a share, asks for confirmation first.
     /// Nothing happens without a valid change.
     pub fn apply(&mut self) {
         if !self.can_apply() {
             return;
         }
         self.cancel_lookup();
-        if self.reaches_inside() {
+        if self.reaches_inside() || self.grant_change().is_some() {
             self.confirming = true;
         } else {
             self.start();
@@ -103,11 +106,23 @@ impl Properties {
                 .is_some_and(|(_, c)| c.replace_children)
     }
 
-    /// The question to answer before a recursive apply.
+    /// The question to answer before the apply.
     pub fn confirmation(&self) -> Option<String> {
         if !self.confirming {
             return None;
         }
+        let reach = self.reaches_inside().then(|| self.reach_question());
+        let questions = [self.grant_question(), reach];
+        Some(
+            questions
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("\n\n"),
+        )
+    }
+
+    fn reach_question(&self) -> String {
         let replace = self
             .windows_change()
             .is_some_and(|(_, c)| c.replace_children);
@@ -115,10 +130,10 @@ impl Properties {
             true => ("props.confirm_replace", "props.confirm_replace_items"),
             false => ("props.confirm_recursive", "props.confirm_recursive_items"),
         };
-        Some(match self.paths.as_slice() {
+        match self.paths.as_slice() {
             [only] => crate::tr(one, &[("name", &display_name(only))]),
             all => crate::tn(many, all.len() as u64, &[]),
-        })
+        }
     }
 
     pub fn confirm_recursive(&mut self) {
@@ -158,6 +173,8 @@ impl Properties {
             permissions: self.permission_change(),
             windows: self.windows_change(),
             flags: self.flags_change(),
+            share: self.share_job(),
+            grant: self.grant_change(),
         };
         self.applying = true;
         self.error = None;

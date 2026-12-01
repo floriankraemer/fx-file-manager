@@ -2,6 +2,7 @@
 
 use super::Explorer;
 use crate::properties::Properties;
+use fx_core::meta::share::SystemRunner;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,7 +13,13 @@ impl Explorer {
         if self.refuse_unavailable(archived) {
             return None;
         }
-        Properties::open(paths, Arc::clone(&self.wake))
+        let properties = Properties::open(paths, Arc::clone(&self.wake))?;
+        Some(properties.with_commands(Arc::clone(&self.commands)))
+    }
+
+    /// Lets the Properties windows run system commands; without this they find none.
+    pub fn use_system_commands(&mut self) {
+        self.commands = Arc::new(SystemRunner);
     }
 
     /// Polls `properties` and reloads the listings its changes touched. Returns true if it changed.

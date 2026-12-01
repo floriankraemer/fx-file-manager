@@ -1,19 +1,18 @@
 //! Drawing the rows of a tab.
 
+use super::sharing;
+use super::widgets::{CHOICE_WIDTH, LABEL_WIDTH, buttons_row, choice, label_cell};
 use crate::theme;
 use crate::views::icons::{self, Glyph};
 use eframe::egui::{
-    Align, Button, Checkbox, ComboBox, CursorIcon, Frame, Grid, Key, Label, Layout, Rect, RichText,
-    Role, Sense, Shape, Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2,
+    Button, Checkbox, CursorIcon, Frame, Grid, Key, Label, Rect, RichText, Role, Sense, Shape,
+    Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2,
 };
 use fx_app::{AccountRow, Check, Item, Press, Properties, Right, RightBox, Sid, Tri, t};
 
-/// Wide enough for the longer translations of the labels.
-const LABEL_WIDTH: f32 = 150.0;
 /// Room for the copy icon at the end of a value row.
 const ICON_WIDTH: f32 = 20.0;
-const CHOICE_WIDTH: f32 = 180.0;
-const OCTAL_WIDTH: f32 = 72.0;
+pub(super) const OCTAL_WIDTH: f32 = 72.0;
 
 /// Draws `items`. Returns the value of the row the user asked to copy.
 pub(super) fn show(ui: &mut Ui, items: &[Item], properties: &mut Properties) -> Option<String> {
@@ -99,6 +98,8 @@ fn row(ui: &mut Ui, item: &Item, properties: &mut Properties) -> Option<String> 
                 properties.press(press);
             }
         }
+        // The rest only the Sharing tab has.
+        _ => return sharing::row(ui, item, properties),
     }
     None
 }
@@ -120,17 +121,6 @@ pub(super) fn note(ui: &mut Ui, text: &str, error: bool) {
             ui.add(Label::new(RichText::new(text).color(color)).wrap());
         });
     ui.add_space(8.0);
-}
-
-/// The dimmed label column; returns the label's response.
-fn label_cell(ui: &mut Ui, label: &str) -> eframe::egui::Response {
-    let size = vec2(LABEL_WIDTH, ui.spacing().interact_size.y);
-    ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Min), |ui| {
-        ui.set_min_width(LABEL_WIDTH);
-        let text = RichText::new(label).color(theme::dim());
-        ui.add(Label::new(text).wrap().selectable(false))
-    })
-    .inner
 }
 
 fn name_field(ui: &mut Ui, label: &str, properties: &mut Properties) {
@@ -250,42 +240,6 @@ fn check_list(ui: &mut Ui, checks: &[(String, Check)], enabled: bool) -> Option<
         clicked
     })
     .inner
-}
-
-/// A list to pick from. Returns the id of the entry picked.
-fn choice(
-    ui: &mut Ui,
-    label: &str,
-    value: &str,
-    choices: &[(u32, String)],
-    enabled: bool,
-    hint: Option<&str>,
-) -> Option<u32> {
-    ui.horizontal(|ui| {
-        let label = label_cell(ui, label);
-        let combo = ComboBox::from_id_salt("choice")
-            .width(CHOICE_WIDTH)
-            .selected_text(value);
-        let shown = ui.add_enabled_ui(enabled, |ui| {
-            combo.show_ui(ui, |ui| entries(ui, value, choices))
-        });
-        shown.inner.response.labelled_by(label.id);
-        if let Some(hint) = hint {
-            ui.label(RichText::new(hint).small().color(theme::dim()));
-        }
-        shown.inner.inner.flatten()
-    })
-    .inner
-}
-
-fn entries(ui: &mut Ui, value: &str, choices: &[(u32, String)]) -> Option<u32> {
-    let mut picked = None;
-    for (id, text) in choices {
-        if ui.selectable_label(text == value, text).clicked() {
-            picked = Some(*id);
-        }
-    }
-    picked
 }
 
 /// Returns the text when the user changed it.
@@ -411,8 +365,7 @@ fn add_account(ui: &mut Ui, properties: &mut Properties) {
 }
 
 fn buttons(ui: &mut Ui, list: &[(Press, String, bool)]) -> Option<Press> {
-    ui.add_space(8.0);
-    ui.horizontal_wrapped(|ui| {
+    buttons_row(ui, |ui| {
         let mut clicked = None;
         for (press, text, enabled) in list {
             if ui.add_enabled(*enabled, Button::new(text)).clicked() {
@@ -421,5 +374,4 @@ fn buttons(ui: &mut Ui, list: &[(Press, String, bool)]) -> Option<Press> {
         }
         clicked
     })
-    .inner
 }

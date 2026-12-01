@@ -7,6 +7,7 @@ use std::borrow::Cow;
 pub enum TabKind {
     General,
     Permissions,
+    Sharing,
     Details,
 }
 
@@ -17,6 +18,7 @@ impl TabKind {
             // Windows calls the same thing "Security".
             Self::Permissions if cfg!(windows) => crate::t("props.tab.security"),
             Self::Permissions => crate::t("props.tab.permissions"),
+            Self::Sharing => crate::t("props.tab.sharing"),
             Self::Details => crate::t("props.tab.details"),
         }
     }
@@ -73,6 +75,30 @@ pub enum Press {
     Unblock,
     /// The same on macOS.
     RemoveQuarantine,
+    /// Takes the shown account off the share.
+    RemoveMember,
+    /// The sharing dialog of Windows.
+    SharingDialog,
+    /// The Network and Sharing Center of Windows.
+    NetworkCenter,
+    /// The Sharing pane of macOS System Settings.
+    SharingSettings,
+}
+
+/// A box of the Sharing tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Switch {
+    Share,
+    Guest,
+    /// Also grant the folder permissions the accounts need.
+    Grant,
+}
+
+/// A text field of the Sharing tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    ShareName,
+    Comment,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -142,6 +168,35 @@ pub enum Item {
     AddAccount,
     /// Each with its text and whether it can be pressed.
     Buttons(Vec<(Press, String, bool)>),
+    Switch {
+        which: Switch,
+        label: String,
+        checked: bool,
+        enabled: bool,
+    },
+    Field {
+        which: Field,
+        label: String,
+        value: String,
+        error: Option<String>,
+    },
+    /// Name, level and whether it is selected, per account of the share.
+    Members {
+        rows: Vec<(String, String, bool)>,
+    },
+    /// The level of the selected account.
+    Level {
+        label: String,
+        value: String,
+        choices: Vec<(u32, String)>,
+    },
+    /// The field that names an account to share with.
+    AddMember,
+    /// A button that copies `value`.
+    CopyButton {
+        label: String,
+        value: String,
+    },
 }
 
 pub(crate) fn heading(key: &'static str) -> Item {
@@ -205,7 +260,16 @@ impl Item {
         match self {
             Self::Name { label, value }
             | Self::Value { label, value, .. }
-            | Self::Choice { label, value, .. } => vec![line(label, value)],
+            | Self::Choice { label, value, .. }
+            | Self::Field { label, value, .. } => vec![line(label, value)],
+            Self::Switch { label, checked, .. } => {
+                let answer = if *checked { "props.yes" } else { "props.no" };
+                vec![line(label, crate::t(answer))]
+            }
+            Self::Members { rows } => rows
+                .iter()
+                .map(|(name, level, _)| line(name, level))
+                .collect(),
             Self::Octal { label, value, .. } if value.is_empty() => {
                 vec![line(label, crate::t("props.mixed"))]
             }

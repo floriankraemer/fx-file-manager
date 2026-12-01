@@ -96,6 +96,8 @@ pub struct Explorer {
     wake: Arc<dyn Fn() + Send + Sync>,
     /// Replaced by tests, which must not start applications.
     system_open: SystemOpen,
+    /// Only the running application gets the real ones.
+    commands: Arc<dyn fx_core::meta::share::Runner>,
     settings: Settings,
     /// Where `set_settings` persists. `None` when the platform has no config directory.
     settings_path: Option<PathBuf>,
@@ -243,6 +245,7 @@ impl Explorer {
             tree_generation: 0,
             wake: Arc::clone(&wake),
             system_open: SYSTEM_OPEN,
+            commands: Arc::new(fx_core::meta::share::NoRunner),
             settings,
             settings_path: Settings::path(),
             notices: VecDeque::new(),

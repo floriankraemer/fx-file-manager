@@ -178,6 +178,7 @@ It does not block the file window, several can be open, and asking for the same 
 - General: name (editable), type, location, size, dates and volume; for a folder, size and contents are counted in the background.
 - Permissions (Linux and macOS): owner, group, access bits and special bits, the access control list (read-only), and on Linux the security context.
 - Security (Windows): see below.
+- Sharing (one folder only): who else can reach the folder over the network; see below.
 - Details (one item only): inode, device, mount options and extended attributes; macOS is described below.
 
 Permissions can be changed by their owner (or root).
@@ -201,6 +202,15 @@ Apply unlocks before the other changes and locks after them.
 Details shows the volume, the uniform type identifier, where a file was downloaded from, its tags, the quarantine mark and the other extended attributes.
 "Remove quarantine" takes effect at once.
 "Hide extension" is not offered.
+
+On Linux, the Sharing tab edits Samba usershares (`net usershare`): sharing on or off, name, comment, and who has read-only, full or denied access.
+Guest access is offered only where Samba allows it, and the network paths of a share can be copied.
+Without Samba or the right to share, the tab shows the commands to install it, join the `sambashare` group and set a Samba password; fx never runs them.
+"Also grant the folder permissions these users need" is off by default and asks first.
+It adds read and enter access (plus write for full control) for the group and others of that folder only, not of its parents, and only after the share was written.
+On Windows and macOS the tab is read-only and shows whether the folder is shared and who has access.
+Buttons open the Windows sharing dialog and the Network and Sharing Center, or the Sharing pane of macOS System Settings.
+Reopen the window to see changes made there.
 
 Click a row, or press Enter while it is focused, to copy its value.
 "Copy all" copies every tab as aligned text.

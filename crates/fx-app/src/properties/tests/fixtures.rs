@@ -143,6 +143,7 @@ pub(super) fn built_tabs(subjects: &[Subject], totals: &[Totals], done: bool) ->
         done,
         identity: &me(),
         pending: &Pending::default(),
+        sharing: None,
     })
 }
 

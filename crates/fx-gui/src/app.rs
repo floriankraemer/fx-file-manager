@@ -111,6 +111,7 @@ impl App {
                 ctx.request_repaint()
             });
         explorer.set_system_clipboard(Box::new(OsFiles::new()));
+        explorer.use_system_commands();
         let ids = explorer.window_ids();
         let first = ids[0];
         let windows = ids

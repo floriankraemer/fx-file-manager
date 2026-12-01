@@ -45,7 +45,8 @@ pub use path_input::{PathSuggestions, SuggestionCaption, SuggestionRow};
 pub use place_group::PlaceGroup;
 pub use places::{Place, bookmark_places, breadcrumbs, relabel_places};
 pub use properties::{
-    AccountRow, Check, Item, Press, Properties, RightBox, Tab as PropertiesTab, TabKind, Tri,
+    AccountRow, Check, Field, Item, Press, Properties, RightBox, Switch, Tab as PropertiesTab,
+    TabKind, Tri,
 };
 pub use search::{SearchStatus, SearchView};
 pub use settings::{

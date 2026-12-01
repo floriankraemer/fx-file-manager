@@ -2,6 +2,7 @@
 
 use super::edit::Pending;
 use super::model::{Item, Tab, TabKind, note};
+use super::sharing::{self, Sharing};
 use super::subject::Subject;
 use super::totals::Totals;
 use super::{attributes, details, general, multi, permissions, security};
@@ -15,6 +16,7 @@ pub(super) struct Content<'a> {
     pub done: bool,
     pub identity: &'a Identity,
     pub pending: &'a Pending,
+    pub sharing: Option<&'a Sharing>,
 }
 
 /// Tabs without content are left out, except General.
@@ -65,9 +67,21 @@ fn single(
         content.identity,
         content.pending,
     ));
+    let shared = match subject.is_dir() {
+        true => sharing::items(
+            content.sharing,
+            &sharing::View {
+                subject,
+                identity: content.identity,
+                pending: content.pending,
+            },
+        ),
+        false => Vec::new(),
+    };
     vec![
         (TabKind::General, general),
         (TabKind::Permissions, permissions()),
+        (TabKind::Sharing, shared),
         (TabKind::Details, details::items(meta)),
     ]
 }

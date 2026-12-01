@@ -5,4 +5,5 @@ mod mac;
 mod permissions;
 mod rows;
 mod security;
+mod sharing;
 mod window;

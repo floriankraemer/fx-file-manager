@@ -118,6 +118,16 @@ impl Properties {
         match press {
             Press::Remove => self.remove_account(),
             Press::Advanced => self.show_native_security(),
+            Press::RemoveMember => self.remove_member(),
+            Press::SharingDialog => self.show_sharing_dialog(),
+            Press::NetworkCenter => self.open_system(
+                "control.exe",
+                &["/name", "Microsoft.NetworkAndSharingCenter"],
+            ),
+            Press::SharingSettings => self.open_system(
+                "open",
+                &["x-apple.systempreferences:com.apple.Sharing-Settings.extension"],
+            ),
             Press::Unblock => self.remove_mark(unblock, "props.unblock_failed"),
             Press::RemoveQuarantine => {
                 self.remove_mark(remove_quarantine, "props.remove_quarantine_failed");
@@ -133,7 +143,8 @@ impl Properties {
     }
 
     fn show_native_security(&mut self) {
-        if let Err(error) = native::show_security(&self.paths[0]) {
+        let title = crate::t("props.tab.security");
+        if let Err(error) = native::show_page(&self.paths[0], title) {
             let args = [("error", plain(&error))];
             let args = args.each_ref().map(|(k, v)| (*k, v.as_str()));
             self.error = Some(crate::tr("props.sec.advanced_failed", &args));
