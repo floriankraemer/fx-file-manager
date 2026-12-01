@@ -1,4 +1,4 @@
-//! Acting on the rows of the active tab: opening, properties and helper errors.
+//! Acting on the rows of the active tab: opening and helper errors.
 
 use super::Explorer;
 use super::chooser::open_with_chooser;

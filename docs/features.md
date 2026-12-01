@@ -172,8 +172,16 @@ Items go to the Trash by default.
 
 ### Properties
 
+Alt+Enter, or "Properties" in the context menu, opens a window of its own for the selection.
+It does not block the file window, several can be open, and asking for the same selection again focuses the open one.
 
-![Properties dialog](images/features/properties.png)
+- General: name (editable), type, location, size, dates and volume; for a folder, size and contents are counted in the background.
+- Permissions (Linux and macOS): owner, group, access bits, and on Linux the access control list and security context; read-only.
+- Details (one item only): inode, device, mount options and extended attributes; macOS shows fewer facts.
+
+Click a row, or press Enter while it is focused, to copy its value.
+"Copy all" copies every tab as aligned text.
+Several selected items show a combined summary, with "(mixed)" where they differ.
 
 ### Copy, cut and paste
 

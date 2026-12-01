@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 
 /// Data and configuration directories, most important first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -59,7 +59,11 @@ impl XdgDirs {
 
     /// The human description of `mime`, in `lang` (such as `de` or `zh_CN`) when translated.
     pub fn description(&self, mime: &str, lang: &str) -> Option<String> {
-        if mime.contains("..") || mime.starts_with('/') {
+        // The type becomes a file name, so it must not lead out of the database.
+        let inside = Path::new(mime)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)));
+        if !inside {
             return None;
         }
         let file = format!("mime/{mime}.xml");

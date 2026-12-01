@@ -19,6 +19,7 @@ pub mod native_drag;
 pub mod palette;
 mod path_bar;
 mod path_dropdown;
+pub mod properties;
 pub mod search;
 pub mod settings;
 pub mod sidebar;

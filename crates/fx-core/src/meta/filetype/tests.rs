@@ -1,5 +1,4 @@
 use super::*;
-use std::path::Path;
 
 fn put(root: &Path, file: &str, text: &str) {
     let path = root.join(file);
@@ -14,6 +13,7 @@ fn dirs(root: &Path) -> XdgDirs {
     }
 }
 
+#[cfg(unix)]
 fn env(pairs: &[(&str, &str)]) -> XdgDirs {
     XdgDirs::from_env(|name| {
         pairs
@@ -27,6 +27,7 @@ fn paths(list: &[&str]) -> Vec<PathBuf> {
     list.iter().map(PathBuf::from).collect()
 }
 
+#[cfg(unix)]
 #[test]
 fn defaults_follow_home_and_empty_variables_are_unset() {
     let got = env(&[("HOME", "/h"), ("XDG_DATA_HOME", "")]);
@@ -37,6 +38,7 @@ fn defaults_follow_home_and_empty_variables_are_unset() {
     assert_eq!(got.config, paths(&["/h/.config", "/etc/xdg"]));
 }
 
+#[cfg(unix)]
 #[test]
 fn variables_replace_the_defaults_and_no_home_adds_nothing() {
     let got = env(&[("XDG_DATA_DIRS", "/a:/b"), ("XDG_CONFIG_HOME", "/c")]);

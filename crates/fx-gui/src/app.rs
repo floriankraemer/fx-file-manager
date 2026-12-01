@@ -69,6 +69,7 @@ pub struct App {
     settings: Option<Box<views::settings::State>>,
     /// Whether the about window is open.
     about: bool,
+    properties: views::properties::Windows,
     toast: Option<Toast>,
     applied_look: Look,
     keymap: command::Keymap,
@@ -125,6 +126,7 @@ impl App {
             quitting: false,
             settings: None,
             about: false,
+            properties: Default::default(),
             toast: None,
             applied_look,
             keymap: command::Keymap::default(),
@@ -149,12 +151,9 @@ impl App {
         }
     }
 
-    fn open_properties(&mut self, index: usize) {
-        if self.windows[index].dialog.is_some() {
-            return;
-        }
-        let dialog = Dialog::properties(&mut self.explorer);
-        self.open_dialog(index, dialog);
+    fn open_properties(&mut self, ctx: &Context) {
+        let paths = selected_paths(&self.explorer);
+        self.properties.open(ctx, &mut self.explorer, paths);
     }
 
     /// Asks first when the settings or `permanent` require it, otherwise deletes right away.
@@ -176,7 +175,7 @@ impl App {
             Action::Rename => self.open_dialog(index, Dialog::rename(&self.explorer)),
             Action::Delete { permanent } => self.delete_selection(index, permanent),
             Action::DeletePaths(paths) => self.delete(index, paths, false),
-            Action::Properties => self.open_properties(index),
+            Action::Properties => self.open_properties(ctx),
             Action::Compress => self.open_dialog(index, Dialog::compress(&self.explorer)),
             Action::OpenSettings => self.open_settings(ctx, index),
             Action::NewWindow => self.new_window(ctx),
@@ -965,6 +964,7 @@ impl eframe::App for App {
 
     fn logic(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.explorer.poll();
+        self.properties.poll(ctx, &mut self.explorer);
         if let Some(mut places) = self.explorer.take_places() {
             relabel_places(&mut places);
             self.places = places;
@@ -1008,6 +1008,7 @@ impl eframe::App for App {
         if self.about && views::about::show(&ctx) {
             self.about = false;
         }
+        self.properties.show(&ctx);
         views::thumbs::end_frame(&ctx, &mut self.explorer);
         views::icons::end_frame(&ctx);
     }

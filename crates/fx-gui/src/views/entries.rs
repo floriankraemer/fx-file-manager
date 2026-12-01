@@ -219,7 +219,7 @@ fn row_menu(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
         actions.push(Action::CopyPath);
     }
     if !menu.read_only {
-        properties_item(ui, menu, actions);
+        properties_item(ui, actions);
     }
 }
 
@@ -237,9 +237,9 @@ fn change_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     }
 }
 
-fn properties_item(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
+fn properties_item(ui: &mut Ui, actions: &mut Vec<Action>) {
     let properties = hint(Command::Properties);
-    if menu::item(ui, t("cmd.properties"), &properties, menu.selected == 1) {
+    if menu::item(ui, t("cmd.properties"), &properties, true) {
         actions.push(Action::Properties);
     }
 }
