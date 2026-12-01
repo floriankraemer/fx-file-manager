@@ -2,7 +2,7 @@ use super::*;
 use eframe::egui::{Event, Key, PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use fx_app::tr;
+use fx_app::{LoadState, tr};
 use std::fs;
 use std::path::MAIN_SEPARATOR;
 use std::time::{Duration, Instant};
@@ -67,7 +67,9 @@ fn sized(folders: &[&str], size: egui::Vec2) -> Fixture {
 
 impl Fixture {
     fn path(&self, name: &str) -> PathBuf {
-        self.dir.path().join(name)
+        // Component by component, so Windows does not end up with mixed separators.
+        name.split('/')
+            .fold(self.dir.path().to_path_buf(), |path, part| path.join(part))
     }
 
     fn label(&self, name: &str) -> String {
@@ -92,6 +94,16 @@ impl Fixture {
     fn visit(&mut self, name: &str) {
         let path = self.path(name);
         self.harness.state_mut().explorer.navigate(path);
+        // Only a folder that was shown becomes recent.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !matches!(
+            self.harness.state().explorer.active().state(),
+            LoadState::Loaded(_)
+        ) {
+            assert!(Instant::now() < deadline, "{name} did not load");
+            self.harness.step();
+            std::thread::sleep(Duration::from_millis(1));
+        }
         self.steps();
     }
 
@@ -162,6 +174,15 @@ fn clicking_the_path_bar_lists_recent_folders_newest_first() {
     f.open();
     f.harness.get_by_label(t("suggest.recent"));
     assert!(f.top("b") < f.top("a"));
+}
+
+#[test]
+fn a_path_too_long_for_the_bar_can_still_be_edited() {
+    let deep = ["a-rather-long-folder-name"; 6].join("/");
+    let mut f = sized(&[&deep], vec2(420.0, 500.0));
+    f.visit(&deep);
+    f.open();
+    assert_eq!(f.text(), Some(f.label(&deep).as_str()));
 }
 
 #[test]

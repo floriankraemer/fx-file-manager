@@ -2,8 +2,10 @@ use super::icons::{self, Glyph};
 use super::path_bar::{self, Outcome};
 use crate::command::{Command, tip};
 use crate::theme;
+use eframe::egui::scroll_area::ScrollBarVisibility;
 use eframe::egui::{
-    CursorIcon, Layout, Response, RichText, Role, Sense, Stroke, TextStyle, Ui, WidgetInfo, vec2,
+    CursorIcon, Layout, Response, RichText, Role, ScrollArea, Sense, Stroke, TextStyle, Ui,
+    WidgetInfo, vec2,
 };
 use fx_app::{Explorer, Tab, breadcrumbs, t};
 use std::path::{Path, PathBuf};
@@ -12,6 +14,8 @@ pub use super::path_bar::PathEdit;
 
 /// Height of every control in the toolbar row.
 const CRUMB_HEIGHT: f32 = 28.0;
+/// Room the breadcrumbs leave free, so there is always somewhere to click to type a path.
+const EDIT_MIN_WIDTH: f32 = 32.0;
 
 pub fn show(ui: &mut Ui, explorer: &mut Explorer, path_edit: &mut Option<PathEdit>) {
     if path_edit.as_ref().is_some_and(|e| e.is_stale(explorer)) {
@@ -109,7 +113,7 @@ fn path_area(ui: &mut Ui, explorer: &mut Explorer, path_edit: &mut Option<PathEd
         end_edit(explorer, path_edit);
         return;
     }
-    let goto = crumbs(ui, explorer.active().path());
+    let goto = scrolled_crumbs(ui, explorer.active().path());
     // The rest of the breadcrumb area: click to type a path.
     let rest = vec2(ui.available_width().max(0.0), CRUMB_HEIGHT);
     let (_, resp) = ui.allocate_exact_size(rest, Sense::click());
@@ -130,6 +134,17 @@ fn path_area(ui: &mut Ui, explorer: &mut Explorer, path_edit: &mut Option<PathEd
 fn end_edit(explorer: &mut Explorer, path_edit: &mut Option<PathEdit>) {
     *path_edit = None;
     explorer.end_path_suggestions();
+}
+
+/// The crumbs, cut off at the front when they do not fit, so the current folder stays visible.
+fn scrolled_crumbs(ui: &mut Ui, path: &Path) -> Option<PathBuf> {
+    ScrollArea::horizontal()
+        .id_salt("crumbs")
+        .max_width((ui.available_width() - EDIT_MIN_WIDTH).max(0.0))
+        .stick_to_right(true)
+        .scroll_bar_visibility(ScrollBarVisibility::AlwaysHidden)
+        .show(ui, |ui| ui.horizontal(|ui| crumbs(ui, path)).inner)
+        .inner
 }
 
 /// The clickable path segments; returns the folder of the one clicked.
