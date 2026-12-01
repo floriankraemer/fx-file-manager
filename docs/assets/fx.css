@@ -1,0 +1,361 @@
+/* Colors and type follow florian-kraemer.net. Fonts are the same Barlow and IBM Plex Mono files (SIL OFL). */
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../assets/fonts/Barlow_400Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../assets/fonts/Barlow_400Regular_Italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../assets/fonts/Barlow_600SemiBold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../assets/fonts/Barlow_700Bold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../../assets/fonts/BarlowCondensed_600SemiBold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../assets/fonts/BarlowCondensed_700Bold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../assets/fonts/IBMPlexMono_400Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../assets/fonts/IBMPlexMono_700Bold.woff2") format("woff2");
+}
+
+:root {
+  --fk-deep: #0f1e2e;
+  --fk-navy: #1c314d;
+  --fk-hover: #2a4a6f;
+  --fk-slate: #5a6c7d;
+  --fk-mist: #a9b8ca;
+  --fk-line: #e0e0e0;
+  --fk-paper: #f8f9fa;
+  --fk-display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+  --fk-gradient: linear-gradient(to top left, #2a4a6f 0%, #234060 28%, #1c314d 58%, #152536 100%);
+  --mono-font: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+
+html {
+  font-family: "Barlow", Arial, Helvetica, sans-serif;
+}
+
+body {
+  font-size: 1.7rem;
+}
+
+.light, html:not(.js) {
+  --bg: var(--fk-paper);
+  --fg: #111;
+  --sidebar-bg: #fff;
+  --sidebar-fg: var(--fk-slate);
+  --sidebar-non-existant: var(--fk-mist);
+  --sidebar-active: var(--fk-navy);
+  --sidebar-spacer: var(--fk-line);
+  --sidebar-header-border-color: var(--fk-navy);
+  --links: var(--fk-navy);
+  --icons: var(--fk-slate);
+  --icons-hover: var(--fk-navy);
+  --inline-code-color: var(--fk-navy);
+  --theme-popup-bg: #fff;
+  --theme-popup-border: var(--fk-line);
+  --theme-hover: #eef1f4;
+  --quote-bg: #eef1f4;
+  --quote-border: var(--fk-navy);
+  --table-border-color: var(--fk-line);
+  --table-header-bg: #eef1f4;
+  --table-alternate-bg: rgba(255, 255, 255, 0.6);
+  --searchbar-bg: #fff;
+  --searchresults-li-bg: #eef1f4;
+  --search-mark-bg: #c9d6e6;
+  --overlay-bg: rgba(15, 30, 46, 0.35);
+}
+
+.navy {
+  --bg: var(--fk-deep);
+  --fg: #e4eaf1;
+  --sidebar-bg: #0a1622;
+  --sidebar-fg: var(--fk-mist);
+  --sidebar-non-existant: var(--fk-slate);
+  --sidebar-active: #fff;
+  --sidebar-spacer: rgba(169, 184, 202, 0.2);
+  --sidebar-header-border-color: var(--fk-mist);
+  --links: #8fb3dd;
+  --icons: var(--fk-mist);
+  --icons-hover: #fff;
+  --inline-code-color: #c9d6e6;
+  --theme-popup-bg: var(--fk-navy);
+  --theme-popup-border: var(--fk-hover);
+  --theme-hover: var(--fk-hover);
+  --quote-bg: var(--fk-navy);
+  --quote-border: var(--fk-mist);
+  --table-border-color: var(--fk-hover);
+  --table-header-bg: var(--fk-navy);
+  --table-alternate-bg: rgba(28, 49, 77, 0.45);
+  --searchbar-bg: var(--fk-navy);
+  --searchbar-fg: #e4eaf1;
+  --searchresults-li-bg: var(--fk-navy);
+  --search-mark-bg: var(--fk-hover);
+}
+
+.content h1, .content h2 {
+  font-family: var(--fk-display);
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.content h1 {
+  font-weight: 700;
+  color: var(--fk-navy);
+}
+
+.navy .content h1 {
+  color: #fff;
+}
+
+/* The page title follows the article headline of the site: a small label, the title, a rule. */
+.content main > h1:first-child {
+  margin: 24px 0 48px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--fk-line);
+  font-size: 4.4rem;
+  line-height: 1.05;
+}
+
+.content main > h1:first-child a.header:link, .content main > h1:first-child a.header:visited {
+  color: var(--fk-navy);
+  text-decoration: none;
+}
+
+.navy .content main > h1:first-child a.header:link, .navy .content main > h1:first-child a.header:visited {
+  color: #fff;
+}
+
+.content main > h1:first-child::before {
+  content: "fx file manager";
+  display: block;
+  margin-bottom: 12px;
+  color: var(--fk-navy);
+  font: 600 1.2rem/1.2 "Barlow", Arial, sans-serif;
+  letter-spacing: 0.14em;
+}
+
+.navy .content main > h1:first-child::before {
+  color: var(--fk-mist);
+}
+
+.content h2 {
+  margin-top: 64px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--fk-line);
+}
+
+.navy .content h2 {
+  border-bottom-color: var(--fk-hover);
+}
+
+.content h2 {
+  font-weight: 600;
+}
+
+.content h3, .content h4 {
+  font-weight: 600;
+}
+
+.content ul {
+  list-style: square;
+}
+
+.content a {
+  text-underline-offset: 3px;
+}
+
+.content img {
+  border: 1px solid var(--fk-line);
+}
+
+.navy .content img {
+  border-color: var(--fk-hover);
+}
+
+.content table th {
+  border-bottom: 2px solid var(--fk-navy);
+  color: var(--fk-navy);
+}
+
+.navy .content table th {
+  border-bottom-color: var(--fk-mist);
+  color: #fff;
+}
+
+:not(pre) > code {
+  font-size: 0.88em;
+}
+
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url("../../assets/background.webp") bottom / 100% auto no-repeat;
+  opacity: 0.2;
+  filter: grayscale(75%);
+  pointer-events: none;
+}
+
+.navy body::before {
+  opacity: 0.06;
+}
+
+.page-wrapper, .page, .content {
+  background: transparent;
+}
+
+.sidebar {
+  border-right: 1px solid var(--fk-line);
+}
+
+.navy .sidebar {
+  border-right-color: var(--fk-hover);
+}
+
+.sidebar .chapter li a.active {
+  font-weight: 600;
+}
+
+:root {
+  --menu-bar-height: 76px;
+}
+
+/* A header across the whole window, as on the site; the sidebar and page sit below it. */
+#mdbook-menu-bar {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--menu-bar-height);
+  padding: 0 30px;
+  border-bottom: 0;
+  background-color: var(--fk-navy);
+  background-image: var(--fk-gradient);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+#mdbook-menu-bar::before {
+  content: "";
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-right: 8px;
+  background: url("../../assets/fx-icon.png") center / contain no-repeat;
+}
+
+#mdbook-menu-bar .menu-title {
+  flex: 1;
+  order: 1;
+  text-align: left;
+}
+
+#mdbook-menu-bar .left-buttons {
+  order: 2;
+}
+
+#mdbook-menu-bar .right-buttons {
+  order: 3;
+}
+
+.page {
+  padding-top: var(--menu-bar-height);
+}
+
+.sidebar {
+  top: var(--menu-bar-height);
+}
+
+#mdbook-menu-bar .left-buttons, #mdbook-menu-bar .right-buttons {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+
+#mdbook-menu-bar .icon-button, #mdbook-menu-bar a {
+  color: var(--fk-mist);
+}
+
+#mdbook-menu-bar .icon-button:hover, #mdbook-menu-bar a:hover {
+  color: #fff;
+}
+
+#mdbook-menu-bar .fa-svg svg {
+  fill: var(--fk-mist);
+}
+
+#mdbook-menu-bar .icon-button:hover .fa-svg svg, #mdbook-menu-bar a:hover .fa-svg svg {
+  fill: #fff;
+}
+
+.menu-title {
+  margin: 0;
+  color: #fff;
+  font-family: var(--fk-display);
+  font-size: 2.6rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.nav-chapters {
+  color: var(--fk-navy);
+}
+
+.content :not(pre) > code, .content pre {
+  border-radius: 0;
+}
+
+.content pre {
+  border: 1px solid var(--fk-line);
+}
+
+.content blockquote {
+  border: 0;
+  border-top: 4px solid var(--fk-navy);
+  border-radius: 0;
+}

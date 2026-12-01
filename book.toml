@@ -9,5 +9,8 @@ build-dir = "target/book"
 create-missing = false
 
 [output.html]
+default-theme = "light"
+preferred-dark-theme = "light"
+additional-css = ["docs/assets/fx.css"]
 git-repository-url = "https://github.com/floriankraemer/fx-file-manager"
 edit-url-template = "https://github.com/floriankraemer/fx-file-manager/edit/master/{path}"
