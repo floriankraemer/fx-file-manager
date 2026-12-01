@@ -53,6 +53,7 @@ pub(super) fn meta(kind: EntryKind) -> EntryMeta {
         xattrs: Vec::new(),
         acl: Vec::new(),
         selinux: None,
+        windows: None,
     }
 }
 

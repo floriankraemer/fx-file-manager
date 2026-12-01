@@ -12,10 +12,13 @@ mod macos_acl;
 mod measure;
 mod mode;
 mod mounts;
+mod streams;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix;
+mod winapply;
 #[cfg(windows)]
 mod windows;
+mod winmeta;
 #[cfg(target_os = "linux")]
 mod xattrs;
 
@@ -30,6 +33,12 @@ pub use filetype::{Globs, XdgDirs};
 pub use measure::{Tally, measure};
 pub use mode::{octal, symbolic};
 pub use mounts::{Mount, mount_for, parse_mountinfo};
+pub use streams::{Stream, ZONE_STREAM, stream_name, unblock, zone_id};
+pub use winapply::{WindowsChange, WindowsStore, apply_windows_with};
+pub use winmeta::{
+    ATTRIBUTE_ARCHIVE, ATTRIBUTE_HIDDEN, ATTRIBUTE_NOT_INDEXED, ATTRIBUTE_READONLY,
+    ATTRIBUTE_SYSTEM, Account, Security, VersionInfo, WinMeta, WinVolume,
+};
 
 use crate::listing::{EntryKind, creation_time};
 use crate::volume::FsKind;
@@ -56,6 +65,7 @@ pub struct EntryMeta {
     /// Entries of the access control list beyond the permission bits (Linux, macOS).
     pub acl: Vec<AclRow>,
     pub selinux: Option<String>,
+    pub windows: Option<WinMeta>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,7 +111,7 @@ pub fn read(path: &Path) -> io::Result<EntryMeta> {
     let mut entry = EntryMeta {
         kind,
         len: meta.len(),
-        size_on_disk: size_on_disk(&meta),
+        size_on_disk: size_on_disk(path, &meta),
         modified: meta.modified().ok(),
         created: creation_time(&meta),
         accessed: meta.accessed().ok(),
@@ -113,6 +123,7 @@ pub fn read(path: &Path) -> io::Result<EntryMeta> {
         xattrs: Vec::new(),
         acl: Vec::new(),
         selinux: None,
+        windows: None,
     };
     add_platform(path, &meta, &mut entry);
     Ok(entry)
@@ -142,13 +153,18 @@ fn volume_dir(path: &Path, kind: EntryKind) -> &Path {
 }
 
 #[cfg(unix)]
-fn size_on_disk(meta: &Metadata) -> Option<u64> {
+fn size_on_disk(_path: &Path, meta: &Metadata) -> Option<u64> {
     // POSIX counts `st_blocks` in 512 byte units whatever the block size is.
     Some(std::os::unix::fs::MetadataExt::blocks(meta) * 512)
 }
 
-#[cfg(not(unix))]
-fn size_on_disk(_meta: &Metadata) -> Option<u64> {
+#[cfg(windows)]
+fn size_on_disk(path: &Path, _meta: &Metadata) -> Option<u64> {
+    windows::allocated(path)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn size_on_disk(_path: &Path, _meta: &Metadata) -> Option<u64> {
     None
 }
 
@@ -208,7 +224,12 @@ fn add_platform(path: &Path, meta: &Metadata, entry: &mut EntryMeta) {
     add_attributes(path, entry);
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(windows)]
+fn add_platform(path: &Path, _meta: &Metadata, entry: &mut EntryMeta) {
+    entry.windows = Some(windows::describe(path, entry.kind));
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn add_platform(_path: &Path, _meta: &Metadata, _entry: &mut EntryMeta) {}
 
 #[cfg(target_os = "linux")]
@@ -226,6 +247,40 @@ fn add_attributes(path: &Path, entry: &mut EntryMeta) {
     entry.acl = macos_acl::read(path);
 }
 
+/// Applies attribute and access list changes, collecting failures. Windows only.
+pub fn apply_windows(
+    paths: &[PathBuf],
+    change: &WindowsChange,
+    control: &crate::WalkControl,
+) -> ApplyReport {
+    #[cfg(windows)]
+    return apply_windows_with(&windows::System, paths, change, control);
+    #[cfg(not(windows))]
+    {
+        let _ = (change, control);
+        unsupported(paths)
+    }
+}
+
+/// The account called `name`, e.g. `sam` or `DOMAIN\sam`.
+pub fn lookup_account(name: &str) -> io::Result<Account> {
+    if name.is_empty() || name.contains('\0') {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    #[cfg(windows)]
+    return windows::lookup_account(name);
+    #[cfg(not(windows))]
+    Err(io::ErrorKind::Unsupported.into())
+}
+
+fn unsupported(paths: &[PathBuf]) -> ApplyReport {
+    let mut report = ApplyReport::default();
+    for path in paths {
+        report.fail(path.clone(), io::ErrorKind::Unsupported.into());
+    }
+    report
+}
+
 /// The user and their own groups; empty where there are no Unix permissions.
 pub fn identity() -> Identity {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -241,11 +296,7 @@ pub fn apply_permissions(
     _change: &PermissionChange,
     _control: &crate::WalkControl,
 ) -> ApplyReport {
-    let mut report = ApplyReport::default();
-    for path in paths {
-        report.fail(path.clone(), io::ErrorKind::Unsupported.into());
-    }
-    report
+    unsupported(paths)
 }
 
 #[cfg(test)]

@@ -40,7 +40,7 @@ impl Visitor<'_> {
         if kind == EntryKind::File {
             self.tally.bytes.fetch_add(meta.len(), Relaxed);
         }
-        let on_disk = super::size_on_disk(&meta).unwrap_or(0);
+        let on_disk = super::size_on_disk(path, &meta).unwrap_or(0);
         self.tally.on_disk.fetch_add(on_disk, Relaxed);
     }
 }
