@@ -23,6 +23,7 @@ fn env(pairs: &[(&str, &str)]) -> XdgDirs {
     })
 }
 
+#[cfg(unix)]
 fn paths(list: &[&str]) -> Vec<PathBuf> {
     list.iter().map(PathBuf::from).collect()
 }

@@ -188,6 +188,19 @@ fn a_taken_name_fails_in_the_window_and_changes_nothing() {
 }
 
 #[test]
+fn the_window_stays_busy_until_the_folders_are_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut properties = open(vec![file(dir.path(), "a")]);
+    properties.measured = false;
+    assert!(properties.busy());
+    properties.measured = true;
+    properties.applying = true;
+    assert!(properties.busy());
+    properties.applying = false;
+    assert!(!properties.busy());
+}
+
+#[test]
 fn answers_of_an_older_reading_are_dropped() {
     let dir = tempfile::tempdir().unwrap();
     let mut properties = open(vec![file(dir.path(), "a")]);

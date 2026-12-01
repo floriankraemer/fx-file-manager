@@ -116,11 +116,13 @@ fn value_row(ui: &mut Ui, label: &str, value: &str, mono: bool) -> bool {
 /// A box that only shows a state; editing is not offered yet.
 fn state_box(ui: &mut Ui, state: Tri, text: &str, name: &str) {
     let mut checked = state == Tri::On;
-    let checkbox = Checkbox::new(&mut checked, text).indeterminate(state == Tri::Mixed);
+    let mixed = state == Tri::Mixed;
+    let checkbox = Checkbox::new(&mut checked, text).indeterminate(mixed);
     let response = ui.add_enabled(false, checkbox);
+    // Boxes of a matrix have no text, so they are named for screen readers.
     response.widget_info(|| {
         let mut info = WidgetInfo::selected(Role::CheckBox, false, checked, name);
-        info.selected = (state != Tri::Mixed).then_some(checked);
+        info.selected = (!mixed).then_some(checked);
         info
     });
 }

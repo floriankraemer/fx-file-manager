@@ -37,7 +37,7 @@ impl Totals {
             bytes: sum.bytes + t.bytes,
             on_disk: sum.on_disk + t.on_disk,
             unreadable: sum.unreadable + t.unreadable,
-            done,
+            ..sum
         })
     }
 }

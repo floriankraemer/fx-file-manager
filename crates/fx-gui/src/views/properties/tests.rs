@@ -83,6 +83,7 @@ fn clicking_a_row_copies_only_its_value() {
     harness.step();
     let message = tr("props.copied", &[("value", "5 B (5 bytes)")]);
     assert!(harness.query_by_label(&message).is_some());
+    assert!(harness.query_by_label(t("props.dates")).is_some());
 }
 
 #[test]
@@ -252,6 +253,38 @@ fn the_footer_order_follows_the_platform() {
     use Choice::{Apply, Cancel, Ok};
     assert_eq!(button_order(true), [Cancel, Apply, Ok]);
     assert_eq!(button_order(false), [Ok, Cancel, Apply]);
+}
+
+#[test]
+fn leaving_the_name_field_without_enter_renames_nothing() {
+    let (dir, fixture) = fixture(&["a"]);
+    let mut harness = harness(fixture);
+    harness.get_by_role(Role::TextInput).focus();
+    harness.step();
+    *harness.state_mut().window.properties.name_draft() = "b".into();
+    harness.step();
+    button(&harness, "props.copy_all").focus();
+    harness.run();
+    assert!(!harness.state().window.properties.busy());
+    assert!(dir.path().join("a").exists());
+}
+
+#[test]
+fn shown_windows_stay_until_they_are_dismissed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a");
+    std::fs::write(&path, b"").unwrap();
+    let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});
+    let mut windows = Windows::default();
+    windows.open(&egui::Context::default(), &mut explorer, vec![path]);
+    let mut harness = Harness::builder()
+        .with_size([800.0, 900.0])
+        .build_ui_state(|ui, windows: &mut Windows| windows.show(ui.ctx()), windows);
+    harness.run_steps(3);
+    assert_eq!(harness.state().open.len(), 1);
+    harness.key_press(Key::Escape);
+    harness.run_steps(3);
+    assert!(harness.state().open.is_empty());
 }
 
 #[test]

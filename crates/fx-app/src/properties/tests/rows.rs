@@ -528,6 +528,8 @@ fn totals_snapshot_the_tally_and_add_up() {
         ),
         (2, 4, 6, 8, 10, true)
     );
+    assert!(Totals::sum(&[], true).done);
+    assert!(!Totals::sum(&[one], false).done);
 }
 
 fn type_database(root: &Path) -> Types {
@@ -609,4 +611,26 @@ fn descriptions_are_asked_for_in_the_ui_language() {
     fs::write(dir.path().join("a.sh"), b"").unwrap();
     let subject = Types::new(dirs, Language::Zh).subject(&dir.path().join("a.sh"));
     assert_eq!(subject.type_text, "脚本 (text/x-sh)");
+}
+
+#[test]
+fn a_selection_of_folders_offers_enter_and_one_with_files_execute() {
+    let column = |subjects: &[Subject]| match &multi::permissions(subjects)[4] {
+        Item::Matrix { columns, .. } => columns[2].clone(),
+        other => panic!("no matrix: {other:?}"),
+    };
+    let folder = subject("/p/d", meta(EntryKind::Dir));
+    let file = subject("/p/f", meta(EntryKind::File));
+    assert_eq!(column(&[folder.clone(), folder.clone()]), t("props.enter"));
+    assert_eq!(column(&[folder, file]), t("props.execute"));
+}
+
+#[test]
+fn the_permissions_tab_has_the_platform_name() {
+    let key = if cfg!(windows) {
+        "props.tab.security"
+    } else {
+        "props.tab.permissions"
+    };
+    assert_eq!(TabKind::Permissions.label(), t(key));
 }

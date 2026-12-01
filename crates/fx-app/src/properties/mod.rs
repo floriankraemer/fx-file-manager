@@ -290,6 +290,7 @@ impl Reading {
     /// Delivers the entries first, then counts the folders into the shared tallies.
     fn run(&self, deliver: impl Fn(Message)) {
         let mut types = Types::system(crate::i18n::current());
+        // ponytail: every entry probes its volume again; cache per device if huge selections feel slow.
         let subjects: Vec<Subject> = self
             .paths
             .iter()
