@@ -66,7 +66,7 @@ browsing() {
 	start "$HOME/Projects/website/assets"
 	shot breadcrumbs 700x34+0+63
 	click 600 80
-	shot path-edit 700x34+0+63
+	shot path-edit 700x340+0+63
 	start "$HOME"
 	click 18 210
 	pause
