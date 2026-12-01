@@ -81,7 +81,7 @@ pub struct Settings {
     pub folder_order: FolderOrder,
     /// UI language; `system` follows the OS.
     pub language: Language,
-    /// Date order of the Modified column: the language's own or ISO.
+    /// Date order of the Modified and Created columns: the language's own or ISO.
     pub date_format: DateFormat,
     /// What a paste does when an item with the same name exists.
     pub conflict_policy: ConflictChoice,
@@ -365,7 +365,8 @@ mod tests {
                 ListColumn::Age,
                 ListColumn::Name,
                 ListColumn::Size,
-                ListColumn::Modified
+                ListColumn::Modified,
+                ListColumn::Created
             ]
         );
         s.set_column_shown(ListColumn::Ext, true);
@@ -397,6 +398,28 @@ mod tests {
             Settings::load_from(&path).list_columns,
             [ListColumn::Name, ListColumn::Size]
         );
+    }
+
+    #[test]
+    fn created_follows_modified_by_default_but_is_not_forced_into_a_saved_list() {
+        let all = Settings::default().list_columns;
+        let modified = all.iter().position(|c| *c == ListColumn::Modified);
+        let created = all.iter().position(|c| *c == ListColumn::Created);
+        assert_eq!(created, modified.map(|i| i + 1));
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        write(&path, "list_columns = [\"name\", \"modified\", \"age\"]\n");
+        let mut loaded = Settings::load_from(&path);
+        assert_eq!(
+            loaded.list_columns,
+            [ListColumn::Name, ListColumn::Modified, ListColumn::Age]
+        );
+
+        loaded.set_column_shown(ListColumn::Created, true);
+        loaded.list_column_widths.insert(ListColumn::Created, 150.0);
+        loaded.save_to(&path).unwrap();
+        assert_eq!(Settings::load_from(&path), loaded);
     }
 
     #[test]

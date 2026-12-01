@@ -100,6 +100,7 @@ pub enum SortColumn {
     Ext,
     Size,
     Modified,
+    Created,
 }
 
 impl SortColumn {
@@ -109,6 +110,7 @@ impl SortColumn {
             Self::Ext => ListColumn::Ext,
             Self::Size => ListColumn::Size,
             Self::Modified => ListColumn::Modified,
+            Self::Created => ListColumn::Created,
         }
     }
 }
@@ -173,19 +175,21 @@ fn compare(
     folders: FolderOrder,
 ) -> Ordering {
     let is_dir = |e: &Entry| e.kind == EntryKind::Dir;
-    let by_column = match sort.column {
-        SortColumn::Name => directed(name_cmp(listing, a, b), sort.ascending),
-        SortColumn::Ext => directed(
-            ext_cmp(listing, a, b).then_with(|| name_cmp(listing, a, b)),
-            sort.ascending,
-        ),
-        SortColumn::Size => {
-            none_last(a.size, b.size, sort.ascending).then_with(|| name_cmp(listing, a, b))
-        }
-        SortColumn::Modified => {
-            none_last(a.modified, b.modified, sort.ascending).then_with(|| name_cmp(listing, a, b))
-        }
-    };
+    let by_column =
+        match sort.column {
+            SortColumn::Name => directed(name_cmp(listing, a, b), sort.ascending),
+            SortColumn::Ext => directed(
+                ext_cmp(listing, a, b).then_with(|| name_cmp(listing, a, b)),
+                sort.ascending,
+            ),
+            SortColumn::Size => {
+                none_last(a.size, b.size, sort.ascending).then_with(|| name_cmp(listing, a, b))
+            }
+            SortColumn::Modified => none_last(a.modified, b.modified, sort.ascending)
+                .then_with(|| name_cmp(listing, a, b)),
+            SortColumn::Created => none_last(a.created, b.created, sort.ascending)
+                .then_with(|| name_cmp(listing, a, b)),
+        };
     let group = match folders {
         FolderOrder::Top => is_dir(b).cmp(&is_dir(a)),
         FolderOrder::Bottom => is_dir(a).cmp(&is_dir(b)),
@@ -338,6 +342,34 @@ mod tests {
                 })
                 .collect();
             assert_eq!(got, want, "{column:?} asc={ascending} {folders:?}");
+        }
+    }
+
+    #[test]
+    fn created_sort_uses_the_birth_time_and_puts_unknown_last() {
+        let mut l = listing_of(&[
+            ("a", EntryKind::File),
+            ("b", EntryKind::File),
+            ("c", EntryKind::File),
+        ]);
+        let at = |s| Some(SystemTime::UNIX_EPOCH + Duration::from_secs(s));
+        for (e, (modified, created)) in
+            l.entries
+                .iter_mut()
+                .zip([(at(1), at(20)), (at(2), None), (at(3), at(10))])
+        {
+            (e.modified, e.created) = (modified, created);
+        }
+        for (ascending, want) in [(true, ["c", "a", "b"]), (false, ["a", "c", "b"])] {
+            let sort = SortSpec {
+                column: SortColumn::Created,
+                ascending,
+            };
+            let got: Vec<_> = build_order(&l, false, FolderOrder::Top, "", sort)
+                .iter()
+                .map(|&i| l.name(&l.entries[i as usize]).to_owned())
+                .collect();
+            assert_eq!(got, want, "ascending={ascending}");
         }
     }
 

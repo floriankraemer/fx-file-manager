@@ -1,6 +1,7 @@
-//! macOS backend: `getattrlistbulk(2)` returns name, type, mtime, flags, inode and file size
+//! macOS backend: `getattrlistbulk(2)` returns name, type, birth time, mtime, flags, inode and file size
 //! for a whole directory block in one syscall.
 
+use crate::listing::known_birth_time;
 use crate::{EntryKind, Listing, StorageKind, Strategy};
 use libc::{c_int, c_void};
 use std::cell::RefCell;
@@ -58,6 +59,7 @@ pub(crate) fn enumerate(
             | libc::ATTR_CMN_NAME
             | ATTR_CMN_ERROR
             | libc::ATTR_CMN_OBJTYPE
+            | libc::ATTR_CMN_CRTIME
             | libc::ATTR_CMN_MODTIME
             | libc::ATTR_CMN_FILEID
             | libc::ATTR_CMN_FLAGS,
@@ -193,6 +195,7 @@ struct Parsed<'a> {
     name: &'a [u8],
     kind: EntryKind,
     modified: Option<SystemTime>,
+    created: Option<SystemTime>,
     flags: u32,
     inode: u64,
     data_len: Option<u64>,
@@ -210,16 +213,19 @@ fn read_i64(b: &[u8], at: usize) -> Option<i64> {
 /// the returned set says which values are real). Byte offsets from the record start:
 ///   0 u32 length | 4 attribute_set_t (5 x u32) | 24 u32 ERROR (right after RETURNED_ATTRS)
 ///   28 attrreference_t NAME (offset is relative to its own position) | 36 u32 OBJTYPE
-///   40 timespec MODTIME (i64 sec, i64 nsec) | 56 u32 FLAGS | 60 u64 FILEID | 68 off_t DATALENGTH
+///   40 timespec CRTIME (i64 sec, i64 nsec) | 56 timespec MODTIME | 72 u32 FLAGS | 76 u64 FILEID
+///   84 off_t DATALENGTH
+/// Common attributes are packed in ascending bit order, so CRTIME precedes MODTIME.
 fn parse_record(rec: &[u8]) -> Option<Parsed<'_>> {
     const RETURNED_COMMON: usize = 4;
     const RETURNED_FILE: usize = 16;
     const NAME_REF: usize = 28;
     const OBJTYPE: usize = 36;
-    const MODTIME: usize = 40;
-    const FLAGS: usize = 56;
-    const FILEID: usize = 60;
-    const DATALENGTH: usize = 68;
+    const CRTIME: usize = 40;
+    const MODTIME: usize = 56;
+    const FLAGS: usize = 72;
+    const FILEID: usize = 76;
+    const DATALENGTH: usize = 84;
 
     let common = read_u32(rec, RETURNED_COMMON)?;
     let file = read_u32(rec, RETURNED_FILE)?;
@@ -247,10 +253,16 @@ fn parse_record(rec: &[u8]) -> Option<Parsed<'_>> {
     } else {
         None
     };
+    let created = if has(libc::ATTR_CMN_CRTIME) {
+        known_birth_time(read_timespec(rec, CRTIME)?)
+    } else {
+        None
+    };
     Some(Parsed {
         name,
         kind,
         modified,
+        created,
         flags: if has(libc::ATTR_CMN_FLAGS) {
             read_u32(rec, FLAGS)?
         } else {
@@ -301,6 +313,7 @@ fn push(dir: &Fd, p: &Parsed<'_>, metadata: bool, out: &mut Listing) -> io::Resu
     }
     let e = out.entries.last_mut().expect("just pushed");
     e.modified = p.modified;
+    e.created = p.created;
     // The bulk call has DATALENGTH only for regular files. std reports lstat's st_size for
     // dirs and symlinks (non-zero), so those cost one fstatat each to stay identical.
     e.size = match (p.kind, p.data_len) {
@@ -427,23 +440,26 @@ mod tests {
 
     #[test]
     fn parses_synthetic_record() {
-        let mut r = vec![0u8; 76];
+        let mut r = vec![0u8; 92];
         let put = |r: &mut Vec<u8>, at: usize, v: &[u8]| r[at..at + v.len()].copy_from_slice(v);
         let common = libc::ATTR_CMN_NAME
             | libc::ATTR_CMN_OBJTYPE
+            | libc::ATTR_CMN_CRTIME
             | libc::ATTR_CMN_MODTIME
             | libc::ATTR_CMN_FILEID
             | libc::ATTR_CMN_FLAGS;
         put(&mut r, 4, &common.to_ne_bytes());
         put(&mut r, 16, &libc::ATTR_FILE_DATALENGTH.to_ne_bytes());
-        put(&mut r, 28, &48i32.to_ne_bytes()); // 28 + 48 = 76
+        put(&mut r, 28, &64i32.to_ne_bytes()); // 28 + 64 = 92
         put(&mut r, 32, &3u32.to_ne_bytes());
         put(&mut r, 36, &VREG.to_ne_bytes());
-        put(&mut r, 40, &7i64.to_ne_bytes());
-        put(&mut r, 48, &500i64.to_ne_bytes());
-        put(&mut r, 56, &libc::UF_HIDDEN.to_ne_bytes());
-        put(&mut r, 60, &42i64.to_ne_bytes());
-        put(&mut r, 68, &1234i64.to_ne_bytes());
+        put(&mut r, 40, &5i64.to_ne_bytes());
+        put(&mut r, 48, &300i64.to_ne_bytes());
+        put(&mut r, 56, &7i64.to_ne_bytes());
+        put(&mut r, 64, &500i64.to_ne_bytes());
+        put(&mut r, 72, &libc::UF_HIDDEN.to_ne_bytes());
+        put(&mut r, 76, &42i64.to_ne_bytes());
+        put(&mut r, 84, &1234i64.to_ne_bytes());
         r.extend_from_slice(b"ab\0");
         let len = r.len() as u32;
         put(&mut r, 0, &len.to_ne_bytes());
@@ -451,6 +467,7 @@ mod tests {
         let p = parse_record(&r).unwrap();
         assert_eq!(p.name, b"ab\0");
         assert_eq!(p.kind, EntryKind::File);
+        assert_eq!(p.created, Some(UNIX_EPOCH + Duration::new(5, 300)));
         assert_eq!(p.modified, Some(UNIX_EPOCH + Duration::new(7, 500)));
         assert_eq!(
             (p.flags, p.inode, p.data_len),

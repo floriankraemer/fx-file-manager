@@ -9,15 +9,17 @@ pub enum ListColumn {
     Ext,
     Size,
     Modified,
+    Created,
     Age,
 }
 
 impl ListColumn {
-    pub const ALL: [ListColumn; 5] = [
+    pub const ALL: [ListColumn; 6] = [
         ListColumn::Name,
         ListColumn::Ext,
         ListColumn::Size,
         ListColumn::Modified,
+        ListColumn::Created,
         ListColumn::Age,
     ];
 
@@ -28,6 +30,7 @@ impl ListColumn {
             Self::Ext => "col.ext",
             Self::Size => "col.size",
             Self::Modified => "col.modified",
+            Self::Created => "col.created",
             Self::Age => "col.age",
         })
     }
@@ -50,7 +53,7 @@ impl ListColumn {
             Self::Name => 260.0,
             Self::Ext => 60.0,
             Self::Size => 80.0,
-            Self::Modified => 140.0,
+            Self::Modified | Self::Created => 140.0,
             Self::Age => 56.0,
         }
     }
@@ -60,7 +63,7 @@ impl ListColumn {
             Self::Name => 160.0,
             Self::Ext => 30.0,
             Self::Size => 50.0,
-            Self::Modified => 80.0,
+            Self::Modified | Self::Created => 80.0,
             Self::Age => 40.0,
         }
     }

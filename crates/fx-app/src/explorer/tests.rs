@@ -1149,6 +1149,8 @@ fn entry_details_describe_files_dirs_and_permissions() {
     assert_eq!(file.kind, EntryKind::File);
     assert_eq!(file.size, Some(5));
     assert!(file.modified.is_some());
+    let metadata = fs::metadata(&file.path).unwrap();
+    assert_eq!(file.created, fx_core::creation_time(&metadata));
 
     let row = row_of(&explorer, "folder");
     let folder = details_of(&mut explorer, row).unwrap();

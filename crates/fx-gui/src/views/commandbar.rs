@@ -68,6 +68,7 @@ fn sort_menu(ui: &mut Ui, sort: SortSpec, actions: &mut Vec<Action>) {
         (SortColumn::Ext, t("col.ext")),
         (SortColumn::Size, t("col.size")),
         (SortColumn::Modified, t("col.modified")),
+        (SortColumn::Created, t("col.created")),
     ];
     for (column, label) in columns {
         if menu::radio(ui, label, sort.column == column) {

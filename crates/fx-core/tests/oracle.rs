@@ -14,6 +14,7 @@ type Row = (
     EntryKind,
     Option<u64>,
     Option<SystemTime>,
+    Option<SystemTime>,
     bool,
     u64,
 );
@@ -75,6 +76,7 @@ fn rows(l: &Listing) -> Vec<Row> {
                 e.kind,
                 e.size,
                 e.modified,
+                e.created,
                 e.hidden,
                 inode,
             )
@@ -127,6 +129,21 @@ fn native_matches_std_for_every_storage_kind() {
     }
     // Sanity: the oracle tree is actually listed.
     assert!(list(tmp.path(), Backend::Std, StorageKind::Ssd, true).len() >= 5_000);
+}
+
+/// Guards against both backends agreeing on "unknown" where the filesystem has a birth time.
+#[test]
+fn listed_creation_time_is_the_one_std_reports() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("f");
+    fs::write(&file, b"x").unwrap();
+    let expected = fx_core::creation_time(&fs::metadata(&file).unwrap());
+    for backend in [Backend::Native, Backend::Std] {
+        for (metadata, want) in [(true, expected), (false, None)] {
+            let row = &list(tmp.path(), backend, StorageKind::Ssd, metadata)[0];
+            assert_eq!(row.4, want, "{backend:?} metadata={metadata}");
+        }
+    }
 }
 
 #[test]

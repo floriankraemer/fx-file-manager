@@ -85,7 +85,8 @@ Places, bookmarks and drives, each expandable as a folder tree.
 
 ### Columns
 
-Name, extension, size, modification time and age.
+Name, extension, size, modification time, creation time and age.
+The creation time stays empty where the filesystem does not record one, and inside archives.
 Each optional column can be switched off in the settings.
 
 ![File list columns](images/features/columns.png)

@@ -480,7 +480,7 @@ fn property_grid(ui: &mut Ui, details: &EntryDetails) {
         || "—".to_owned(),
         |bytes| tn("prop.size_value", bytes, &[("size", &format_size(bytes))]),
     );
-    let modified = details.modified.map_or_else(|| "—".to_owned(), format_time);
+    let time_text = |time: Option<_>| time.map_or_else(|| "—".to_owned(), format_time);
     let path = details.path.display().to_string();
     egui::Grid::new("properties")
         .num_columns(2)
@@ -498,7 +498,8 @@ fn property_grid(ui: &mut Ui, details: &EntryDetails) {
             ui.end_row();
             property_row(ui, "prop.type", kind_label(details.kind));
             property_row(ui, "prop.size", &size);
-            property_row(ui, "prop.modified", &modified);
+            property_row(ui, "prop.modified", &time_text(details.modified));
+            property_row(ui, "prop.created", &time_text(details.created));
             property_row(ui, "prop.permissions", &details.permissions);
         });
 }

@@ -1,6 +1,6 @@
 //! Windows backend: bulk directory enumeration via `GetFileInformationByHandleEx`.
 use super::probe_cache::{TtlCache, cached};
-use crate::listing::push_wtf8_from_utf16;
+use crate::listing::{known_birth_time, push_wtf8_from_utf16};
 use crate::{EntryKind, FsCaps, FsKind, Listing, StorageKind, Strategy, VolumeInfo};
 
 use std::cell::RefCell;
@@ -141,6 +141,7 @@ fn push_entry(
         let e = out.entries.last_mut().expect("just pushed");
         e.size = u64::try_from(info.EndOfFile).ok();
         e.modified = system_time(info.LastWriteTime);
+        e.created = system_time(info.CreationTime).and_then(known_birth_time);
     }
     Ok(())
 }

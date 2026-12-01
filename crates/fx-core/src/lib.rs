@@ -23,7 +23,7 @@ pub use copy::{
     TransferHandle, keep_both_name, rename_no_replace,
 };
 pub use list::{Backend, ListError, ListOptions, Listed, list_dir};
-pub use listing::{Entry, EntryKind, Listing};
+pub use listing::{Entry, EntryKind, Listing, creation_time};
 pub use search::{
     GlobScope, Hit, SearchEvent, SearchOptions, SearchQuery, UnreadableFolder, search,
 };
