@@ -222,6 +222,8 @@ pub enum Glyph {
     AllTabs,
     Remove,
     History,
+    SortAscending,
+    SortDescending,
 }
 
 /// Paints `glyph` centered in `rect` (a 16x16 area).
@@ -292,7 +294,9 @@ pub fn glyph(ui: &Ui, rect: Rect, glyph: Glyph, color: Color32) {
         | Glyph::ScrollRight
         | Glyph::AllTabs
         | Glyph::Remove
-        | Glyph::History => {
+        | Glyph::History
+        | Glyph::SortAscending
+        | Glyph::SortDescending => {
             paint_lucide(ui, rect, glyph, color);
         }
     }
@@ -312,7 +316,10 @@ fn lucide_svg(glyph: Glyph) -> &'static str {
         Glyph::List => include_str!("../../../../third_party/lucide/list.svg"),
         Glyph::ScrollLeft => include_str!("../../../../third_party/lucide/chevron-left.svg"),
         Glyph::ScrollRight => include_str!("../../../../third_party/lucide/chevron-right.svg"),
-        Glyph::AllTabs => include_str!("../../../../third_party/lucide/chevron-down.svg"),
+        Glyph::AllTabs | Glyph::SortDescending => {
+            include_str!("../../../../third_party/lucide/chevron-down.svg")
+        }
+        Glyph::SortAscending => include_str!("../../../../third_party/lucide/chevron-up.svg"),
         Glyph::History => include_str!("../../../../third_party/lucide/history.svg"),
         _ => include_str!("../../../../third_party/lucide/refresh-cw.svg"),
     }
@@ -358,7 +365,9 @@ fn paint_lucide(ui: &Ui, rect: Rect, glyph: Glyph, color: Color32) {
         | Glyph::ScrollRight
         | Glyph::AllTabs
         | Glyph::Remove
-        | Glyph::History => ICON_PT,
+        | Glyph::History
+        | Glyph::SortAscending
+        | Glyph::SortDescending => ICON_PT,
         _ => ACTION_ICON_PT,
     };
     let px = (pt * ui.pixels_per_point()).round() as u32;
@@ -460,6 +469,8 @@ mod tests {
             Glyph::AllTabs,
             Glyph::Remove,
             Glyph::History,
+            Glyph::SortAscending,
+            Glyph::SortDescending,
         ] {
             let svg = lucide_svg(glyph).replace("currentColor", "#fff");
             let icon = icon_theme::rasterise_svg(svg.as_bytes()).unwrap();
