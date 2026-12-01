@@ -3,6 +3,10 @@ use crate::meta::ModeChange;
 use std::fs;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 
+// Never pass a path outside the test's own temp folder to anything that writes, not even to see it
+// refused: a mutant of such a test on `/` once walked the real file system. Who may change what is
+// tested through the pure `Identity::may_change`.
+
 fn set_mode(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
 }
@@ -175,11 +179,7 @@ fn a_folder_that_cannot_be_read_is_reported_and_the_rest_changed() {
 #[test]
 fn missing_and_unnameable_paths_are_failures_and_others_still_change() {
     let (_dir, root) = tree();
-    let paths = [
-        root.join("gone"),
-        PathBuf::from("nul\0byte"),
-        root.join("a"),
-    ];
+    let paths = [root.join("gone"), root.join("nul\0byte"), root.join("a")];
     let report = apply_permissions(&paths, &bits(0o002, 0), &WalkControl::default());
     assert_eq!((report.changed, report.failed), (1, 2));
     let (path, error) = report.first_failure.unwrap();
@@ -188,12 +188,28 @@ fn missing_and_unnameable_paths_are_failures_and_others_still_change() {
 }
 
 #[test]
-fn an_entry_of_someone_else_is_refused() {
-    if is_root() {
+fn granting_keeps_the_bits_a_folder_already_has() {
+    let (_dir, root) = tree();
+    set_mode(&root.join("sub"), 0o500);
+    let report = run(&root, recursive(0o700, 0));
+    assert_eq!(report.failed, 0);
+    assert_eq!(mode(&root.join("sub/b")), 0o744);
+}
+
+#[test]
+fn set_id_bits_come_back_when_the_asked_bits_are_already_there() {
+    let (_dir, root) = tree();
+    let file = root.join("a");
+    set_mode(&file, 0o4755);
+    let Some(group) = other_group(gid(&file)) else {
         return;
-    }
-    let report = run(Path::new("/"), bits(0o002, 0));
-    assert_eq!((report.changed, report.failed), (0, 1));
+    };
+    let change = PermissionChange {
+        group: Some(group),
+        ..bits(0o400, 0)
+    };
+    assert_eq!(run(&file, change).failed, 0);
+    assert_eq!((gid(&file), mode(&file)), (group, 0o4755));
 }
 
 #[test]

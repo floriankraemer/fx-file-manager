@@ -79,6 +79,11 @@ mod unix_entries {
     }
 
     #[test]
+    fn the_identity_has_the_users_groups() {
+        assert!(!identity().groups.is_empty());
+    }
+
+    #[test]
     fn space_is_reported_and_free_fits_in_total() {
         let dir = tempfile::tempdir().unwrap();
         let space = read(dir.path()).unwrap().volume.space.unwrap();

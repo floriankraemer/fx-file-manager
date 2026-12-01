@@ -60,9 +60,10 @@ impl Run<'_> {
     /// Bits are only taken away after its content is done.
     fn grant(&self, dir: BorrowedFd<'_>, name: &CStr, stat: &Stat) {
         let mode = mode_of(stat);
-        if mode | self.change.mode.set != mode {
+        let granted = mode | self.change.mode.set;
+        if granted != mode {
             // A refusal shows up again, and is reported, when the final mode is written.
-            let _ = chmod(dir, name, mode | self.change.mode.set);
+            let _ = chmod(dir, name, granted);
         }
     }
 
@@ -132,7 +133,10 @@ fn chmod(dir: BorrowedFd<'_>, name: &CStr, mode: u32) -> io::Result<()> {
 
 /// The folder and the names in it. A symlink put in its place meanwhile is refused.
 fn open_folder(dir: BorrowedFd<'_>, name: &CStr) -> io::Result<(OwnedFd, Vec<CString>)> {
-    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    // Read-only is the absence of a write flag.
+    let flags = OFlags::DIRECTORY
+        .union(OFlags::NOFOLLOW)
+        .union(OFlags::CLOEXEC);
     let folder = openat(dir, name, flags, Mode::empty())?;
     let mut names = Vec::new();
     for entry in Dir::read_from(&folder)? {
