@@ -38,6 +38,12 @@ impl Explorer {
         self.spawn_load(tab_id, generation, path, false);
     }
 
+    /// Like [`Explorer::start_load`] for a folder the user asked for, which joins the recent folders once shown.
+    pub(super) fn start_visit(&mut self, w: usize, index: usize) {
+        self.windows[w].tabs[index].expect_visit();
+        self.start_load(w, index);
+    }
+
     pub(super) fn spawn_load(
         &self,
         tab_id: u64,
@@ -77,6 +83,9 @@ impl Explorer {
                 continue;
             };
             changed |= applied.changed;
+            if let Some(folder) = applied.visited {
+                self.record_recent(folder);
+            }
             loaded.extend(applied.active_loaded);
         }
         for w in loaded {
@@ -102,9 +111,11 @@ impl Explorer {
         let ok = done.result.is_ok();
         let changed = tab.apply_load(done.generation, done.result.map_err(|e| e.to_string()));
         let active_loaded = (changed && ok && tab.id() == active_id).then_some(w);
+        let visited = changed.then(|| tab.take_visit(ok)).flatten();
         Some(Applied {
             changed,
             active_loaded,
+            visited,
         })
     }
 
@@ -153,6 +164,8 @@ struct Applied {
     changed: bool,
     /// The window whose active tab just finished loading and may need a preload.
     active_loaded: Option<usize>,
+    /// A folder the user asked for that is now shown.
+    visited: Option<PathBuf>,
 }
 
 /// Stats the folder before listing it, so a change made while listing leaves the recorded mtime older than the folder's.

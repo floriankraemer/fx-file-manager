@@ -184,7 +184,7 @@ impl Explorer {
         tab.search_slot_mut().clear();
         tab.navigate_to(parent);
         tab.select_after_load(name);
-        self.start_load(w, index);
+        self.start_visit(w, index);
     }
 
     fn search_hit_path(&self, row: usize) -> Option<PathBuf> {

@@ -60,6 +60,9 @@ pub(crate) fn is_storable(path: &Path) -> bool {
     path.to_str().is_some()
 }
 
+/// More than the suggestions show, so that leaving out the current folder still fills the list.
+const RECENT_MAX: usize = 20;
+
 /// Everything persisted besides the settings. Windows are in creation order; the first is the root window.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -68,6 +71,9 @@ pub struct State {
     pub windows: Vec<WindowState>,
     #[serde(deserialize_with = "valid_entries")]
     pub saved_groups: Vec<SavedGroup>,
+    /// Folders the user visited, most recent first, without duplicates.
+    #[serde(deserialize_with = "valid_entries")]
+    pub recent: Vec<PathBuf>,
 }
 
 /// Drops the list entries that do not parse; see [`or_default`].
@@ -116,8 +122,20 @@ impl State {
         write_atomic(path, &text)
     }
 
+    /// Moves `path` to the front of the recent folders. False if it already was there.
+    pub(crate) fn remember_folder(&mut self, path: PathBuf) -> bool {
+        if self.recent.first() == Some(&path) {
+            return false;
+        }
+        self.recent.retain(|known| *known != path);
+        self.recent.insert(0, path);
+        self.recent.truncate(RECENT_MAX);
+        true
+    }
+
     fn storable(&self) -> Self {
         let mut state = self.clone();
+        state.recent.retain(|path| is_storable(path));
         state.bookmarks.retain(|b| is_storable(&b.path));
         state
             .windows
@@ -171,7 +189,55 @@ mod tests {
                 color: GroupColor::Red,
                 tabs: vec![PathBuf::from("/srv")],
             }],
+            recent: vec![PathBuf::from("/home/me/src"), PathBuf::from("/tmp")],
         }
+    }
+
+    #[test]
+    fn recent_folders_are_deduplicated_newest_first_and_capped() {
+        let mut state = State::default();
+        for i in 0..RECENT_MAX + 5 {
+            assert!(state.remember_folder(PathBuf::from(format!("/f{i}"))));
+        }
+        assert_eq!(state.recent.len(), RECENT_MAX);
+        assert_eq!(state.recent[0], PathBuf::from("/f24"));
+
+        assert!(state.remember_folder(PathBuf::from("/f10")));
+        assert!(!state.remember_folder(PathBuf::from("/f10")));
+        assert_eq!(state.recent.len(), RECENT_MAX);
+        assert_eq!(
+            state.recent[..2],
+            [PathBuf::from("/f10"), PathBuf::from("/f24")]
+        );
+    }
+
+    #[test]
+    fn old_files_have_no_recent_folders_and_bad_entries_are_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.toml");
+        fs::write(&path, "[[bookmarks]]\nlabel = \"a\"\npath = \"/a\"\n").unwrap();
+        let old = State::load_from(&path);
+        assert_eq!((old.bookmarks.len(), old.recent.len()), (1, 0));
+
+        fs::write(&path, "recent = [\"/a\", 7, \"/b\"]\n").unwrap();
+        let loaded = State::load_from(&path).recent;
+        assert_eq!(loaded, [PathBuf::from("/a"), PathBuf::from("/b")]);
+
+        fs::write(&path, "recent = 3\n").unwrap();
+        assert!(State::load_from(&path).recent.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn recent_folders_that_are_not_utf8_are_not_written() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.toml");
+        let mut state = State::default();
+        state.remember_folder(PathBuf::from("/ok"));
+        state.remember_folder(PathBuf::from(std::ffi::OsStr::from_bytes(b"/\xff")));
+        state.save_to(&path).unwrap();
+        assert_eq!(State::load_from(&path).recent, [PathBuf::from("/ok")]);
     }
 
     #[test]

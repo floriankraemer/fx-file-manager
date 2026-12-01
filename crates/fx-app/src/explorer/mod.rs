@@ -20,6 +20,9 @@ mod revalidate;
 mod search;
 mod session;
 mod settings;
+mod suggestions;
+#[cfg(test)]
+mod suggestions_tests;
 mod tab_groups;
 mod tabs;
 mod transfers;
@@ -60,6 +63,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Instant;
+use suggestions::SuggestSession;
 use tree::TreeLoaded;
 use watch::Watches;
 use windows::Window;
@@ -142,6 +146,7 @@ pub struct Explorer {
     places_rx: Receiver<Vec<Place>>,
     watches: Watches,
     thumbnails: Thumbnails,
+    suggest: SuggestSession,
 }
 
 impl Explorer {
@@ -186,7 +191,7 @@ impl Explorer {
         explorer.state.saved_groups.retain(|g| !g.tabs.is_empty());
         explorer.restore_fallback = absolute(fallback.clone());
         if explorer.restore_windows(saved) == 0 {
-            explorer.new_tab(start.unwrap_or(fallback));
+            explorer.open_first_tab(start, fallback);
         }
         if unverified_start {
             explorer.check_restored_tabs();
@@ -194,6 +199,17 @@ impl Explorer {
         explorer.session_dirty = false;
         explorer.check_bookmarks();
         explorer
+    }
+
+    /// Only a folder given on the command line counts as visited; the fallback was not asked for.
+    fn open_first_tab(&mut self, start: Option<PathBuf>, fallback: PathBuf) {
+        match start {
+            Some(start) => self.new_tab(start),
+            None => {
+                let index = self.add_tab(self.current, fallback);
+                self.start_load(self.current, index);
+            }
+        }
     }
 
     /// An explorer with one empty window; the caller must add a tab.
@@ -269,6 +285,7 @@ impl Explorer {
             fresh_places: None,
             places_tx,
             places_rx,
+            suggest: SuggestSession::default(),
             thumbnails: Thumbnails::new(Arc::clone(&wake)),
             watches: Watches::new(wake),
         }
@@ -287,6 +304,7 @@ impl Explorer {
         changed |= self.apply_tab_checks();
         changed |= self.apply_details();
         changed |= self.apply_places();
+        changed |= self.apply_suggestion_listings();
         self.apply_preloads();
         self.sync_watches();
         self.apply_dir_changes();

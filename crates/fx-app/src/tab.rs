@@ -45,6 +45,8 @@ pub struct Tab {
     forward: Vec<PathBuf>,
     search: SearchSlot,
     type_ahead: TypeAhead,
+    /// The folder the user asked for, until its listing arrives.
+    visit: Option<PathBuf>,
 }
 
 impl Tab {
@@ -75,6 +77,7 @@ impl Tab {
             forward: Vec::new(),
             search: SearchSlot::default(),
             type_ahead: TypeAhead::default(),
+            visit: None,
         }
     }
 
@@ -315,6 +318,18 @@ impl Tab {
             self.back.remove(0);
         }
         self.back.push(path);
+    }
+
+    /// Marks the coming load of the current folder as one the user asked for.
+    pub(crate) fn expect_visit(&mut self) {
+        self.visit = Some(self.path.clone());
+    }
+
+    /// Ends the pending visit; the folder if it was `shown` and the tab is still on it.
+    pub(crate) fn take_visit(&mut self, shown: bool) -> Option<PathBuf> {
+        self.visit
+            .take()
+            .filter(|folder| shown && *folder == self.path)
     }
 
     pub(crate) fn generation(&self) -> u64 {

@@ -186,6 +186,7 @@ impl Explorer {
         let path = window.tabs[window.active].path().to_path_buf();
         let index = self.add_tab(w, path);
         let window = &mut self.windows[w];
+        window.tabs[index].expect_visit();
         let end = window.span(group).map_or(index, |span| span.end);
         window.relocate(index, end, Some(group));
         self.ensure_loaded(w);

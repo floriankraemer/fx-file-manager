@@ -195,6 +195,8 @@ Ctrl+D (`toggle_bookmark`) bookmarks the current folder or removes its bookmark.
 The sidebar context menu adds, renames and removes bookmarks.
 
 ```toml
+recent = ["/home/me/src", "/tmp"]
+
 [[bookmarks]]
 label = "Project"
 path = "/home/me/src/project"
@@ -216,6 +218,8 @@ color = "pink"
 tabs = ["/home/me/Pictures"]
 ```
 
+- `recent` holds the last 20 visited folders, newest first, for the path bar suggestions.
+  It is kept also when `restore_session` is off; delete the line while fx is closed to clear it.
 - Each `[[windows]]` entry is one window with its tabs and the index of the active tab.
 - Each `[[windows.groups]]` entry is a tab group of that window: the `len` tabs starting at tab `first` (counted from 0).
   Groups that are empty, out of range or overlap an earlier one are dropped.
