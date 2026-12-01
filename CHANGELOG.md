@@ -3,6 +3,22 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-12-01
+
+### Added
+
+- Folder suggestions under the path bar: recently used folders on click, matching subfolders while typing (#84).
+- A Created column in the file list, hidden until enabled in the settings (#85).
+  Properties shows the creation time too.
+
+### Changed
+
+- The sort direction in the column header is drawn with icons (#86).
+
+### Fixed
+
+- Hiding a column no longer resets the sort order unless it is the sorted column (#85).
+
 ## [0.12.0] - 2026-12-01
 
 ### Added
@@ -224,6 +240,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 First release.
 
+[0.13.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/floriankraemer/fx-file-manager/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/floriankraemer/fx-file-manager/compare/v0.10.0...v0.10.1
