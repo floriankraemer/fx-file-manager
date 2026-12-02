@@ -338,6 +338,16 @@ pub(super) const ROWS: &[Row] = &[
     },
     Row {
         category: Category::Behavior,
+        group: "settings.group.windows",
+        label: "settings.single_instance",
+        kind: Kind::Check,
+        show: |ui, f, l| {
+            ui.checkbox(&mut f.draft.single_instance, l);
+            note(ui, t("settings.single_instance_note"), CHECK_INDENT);
+        },
+    },
+    Row {
+        category: Category::Behavior,
         group: "settings.group.deleting",
         label: "settings.use_trash",
         kind: Kind::Check,

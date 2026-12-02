@@ -73,6 +73,12 @@ Sizes always use 1024-based steps, and sorting uses raw bytes.
 - `thumbnails` (default `true`): show previews in the Icons view.
 - `thumbnails_on_network` (default `false`): also on network storage, where a preview reads the whole file over the network.
 
+## Windows
+
+- `single_instance` (default `false`): later launches of `fx-gui` open a window in the running process and exit, see [single-instance mode](features.md#single-instance-mode).
+  A change applies at the next start.
+  `--single-instance` and `--no-single-instance` override it for one launch.
+
 ## Copy and move
 
 - `conflict_policy` (default `"ask"`): what a paste does when an item with the same name exists.

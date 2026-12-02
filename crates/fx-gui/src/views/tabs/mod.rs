@@ -33,7 +33,7 @@ pub fn show(ui: &mut Ui, explorer: &mut Explorer, actions: &mut Vec<Action>) {
     let mut intents = Vec::new();
     let slots = strip::show(ui, explorer, &mut intents);
     for intent in intents {
-        intent::apply(ui.ctx(), explorer, intent);
+        intent::apply(ui.ctx(), explorer, intent, actions);
     }
     editor::show(ui, explorer, &slots, actions);
 }

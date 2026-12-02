@@ -5,7 +5,9 @@ mod columns;
 mod explorer;
 mod format;
 pub mod i18n;
+mod instance;
 mod jobs;
+mod launch;
 mod location;
 pub mod logging;
 mod ops;
@@ -39,6 +41,10 @@ pub use fx_core::meta::{Right, Sid};
 pub use fx_core::{ArchiveFormat, Level};
 pub use fx_thumbs::Thumb;
 pub use i18n::{Language, t, tn, tr};
+pub use instance::{
+    Primary, Request as InstanceRequest, Role as InstanceRole, start as start_instance,
+};
+pub use launch::{Launch, UnknownOption};
 pub use location::{archive_file_name, archive_folder_name};
 pub use ops::{NameError, Notice, NoticeKind, validate_name};
 pub use path_input::{PathSuggestions, SuggestionCaption, SuggestionRow};

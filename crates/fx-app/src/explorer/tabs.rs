@@ -130,6 +130,19 @@ impl Explorer {
         self.settle_source(from);
     }
 
+    /// Moves tab `id` into a window of its own and returns that window's id.
+    /// A window's only tab and unknown ids stay where they are.
+    pub fn move_tab_to_new_window(&mut self, id: u64) -> Option<WindowId> {
+        let (from, _) = self.find_tab(id)?;
+        if self.windows[from].tabs.len() <= 1 {
+            return None;
+        }
+        let w = self.push_window();
+        let window = self.windows[w].id;
+        self.move_tab(id, window, 0, None);
+        Some(window)
+    }
+
     pub(super) fn settle_source(&mut self, from: usize) {
         if self.windows[from].tabs.is_empty() {
             self.close_window(self.windows[from].id);
