@@ -4,7 +4,7 @@ use super::modal::{button_row, modal, name_field};
 use crate::theme;
 use eframe::egui::{self, Button, Context, Ui};
 use fx_app::{ArchiveFormat, Explorer, Level, archive_file_name, t, tr, validate_name};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const FORMATS: [ArchiveFormat; 4] = [
     ArchiveFormat::Zip,
@@ -17,6 +17,8 @@ const LEVELS: [Level; 4] = [Level::Store, Level::Fast, Level::Normal, Level::Bes
 pub struct State {
     /// Pin what the user chose, so a reload behind the dialog cannot redirect it.
     paths: Vec<PathBuf>,
+    /// Where the archive goes.
+    folder: PathBuf,
     stem: String,
     format: ArchiveFormat,
     level: Level,
@@ -32,7 +34,22 @@ impl State {
         }
         Some(Self {
             paths: paths(explorer, &rows),
+            folder: explorer.active().path().to_path_buf(),
             stem: explorer.default_archive_stem(&rows),
+            format: ArchiveFormat::Zip,
+            level: Level::Normal,
+            fresh: true,
+        })
+    }
+
+    /// For a folder of the tree; the archive goes next to it. `None` for a root.
+    pub fn for_path(path: &Path) -> Option<Self> {
+        let folder = Explorer::archive_folder_of(path)?.to_path_buf();
+        let stem = path.file_name()?.to_string_lossy().into_owned();
+        Some(Self {
+            paths: vec![path.to_path_buf()],
+            folder,
+            stem,
             format: ArchiveFormat::Zip,
             level: Level::Normal,
             fresh: true,
@@ -46,12 +63,13 @@ impl State {
         }
         let name = archive_file_name(&self.stem, self.format);
         explorer
-            .archive_name_taken(&name)
+            .archive_name_taken_in(&self.folder, &name)
             .then(|| tr("notice.exists", &[("name", &name)]))
     }
 
     fn submit(&self, explorer: &mut Explorer) {
-        explorer.compress(self.paths.clone(), &self.stem, self.format, self.level);
+        let paths = self.paths.clone();
+        explorer.compress(&self.folder, paths, &self.stem, self.format, self.level);
     }
 }
 

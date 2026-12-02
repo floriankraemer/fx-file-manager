@@ -188,6 +188,15 @@ impl Explorer {
     /// dialog may ask every frame; the job itself never overwrites.
     // ponytail: linear scan, ASCII-only case folding; index the names if huge folders make dialogs lag
     pub fn archive_name_taken(&self, name: &str) -> bool {
+        self.archive_name_taken_in(self.active().path(), name)
+    }
+
+    /// Like [`Explorer::archive_name_taken`] for the folder an archive goes to: another folder than the
+    /// shown one is checked on disk.
+    pub fn archive_name_taken_in(&self, folder: &Path, name: &str) -> bool {
+        if folder != self.active().path() {
+            return folder.join(name).symlink_metadata().is_ok();
+        }
         let LoadState::Loaded(view) = self.active().state() else {
             return false;
         };
@@ -211,7 +220,41 @@ impl Explorer {
     pub fn compress_to_zip(&mut self, rows: &[usize]) {
         let name = self.quick_zip_name(rows);
         let sources = self.entry_paths(rows);
-        self.submit_compression(sources, &name, ArchiveFormat::Zip, Level::Normal);
+        let folder = self.active().path().to_path_buf();
+        self.submit_compression(&folder, sources, &name, ArchiveFormat::Zip, Level::Normal);
+    }
+
+    /// The folder a tree row's archive goes to: next to it. `None` for a root.
+    pub fn archive_folder_of(path: &Path) -> Option<&Path> {
+        path.parent().filter(|p| !p.as_os_str().is_empty())
+    }
+
+    /// The file name [`Explorer::compress_path_to_zip`] would create, for its menu label.
+    pub fn quick_zip_name_of(&self, path: &Path) -> String {
+        let folder = Self::archive_folder_of(path).unwrap_or(path);
+        let stem = path.file_name().map_or_else(
+            || crate::t("archive.default_name").to_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let stem = unique_name(&stem, |stem| {
+            !self.archive_name_taken_in(folder, &archive_file_name(stem, ArchiveFormat::Zip))
+        });
+        archive_file_name(&stem, ArchiveFormat::Zip)
+    }
+
+    /// Compresses the folder at `path` into a new zip file next to it.
+    pub fn compress_path_to_zip(&mut self, path: &Path) {
+        let Some(folder) = Self::archive_folder_of(path).map(Path::to_path_buf) else {
+            return;
+        };
+        let name = self.quick_zip_name_of(path);
+        self.submit_compression(
+            &folder,
+            vec![path.to_path_buf()],
+            &name,
+            ArchiveFormat::Zip,
+            Level::Normal,
+        );
     }
 
     fn entry_paths(&self, rows: &[usize]) -> Vec<PathBuf> {
@@ -220,11 +263,12 @@ impl Explorer {
             .collect()
     }
 
-    /// Compresses `sources` into `stem` plus the format's extension, in the shown folder.
+    /// Compresses `sources` into `stem` plus the format's extension, in `folder`.
     /// Takes paths, so a dialog keeps to what was chosen even if the listing changed behind it.
     /// An existing file is never replaced.
     pub fn compress(
         &mut self,
+        folder: &Path,
         sources: Vec<PathBuf>,
         stem: &str,
         format: ArchiveFormat,
@@ -234,22 +278,22 @@ impl Explorer {
             return self.notify(NoticeKind::Error, err.to_string());
         }
         let name = archive_file_name(stem, format);
-        if self.archive_name_taken(&name) {
+        if self.archive_name_taken_in(folder, &name) {
             let text = crate::tr("notice.exists", &[("name", &name)]);
             return self.notify(NoticeKind::Error, text);
         }
-        self.submit_compression(sources, &name, format, level);
+        self.submit_compression(folder, sources, &name, format, level);
     }
 
     fn submit_compression(
         &mut self,
+        folder: &Path,
         sources: Vec<PathBuf>,
         name: &str,
         format: ArchiveFormat,
         level: Level,
     ) {
-        let folder = self.active().path().to_path_buf();
-        if self.refuse_read_only(self.is_archive_location(&folder)) {
+        if self.refuse_read_only(self.is_archive_location(folder)) {
             return;
         }
         if sources.is_empty() {

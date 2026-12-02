@@ -59,6 +59,7 @@ fn fixture() -> (tempfile::TempDir, Explorer) {
     let mut explorer = explorer_in(&src);
     let rows = [row_of(&explorer, "one.txt"), row_of(&explorer, "sub")];
     explorer.compress(
+        &src,
         paths(&explorer, &rows),
         "data",
         ArchiveFormat::Zip,
@@ -229,6 +230,7 @@ fn compressing_selects_the_new_archive_and_keeps_old_ones() {
     assert!(explorer.archive_name_taken("report.zip"));
 
     explorer.compress(
+        dir.path(),
         paths(&explorer, &[row]),
         "report",
         ArchiveFormat::Zip,
@@ -239,6 +241,7 @@ fn compressing_selects_the_new_archive_and_keeps_old_ones() {
         "An item named report.zip already exists"
     );
     explorer.compress(
+        dir.path(),
         paths(&explorer, &[row]),
         "a/b",
         ArchiveFormat::Zip,
@@ -256,6 +259,7 @@ fn compressing_selects_the_new_archive_and_keeps_old_ones() {
 
     let row = row_of(&explorer, "report.txt");
     explorer.compress(
+        dir.path(),
         paths(&explorer, &[row]),
         "t",
         ArchiveFormat::TarGz,
@@ -420,6 +424,7 @@ fn a_changed_archive_is_listed_again() {
     fs::write(dir.path().join("three.txt"), "3").unwrap();
     let mut other = explorer_in(dir.path());
     other.compress(
+        dir.path(),
         vec![dir.path().join("three.txt")],
         "next",
         ArchiveFormat::Zip,
@@ -476,4 +481,21 @@ fn copies_from_an_archive_stay_out_of_the_system_clipboard() {
 
     assert!(system.borrow().paths.is_empty());
     assert!(explorer.can_paste());
+}
+
+#[test]
+fn a_tree_folder_is_zipped_next_to_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("docs");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("a.txt"), "a").unwrap();
+    fs::write(dir.path().join("docs.zip"), "old").unwrap();
+    let mut explorer = explorer_in(&folder);
+
+    assert_eq!(explorer.quick_zip_name_of(&folder), "docs (2).zip");
+    explorer.compress_path_to_zip(&folder);
+    settle(&mut explorer);
+
+    assert!(dir.path().join("docs (2).zip").exists());
+    assert_eq!(fs::read(dir.path().join("docs.zip")).unwrap(), b"old");
 }

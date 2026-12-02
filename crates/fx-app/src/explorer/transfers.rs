@@ -21,10 +21,16 @@ impl Explorer {
 
     /// Puts the entries at `rows` on the clipboard. `cut = true` moves them on paste.
     pub fn copy_to_clipboard(&mut self, rows: &[usize], cut: bool) {
-        let paths: Vec<PathBuf> = rows
+        let paths = rows
             .iter()
             .filter_map(|&row| self.entry_path(row))
             .collect();
+        self.copy_paths_to_clipboard(paths, cut);
+    }
+
+    /// Like [`Explorer::copy_to_clipboard`], for paths that are not rows of the active listing
+    /// (e.g. folders in the tree).
+    pub fn copy_paths_to_clipboard(&mut self, paths: Vec<PathBuf>, cut: bool) {
         if paths.is_empty() {
             return self.notify(NoticeKind::Error, crate::t("notice.nothing_selected"));
         }

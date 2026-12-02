@@ -20,6 +20,8 @@ enum Action {
     Toggle(PathBuf),
     OpenInNewTab(PathBuf),
     PasteInto(PathBuf),
+    Copy(PathBuf, bool),
+    CompressZip(PathBuf),
     CopyPath(PathBuf),
     Delete(PathBuf),
     Drop(Vec<PathBuf>, PathBuf),
@@ -221,6 +223,8 @@ fn apply(
         Action::Toggle(p) => explorer.tree_toggle(p),
         Action::OpenInNewTab(p) => explorer.new_tab(p),
         Action::PasteInto(p) => explorer.paste(Some(p)),
+        Action::Copy(p, cut) => explorer.copy_paths_to_clipboard(vec![p], cut),
+        Action::CompressZip(p) => explorer.compress_path_to_zip(&p),
         Action::CopyPath(p) => ui.ctx().copy_text(p.display().to_string()),
         Action::Delete(p) => actions.push(crate::action::Action::DeletePaths(vec![p])),
         Action::Drop(sources, dest) => {
@@ -556,18 +560,79 @@ fn context_menu(
     ui.separator();
     bookmark_items(ui, explorer, target, action, actions);
     ui.separator();
+    clipboard_items(ui, explorer, target, action);
+    ui.separator();
+    compress_items(ui, explorer, target, action, actions);
+    change_items(ui, target, action, actions);
+    ui.separator();
+    if menu::item(ui, t("cmd.properties"), &hint(Command::Properties), usable) {
+        actions.push(crate::action::Action::PropertiesOf(vec![
+            path.to_path_buf(),
+        ]));
+    }
+}
+
+fn clipboard_items(
+    ui: &mut Ui,
+    explorer: &Explorer,
+    target: &RowTarget<'_>,
+    action: &mut Option<Action>,
+) {
+    let path = target.path;
+    let movable = target.usable && Explorer::archive_folder_of(path).is_some();
+    if menu::item(ui, t("cmd.cut"), &hint(Command::Cut), movable) {
+        *action = Some(Action::Copy(path.to_path_buf(), true));
+    }
+    if menu::item(ui, t("cmd.copy"), &hint(Command::Copy), target.usable) {
+        *action = Some(Action::Copy(path.to_path_buf(), false));
+    }
+    let paste = &hint(Command::Paste);
     if menu::item(
         ui,
         t("cmd.paste"),
-        &hint(Command::Paste),
-        usable && explorer.can_paste(),
+        paste,
+        target.usable && explorer.can_paste(),
     ) {
         *action = Some(Action::PasteInto(path.to_path_buf()));
     }
     if menu::item(ui, t("cmd.copy_path"), "", true) {
         *action = Some(Action::CopyPath(path.to_path_buf()));
     }
+}
+
+fn compress_items(
+    ui: &mut Ui,
+    explorer: &Explorer,
+    target: &RowTarget<'_>,
+    action: &mut Option<Action>,
+    actions: &mut Vec<crate::action::Action>,
+) {
+    let path = target.path;
+    if !target.usable || Explorer::archive_folder_of(path).is_none() {
+        return;
+    }
+    let name = explorer.quick_zip_name_of(path);
+    let label = tr("cmd.compress_zip", &[("name", &name)]);
+    if menu::item(ui, &label, &hint(Command::CompressZip), true) {
+        *action = Some(Action::CompressZip(path.to_path_buf()));
+    }
+    if menu::item(ui, t("cmd.compress"), &hint(Command::Compress), true) {
+        actions.push(crate::action::Action::CompressPath(path.to_path_buf()));
+    }
     ui.separator();
+}
+
+fn change_items(
+    ui: &mut Ui,
+    target: &RowTarget<'_>,
+    action: &mut Option<Action>,
+    actions: &mut Vec<crate::action::Action>,
+) {
+    let path = target.path;
+    let renamable = target.usable && Explorer::archive_folder_of(path).is_some();
+    if menu::item(ui, t("cmd.rename"), &hint(Command::Rename), renamable) {
+        actions.push(crate::action::Action::RenamePath(path.to_path_buf()));
+    }
     if menu::item(ui, t("cmd.delete"), &hint(Command::Delete), true) {
         *action = Some(Action::Delete(path.to_path_buf()));
     }
