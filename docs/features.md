@@ -27,23 +27,23 @@ A window's only tab is not torn off.
 Limits:
 
 - Tabs move only between windows of the same fx process, opened with New window.
-  Separately started fx processes cannot exchange tabs, unless they run in [single-instance mode](#single-instance-mode).
+  Processes started with `--multi-instance` cannot exchange tabs; by default all launches share one process, see [single-instance mode](#single-instance-mode).
 - On a Wayland session without XWayland, tabs cannot be moved between windows by dragging, and neither can dragged files.
   Reordering within a window still works, and the context menu entry moves a tab to a new window.
 - Dropping a tab on a part of an fx window that is not a tab strip does nothing.
 
 #### Single-instance mode
 
-By default every launch of `fx-gui` is its own process.
-With single-instance mode, a second launch asks the running process to open a window at the requested folder and exits.
+By default fx runs as a single instance: a second launch asks the running process to open a window at the requested folder and exits.
 All windows then belong to one process, so tabs can be dragged between them, the clipboard and the transfer queue are shared, and one process writes the session and bookmarks.
 
-- `fx-gui --single-instance [FOLDER]` turns it on for one launch, `--no-single-instance` turns it off for one launch.
+- `fx-gui --multi-instance [FOLDER]` starts an independent process for that launch.
   `--` ends the options, for a folder that is named like one.
-- `single_instance = true` in `settings.toml`, or "Open new launches in the running process" in Settings, turns it on for every launch.
+- `single_instance = false` in `settings.toml`, or clearing "Open new launches in the running process" in Settings, turns the mode off for every launch.
+  `--single-instance` turns it on again for one launch.
   The flags win over the setting.
 - Only launches in this mode take part.
-  A process started without it neither accepts nor forwards requests.
+  A process started with `--multi-instance` neither accepts nor forwards requests, so its tabs cannot move to other windows and it can still overwrite `state.toml`.
 - If the running process does not answer within two seconds, the new launch opens as a normal process, so fx always starts.
   After the running process ends, the next launch takes over.
 - Only your own user can reach the running process: it listens on a socket in `$XDG_RUNTIME_DIR` (or the config directory) with owner-only rights on Linux and macOS, and on a named pipe with an owner-only access list on Windows.

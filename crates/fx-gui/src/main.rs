@@ -54,7 +54,7 @@ fn parse_launch() -> fx_app::Launch {
     fx_app::Launch::parse(std::env::args_os().skip(1)).unwrap_or_else(|e| {
         log::error!("{e}");
         eprintln!(
-            "fx-gui: {e}\nusage: fx-gui [--single-instance | --no-single-instance] [--] [FOLDER]"
+            "fx-gui: {e}\nusage: fx-gui [--single-instance | --multi-instance] [--] [FOLDER]"
         );
         std::process::exit(2)
     })

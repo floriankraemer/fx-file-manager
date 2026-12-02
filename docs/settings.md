@@ -75,9 +75,9 @@ Sizes always use 1024-based steps, and sorting uses raw bytes.
 
 ## Windows
 
-- `single_instance` (default `false`): later launches of `fx-gui` open a window in the running process and exit, see [single-instance mode](features.md#single-instance-mode).
+- `single_instance` (default `true`): later launches of `fx-gui` open a window in the running process and exit, see [single-instance mode](features.md#single-instance-mode).
   A change applies at the next start.
-  `--single-instance` and `--no-single-instance` override it for one launch.
+  `--single-instance` and `--multi-instance` override it for one launch.
 
 ## Copy and move
 

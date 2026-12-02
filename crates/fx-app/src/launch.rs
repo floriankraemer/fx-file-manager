@@ -1,4 +1,4 @@
-//! Command line of the GUI: `fx-gui [--single-instance | --no-single-instance] [--] [FOLDER]`.
+//! Command line of the GUI: `fx-gui [--single-instance | --multi-instance] [--] [FOLDER]`.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -29,7 +29,7 @@ impl Launch {
             match arg.to_str().filter(|_| options) {
                 Some("--") => options = false,
                 Some("--single-instance") => launch.single_instance = Some(true),
-                Some("--no-single-instance") => launch.single_instance = Some(false),
+                Some("--multi-instance") => launch.single_instance = Some(false),
                 Some(unknown) if unknown.starts_with("--") => return Err(UnknownOption(arg)),
                 _ => {
                     launch.folder.get_or_insert_with(|| PathBuf::from(arg));
@@ -79,7 +79,7 @@ mod tests {
 
     #[test]
     fn the_last_flag_wins() {
-        let args = ["--single-instance", "--no-single-instance"];
+        let args = ["--single-instance", "--multi-instance"];
         assert_eq!(parse(&args), Ok(launch(None, Some(false))));
     }
 
