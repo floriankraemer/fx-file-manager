@@ -1885,6 +1885,37 @@ fn move_tab_to_another_window_closes_an_emptied_source() {
 }
 
 #[test]
+fn move_tab_to_new_window_takes_the_tab_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = mkdirs(dir.path(), &["a", "b"]);
+    let mut explorer = explorer_in(&f[0]);
+    explorer.new_tab(f[1].clone());
+    let first = explorer.window();
+    let b = explorer.tabs()[1].id();
+
+    let second = explorer.move_tab_to_new_window(b).unwrap();
+    assert_eq!(explorer.window_ids(), [first, second]);
+    assert_eq!(
+        explorer.window(),
+        first,
+        "the current window does not change"
+    );
+    assert_eq!(tab_paths(&explorer), [&f[0]].map(Clone::clone));
+    explorer.set_window(second);
+    assert_eq!(tab_paths(&explorer), [&f[1]].map(Clone::clone));
+}
+
+#[test]
+fn move_tab_to_new_window_leaves_an_only_tab_and_unknown_ids_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut explorer = explorer_in(dir.path());
+    let only = explorer.active().id();
+    assert_eq!(explorer.move_tab_to_new_window(only), None);
+    assert_eq!(explorer.move_tab_to_new_window(u64::MAX), None);
+    assert_eq!(explorer.window_ids().len(), 1);
+}
+
+#[test]
 fn poll_reports_a_probe_of_the_places_and_a_vanished_tab() {
     let dir = tempfile::tempdir().unwrap();
     let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});

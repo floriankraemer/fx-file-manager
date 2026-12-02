@@ -15,8 +15,14 @@ use std::path::PathBuf;
 fn main() -> eframe::Result {
     prefer_x11();
     log_startup(fx_app::logging::init());
+    let launch = parse_launch();
     let settings = fx_app::Settings::load();
-    let start = std::env::args_os().nth(1).map(PathBuf::from);
+    let primary = match single_instance(&launch, &settings) {
+        Instance::Exit => return Ok(()),
+        Instance::Primary(primary) => Some(primary),
+        Instance::None => None,
+    };
+    let start = launch.folder;
     let fallback = fx_app::start_dir(None, &settings);
     let state = fx_app::State::load();
     std::thread::spawn(fx_app::sweep_open_temp_dirs);
@@ -37,10 +43,45 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| {
             Ok(Box::new(app::App::new(
-                cc, start, fallback, settings, state,
+                cc, start, fallback, settings, state, primary,
             )))
         }),
     )
+}
+
+/// Unknown options end the launch: a typo must not silently open the wrong place.
+fn parse_launch() -> fx_app::Launch {
+    fx_app::Launch::parse(std::env::args_os().skip(1)).unwrap_or_else(|e| {
+        log::error!("{e}");
+        eprintln!(
+            "fx-gui: {e}\nusage: fx-gui [--single-instance | --multi-instance] [--] [FOLDER]"
+        );
+        std::process::exit(2)
+    })
+}
+
+enum Instance {
+    /// Another process took over this launch.
+    Exit,
+    Primary(fx_app::Primary),
+    /// Single-instance mode is off or unavailable.
+    None,
+}
+
+fn single_instance(launch: &fx_app::Launch, settings: &fx_app::Settings) -> Instance {
+    if !launch.single_instance_enabled(settings.single_instance) {
+        return Instance::None;
+    }
+    // A relative folder means something else in the process that receives it.
+    let folder = launch
+        .folder
+        .as_deref()
+        .map(|f| std::path::absolute(f).unwrap_or(f.to_path_buf()));
+    match fx_app::start_instance(folder.as_deref()) {
+        fx_app::InstanceRole::Primary(primary) => Instance::Primary(primary),
+        fx_app::InstanceRole::Forwarded => Instance::Exit,
+        fx_app::InstanceRole::Standalone => Instance::None,
+    }
 }
 
 fn log_startup(log_file: Option<PathBuf>) {

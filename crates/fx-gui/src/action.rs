@@ -33,6 +33,8 @@ pub enum Action {
     NewTabGroup,
     /// Move this tab group into a window of its own.
     MoveGroupToNewWindow(u64),
+    /// Move this tab into a window of its own.
+    MoveTabToNewWindow(u64),
     OpenSettings,
     OpenCommandPalette,
     OpenAbout,

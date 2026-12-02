@@ -222,6 +222,22 @@ fn locate(pointer: Pos2, source: &Placed, others: &[Placed]) -> Option<(WindowId
     })
 }
 
+/// Global pointer position of a drag that is over none of `windows`, so it can open a window there.
+/// Unknown where the platform hides window positions.
+pub fn outside_windows(ctx: &Context, windows: &[Placed]) -> Option<Pos2> {
+    let dragged = DragAndDrop::payload::<DraggedItem>(ctx)?;
+    let source = windows.iter().find(|w| w.window == dragged.from)?;
+    let pointer = ctx.input_for(source.viewport, |i| i.pointer.latest_pos())?;
+    let global = source.content?.min + pointer.to_vec2();
+    free_of_windows(global, windows).then_some(global)
+}
+
+/// True when every window knows where it is and `global` is on none of them.
+fn free_of_windows(global: Pos2, windows: &[Placed]) -> bool {
+    let covers = |w: &Placed| w.content.map(|c| c.contains(global));
+    windows.iter().all(|w| covers(w) == Some(false))
+}
+
 fn strip_id(viewport: ViewportId) -> Id {
     Id::unique(("tab-strip", viewport))
 }
@@ -475,6 +491,17 @@ mod tests {
         assert_eq!(at(10.0, 60.0), None);
         assert_eq!(at(780.0, 60.0), None);
         assert_eq!(at(650.0, 10.0), None);
+    }
+
+    #[test]
+    fn a_point_is_free_only_when_every_window_is_known_and_misses_it() {
+        let windows = [window(1, 0.0), window(2, 700.0)];
+        assert!(free_of_windows(egui::pos2(650.0, 50.0), &windows));
+        assert!(!free_of_windows(egui::pos2(100.0, 50.0), &windows));
+        assert!(!free_of_windows(egui::pos2(800.0, 50.0), &windows));
+        let mut hidden = windows.clone();
+        hidden[1].content = None;
+        assert!(!free_of_windows(egui::pos2(650.0, 50.0), &hidden));
     }
 
     #[test]

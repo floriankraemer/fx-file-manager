@@ -23,8 +23,12 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, index: usize, intents: &mut Vec<In
         intents.push(Intent::RemoveFromGroup(id));
     }
     ui.separator();
-    let hint = command::hint(Command::CloseTab);
     let closable = explorer.tabs().len() > 1;
+    // Without native multi-window support there is nowhere to move to.
+    if !ui.ctx().embed_viewports() && menu::item(ui, t("tab_group.tab_to_window"), "", closable) {
+        intents.push(Intent::MoveToNewWindow(id));
+    }
+    let hint = command::hint(Command::CloseTab);
     if menu::item(ui, t("command.close_tab"), &hint, closable) {
         intents.push(Intent::Close(index));
     }

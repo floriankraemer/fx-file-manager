@@ -42,6 +42,9 @@ pub struct Settings {
     pub show_hidden: bool,
     pub confirm_delete: bool,
     pub use_trash: bool,
+    /// Later launches open a window in the running process instead of starting their own,
+    /// which is what lets tabs move between windows. `--multi-instance` opts out for one launch.
+    pub single_instance: bool,
     /// `None` starts in the home directory.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_folder: Option<PathBuf>,
@@ -111,6 +114,7 @@ impl Default for Settings {
             show_hidden: false,
             confirm_delete: true,
             use_trash: true,
+            single_instance: true,
             start_folder: None,
             theme: DEFAULT_THEME.to_owned(),
             density: Density::default(),
@@ -303,6 +307,7 @@ mod tests {
             show_hidden: true,
             confirm_delete: false,
             use_trash: false,
+            single_instance: false,
             start_folder: Some(dir.path().to_path_buf()),
             theme: "solarized-dark".to_owned(),
             density: Density::Comfortable,

@@ -19,6 +19,8 @@ use std::path::PathBuf;
 use views::dnd::{self, Dragged, DropArea};
 use views::tab_drag::{self, Dragged as DraggedPart, DraggedItem, Landing, Placed};
 
+/// Where the pointer sits in a window torn off a tab: over the first tab of its strip.
+const TEAR_OFF_GRIP: egui::Vec2 = egui::vec2(100.0, 40.0);
 const TRANSFER_REFRESH: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// UI state of one explorer window; the first one lives in the root viewport.
@@ -37,6 +39,8 @@ struct WindowUi {
     pane: Pane,
     /// Tiles per row of the Icons view last frame; Up and Down move by this many.
     grid_columns: usize,
+    /// Where the window opens, when it was made by dropping a tab outside every window.
+    position: Option<Pos2>,
 }
 
 impl WindowUi {
@@ -53,6 +57,7 @@ impl WindowUi {
             search: views::search::State::default(),
             pane: Pane::default(),
             grid_columns: 1,
+            position: None,
         }
     }
 }
@@ -75,6 +80,10 @@ pub struct App {
     keymap: command::Keymap,
     /// The `[keymap]` overrides `keymap` was resolved from.
     applied_keymap: BTreeMap<String, Vec<String>>,
+    /// Receives the windows later launches ask for; `None` unless single-instance mode is on.
+    instance: Option<fx_app::Primary>,
+    /// A window to focus once its viewport exists, one frame after it was opened.
+    focus_next: Option<WindowId>,
 }
 
 /// What `theme::apply` and the translated texts depend on; a change re-applies them.
@@ -97,6 +106,7 @@ impl App {
         fallback: PathBuf,
         settings: Settings,
         state: State,
+        instance: Option<fx_app::Primary>,
     ) -> Self {
         i18n::set_language(settings.language);
         fx_app::set_date_format(settings.date_format);
@@ -132,7 +142,13 @@ impl App {
             applied_look,
             keymap: command::Keymap::default(),
             applied_keymap: BTreeMap::new(),
+            instance,
+            focus_next: None,
         };
+        if let Some(instance) = &app.instance {
+            let ctx = cc.egui_ctx.clone();
+            instance.set_waker(move || ctx.request_repaint());
+        }
         app.explorer.refresh_places();
         app.apply_keymap();
         app
@@ -184,6 +200,7 @@ impl App {
             Action::OpenSettings => self.open_settings(ctx, index),
             Action::NewWindow => self.new_window(ctx),
             Action::MoveGroupToNewWindow(group) => self.move_group_to_new_window(group),
+            Action::MoveTabToNewWindow(tab) => self.move_tab_to_new_window(tab, None),
             Action::RenameBookmark(i) => {
                 self.open_dialog(index, Dialog::rename_bookmark(&self.explorer, i));
             }
@@ -258,13 +275,52 @@ impl App {
     /// Opens the active folder in a new window.
     fn new_window(&mut self, ctx: &Context) {
         let path = self.explorer.active().path().to_path_buf();
+        self.open_window_at(ctx, path);
+    }
+
+    /// Opens `path` in a new window and returns its id; without native windows it opens a tab and returns `None`.
+    fn open_window_at(&mut self, ctx: &Context, path: PathBuf) -> Option<WindowId> {
         if ctx.embed_viewports() {
             // No native multi-window support: a tab is the closest thing.
             self.explorer.new_tab(path);
-            return;
+            return None;
         }
         let id = self.explorer.open_window(path);
         self.windows.push(WindowUi::new(id, false));
+        Some(id)
+    }
+
+    /// Opens a window for every launch that asked the running process to.
+    fn open_requested_windows(&mut self, ctx: &Context) {
+        let Some(instance) = &self.instance else {
+            return;
+        };
+        for request in instance.drain() {
+            let start = fx_app::start_dir(request.folder, self.explorer.settings());
+            log::info!("single instance: opening {}", start.display());
+            self.focus_next = self.open_window_at(ctx, start);
+            ctx.send_viewport_cmd_to(
+                ViewportId::ROOT,
+                ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational),
+            );
+        }
+    }
+
+    /// Raises the window opened last frame; the window manager may still decline.
+    fn focus_requested_window(&mut self, ctx: &Context) {
+        if let Some(id) = self.focus_next.take() {
+            self.focus_window(ctx, id);
+        }
+    }
+
+    /// Only offered where windows are native, so there is no `embed_viewports` fallback.
+    /// The window opens with the pointer at `at` over its tab strip, or where the window manager puts it.
+    fn move_tab_to_new_window(&mut self, tab: u64, at: Option<Pos2>) {
+        if let Some(id) = self.explorer.move_tab_to_new_window(tab) {
+            let mut window = WindowUi::new(id, false);
+            window.position = at.map(|p| p - TEAR_OFF_GRIP);
+            self.windows.push(window);
+        }
     }
 
     /// Only offered where windows are native, so there is no `embed_viewports` fallback.
@@ -663,9 +719,14 @@ impl App {
         if dragged.from != self.windows[index].id || !dnd::released(ctx, self.viewport_at(index)) {
             return;
         }
-        if let Some((window, landing)) = tab_drag::target(ctx, &self.placed_windows(ctx)) {
+        let windows = self.placed_windows(ctx);
+        if let Some((window, landing)) = tab_drag::target(ctx, &windows) {
             drop_tabs(ctx, &mut self.explorer, dragged.item, window, landing);
             self.focus_window(ctx, window);
+        } else if let (DraggedPart::Tab(tab), Some(at)) =
+            (dragged.item, tab_drag::outside_windows(ctx, &windows))
+        {
+            self.move_tab_to_new_window(tab, Some(at));
         }
         DragAndDrop::clear_payload(ctx);
         ctx.request_repaint();
@@ -908,9 +969,12 @@ impl App {
 
     /// Shows window `index` in its viewport. Returns true when the user closed it.
     fn show_extra_window(&mut self, ctx: &Context, index: usize) -> bool {
-        let builder = ViewportBuilder::default()
+        let mut builder = ViewportBuilder::default()
             .with_title("fx")
             .with_inner_size([1200.0, 750.0]);
+        if let Some(position) = self.windows[index].position {
+            builder = builder.with_position(position);
+        }
         let viewport = viewport_of(self.windows[index].id);
         ctx.show_viewport_immediate(viewport, builder, |ui, _class| {
             self.window_frame(ui, index);
@@ -982,6 +1046,8 @@ impl eframe::App for App {
         if self.root_close_hands_over(ctx) {
             self.promote_next_window(ctx);
         }
+        self.focus_requested_window(ctx);
+        self.open_requested_windows(ctx);
         self.keep_focus_valid();
         self.explorer.set_window(self.focused);
         self.offer_conflict();
