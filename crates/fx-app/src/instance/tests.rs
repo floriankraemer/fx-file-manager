@@ -101,6 +101,8 @@ fn simultaneous_launches_leave_exactly_one_primary() {
     assert_eq!((primaries, forwarded), (1, 5));
 }
 
+/// A Windows pipe only goes away with its process, which a test cannot end; the lock is covered by the other tests.
+#[cfg(unix)]
 #[test]
 fn after_the_primary_is_gone_the_next_launch_takes_over() {
     let dir = tempfile::tempdir().unwrap();
