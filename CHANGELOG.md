@@ -3,6 +3,13 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] - 2026-12-02
+
+### Added
+
+- The folder tree context menu has Cut, Copy, Rename, Compress to zip, Compress… and Properties (#92).
+  Archives made from the tree are created next to the folder.
+
 ## [0.14.0] - 2026-12-02
 
 ### Added
