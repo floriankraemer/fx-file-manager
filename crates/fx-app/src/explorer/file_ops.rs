@@ -37,12 +37,17 @@ impl Explorer {
 
     /// Renames the entry at `row` in place. The name must be a single valid component and must not exist yet.
     pub fn rename(&mut self, row: usize, new_name: &str) {
-        if let Err(err) = validate_name(new_name) {
-            return self.notify(NoticeKind::Error, err.to_string());
-        }
         let Some(from) = self.entry_path(row) else {
             return self.notify(NoticeKind::Error, crate::t("notice.rename_missing"));
         };
+        self.rename_path(from, new_name);
+    }
+
+    /// Like `rename`, for a path that is not a row of the active listing (e.g. a folder in the tree).
+    pub fn rename_path(&mut self, from: PathBuf, new_name: &str) {
+        if let Err(err) = validate_name(new_name) {
+            return self.notify(NoticeKind::Error, err.to_string());
+        }
         if self.refuse_read_only(self.inside_archive(&from)) {
             return;
         }

@@ -7,7 +7,7 @@ use crate::theme;
 use eframe::egui::{self, Button, Context, RichText, Ui};
 use fx_app::{Explorer, format_size, format_time, stem_chars, t, tn, tr, validate_name};
 use fx_core::{Conflict, Resolution};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const LISTED_NAMES: usize = 5;
 
@@ -18,7 +18,6 @@ pub enum Dialog {
         permanent: bool,
     },
     Rename {
-        row: usize,
         path: PathBuf,
         text: String,
         fresh: bool,
@@ -53,14 +52,15 @@ impl Dialog {
 
     pub fn rename(explorer: &Explorer) -> Option<Self> {
         let row = explorer.active().selected()?;
-        let path = explorer.entry_path(row)?;
-        let text = file_name(&path);
-        Some(Self::Rename {
-            row,
+        Some(Self::rename_path(explorer.entry_path(row)?))
+    }
+
+    pub fn rename_path(path: PathBuf) -> Self {
+        Self::Rename {
+            text: file_name(&path),
             path,
-            text,
             fresh: true,
-        })
+        }
     }
 
     pub fn rename_bookmark(explorer: &Explorer, index: usize) -> Option<Self> {
@@ -84,6 +84,10 @@ impl Dialog {
         compress::State::new(explorer).map(Self::Compress)
     }
 
+    pub fn compress_path(path: &Path) -> Option<Self> {
+        compress::State::for_path(path).map(Self::Compress)
+    }
+
     /// The oldest unanswered conflict of any transfer.
     pub fn conflict(explorer: &Explorer) -> Option<Self> {
         explorer.transfers().into_iter().find_map(|t| {
@@ -100,12 +104,7 @@ impl Dialog {
 pub fn show(ctx: &Context, dialog: &mut Dialog, explorer: &mut Explorer) -> bool {
     match dialog {
         Dialog::Delete { paths, permanent } => delete(ctx, explorer, paths, *permanent),
-        Dialog::Rename {
-            row,
-            path,
-            text,
-            fresh,
-        } => rename(ctx, explorer, *row, path, text, fresh),
+        Dialog::Rename { path, text, fresh } => rename(ctx, explorer, path, text, fresh),
         Dialog::NewFolder { text, fresh } => new_folder(ctx, explorer, text, fresh),
         Dialog::RenameBookmark {
             index,
@@ -380,8 +379,7 @@ fn blank_label(text: &str) -> Option<String> {
 fn rename(
     ctx: &Context,
     explorer: &mut Explorer,
-    row: usize,
-    path: &PathBuf,
+    path: &Path,
     text: &mut String,
     fresh: &mut bool,
 ) -> bool {
@@ -394,9 +392,8 @@ fn rename(
     };
     let outcome = name_dialog(ctx, &form, text, fresh);
     let unchanged = *text == file_name(path);
-    let same_row = explorer.entry_path(row).as_ref() == Some(path);
-    if outcome == NameOutcome::Confirmed && same_row && !unchanged {
-        explorer.rename(row, text);
+    if outcome == NameOutcome::Confirmed && !unchanged {
+        explorer.rename_path(path.to_path_buf(), text);
     }
     outcome.closes()
 }

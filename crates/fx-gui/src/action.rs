@@ -20,8 +20,14 @@ pub enum Action {
     },
     /// Delete these paths (not rows), e.g. folders picked in the tree.
     DeletePaths(Vec<std::path::PathBuf>),
+    /// Rename the folder at this path, e.g. one picked in the tree.
+    RenamePath(std::path::PathBuf),
     SelectAll,
     Properties,
+    /// Show the properties of these paths (not rows), e.g. a folder picked in the tree.
+    PropertiesOf(Vec<std::path::PathBuf>),
+    /// Ask how to compress the folder at this path, e.g. one picked in the tree.
+    CompressPath(std::path::PathBuf),
     NewWindow,
     /// Put the active tab into a new group.
     NewTabGroup,
