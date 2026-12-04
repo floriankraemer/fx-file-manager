@@ -1,0 +1,74 @@
+//! Streaming reads: one GET, handed out chunk by chunk.
+
+use super::errors::{from_transport, to_io};
+use super::session::Session;
+use bytes::Bytes;
+use fx_core::{ByteRange, FsError, FsResult, RemotePath};
+use reqwest::Response;
+use reqwest::header::RANGE;
+use std::io::{self, Read};
+use std::sync::Arc;
+
+struct ObjectReader {
+    session: Arc<Session>,
+    response: Response,
+    chunk: Bytes,
+}
+
+impl Read for ObjectReader {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if self.chunk.is_empty() {
+            let next = self
+                .session
+                .block(self.response.chunk())
+                .map_err(|e| to_io(from_transport(e)))?;
+            let Some(next) = next else { return Ok(0) };
+            self.chunk = next;
+        }
+        let len = out.len().min(self.chunk.len());
+        out[..len].copy_from_slice(&self.chunk.split_to(len));
+        Ok(len)
+    }
+}
+
+/// The value of the `Range` header, or `None` for the whole object.
+fn range_header(range: ByteRange) -> Option<String> {
+    match (range.start, range.len) {
+        (0, None) => None,
+        (start, None) => Some(format!("bytes={start}-")),
+        (start, Some(len)) => Some(format!("bytes={start}-{}", start + len.saturating_sub(1))),
+    }
+}
+
+pub(super) fn open_read(
+    session: &Arc<Session>,
+    path: &RemotePath,
+    range: ByteRange,
+) -> FsResult<Box<dyn Read + Send>> {
+    if range.len == Some(0) {
+        return Ok(Box::new(io::empty()));
+    }
+    let response = session.block(get(session, path, range))?;
+    Ok(Box::new(ObjectReader {
+        session: Arc::clone(session),
+        response,
+        chunk: Bytes::new(),
+    }))
+}
+
+async fn get(session: &Session, path: &RemotePath, range: ByteRange) -> FsResult<Response> {
+    let key = session.object_key(path).await?;
+    let action = session.bucket.get_object(Some(&session.creds), &key);
+    let mut request = session.request(&action);
+    let header = range_header(range);
+    if let Some(header) = &header {
+        request = request.header(RANGE, header);
+    }
+    let response = session.send(request).await?;
+    if header.is_some() && response.status().as_u16() != 206 {
+        return Err(FsError::Protocol(
+            "the server ignored the requested byte range".to_owned(),
+        ));
+    }
+    Ok(response)
+}
