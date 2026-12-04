@@ -31,6 +31,9 @@ pub struct Caps {
     pub trash: bool,
     /// Entries can be handed to a local program, because the bytes are already on this machine.
     pub open_with: bool,
+    /// Readers and writers this file system keeps open at once; `None` when it does not limit them.
+    /// Transfers never run more streams than this, or the surplus would wait on the ones holding them.
+    pub max_streams: Option<usize>,
 }
 
 impl Caps {
@@ -43,6 +46,7 @@ impl Caps {
         ranged_read: true,
         trash: true,
         open_with: true,
+        max_streams: None,
     };
 
     /// What a connection that is not live can do: nothing that changes or reads the tree.
@@ -55,6 +59,7 @@ impl Caps {
         ranged_read: false,
         trash: false,
         open_with: false,
+        max_streams: None,
     };
 }
 

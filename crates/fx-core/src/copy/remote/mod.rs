@@ -11,6 +11,7 @@ mod file;
 mod place;
 mod route;
 mod tree;
+mod workers;
 
 pub use endpoint::Endpoint;
 
@@ -37,7 +38,7 @@ pub struct RemoteRequest {
     pub items: Vec<RemoteItem>,
     pub op: Op,
     pub policy: ConflictPolicy,
-    /// Files in flight at once; the per-server setting.
+    /// Files in flight at once, the per-server setting; lowered to what the file systems' stream limits allow.
     pub workers: usize,
 }
 
@@ -153,7 +154,8 @@ impl<'a> Ctx<'a> {
 
 pub(crate) fn run(req: &RemoteRequest, sh: &Shared) -> Summary {
     let ctx = Ctx::new(req, sh);
-    let fates = ctx.copy_all(&req.items, req.workers.max(1));
+    let workers = workers::worker_count(&req.items, req.workers);
+    let fates = ctx.copy_all(&req.items, workers);
     let kept_sources = ctx.finish_moves(&req.items, &fates);
     ctx.summarize(req, kept_sources)
 }

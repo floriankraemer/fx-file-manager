@@ -2,7 +2,9 @@
 //!
 //! Two control connections serve every call, one call each at a time (see [`gate`]).
 //! A streaming reader or writer keeps its connection for the whole transfer, so a copy within one
-//! server uses both; opening a third stream waits, and gives up with an error after [`STREAM_WAIT`].
+//! server uses both. [`Caps::max_streams`] reports the pool size, so the transfer engine never runs more streams
+//! than there are connections; a stream opened beyond that (a preview during a transfer) waits, and gives up
+//! with an error after [`STREAM_WAIT`].
 //! The client is blocking, so no call goes through the Tokio runtime and none can deadlock on it.
 
 mod connect;
@@ -34,8 +36,9 @@ use listing::{Meta, to_listing};
 use paths::server_path;
 
 /// Longest an upload or download waits for a free connection. Streams that each hold one while
-/// waiting for another (parallel copies) would otherwise wait on each other forever.
-const STREAM_WAIT: Duration = Duration::from_secs(30);
+/// waiting for another (two copies within one server) would otherwise wait on each other forever,
+/// so the wait must end; it is long because a holder may be a large transfer that is making progress.
+const STREAM_WAIT: Duration = Duration::from_secs(10 * 60);
 
 pub(crate) fn connect(
     profile: &ServerProfile,
@@ -115,6 +118,7 @@ impl FileSystem for FtpFs {
         Caps {
             writable: !self.no_rename.load(Ordering::Relaxed),
             ranged_read: self.ranged_read,
+            max_streams: Some(gate::SESSIONS),
             ..Caps::NONE
         }
     }

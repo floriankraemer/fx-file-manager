@@ -32,6 +32,7 @@ const CAPS: Caps = Caps {
     ranged_read: true,
     trash: false,
     open_with: false,
+    max_streams: None,
 };
 
 struct S3Fs {

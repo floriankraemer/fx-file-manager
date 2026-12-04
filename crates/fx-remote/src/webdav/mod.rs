@@ -42,6 +42,7 @@ impl FileSystem for WebDavFs {
             ranged_read: true,
             trash: false,
             open_with: false,
+            max_streams: None,
         }
     }
 

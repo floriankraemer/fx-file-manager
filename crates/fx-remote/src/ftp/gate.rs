@@ -10,7 +10,7 @@ use fx_core::{FsError, FsResult};
 /// One reader and one writer must be able to run side by side (a copy within one server streams
 /// from a download into an upload), so a single connection is not enough; more would only
 /// trip servers' per-user connection limits.
-const SESSIONS: usize = 2;
+pub(super) const SESSIONS: usize = 2;
 
 struct State<T> {
     leased: usize,
@@ -28,6 +28,9 @@ impl<T> State<T> {
 /// A [`Lease`] is exclusive and lives as long as its holder: a streaming reader or writer keeps
 /// one for the whole transfer. A holder that needs a second lease while holding one therefore
 /// must not wait without a bound, or two such holders deadlock; use [`acquire_within`](Self::acquire_within).
+///
+/// The pool never queues the transfer engine: [`fx_core::Caps::max_streams`] makes it run no more streams than
+/// there are items, so waiting only happens for streams opened outside the engine or by concurrent transfers.
 pub(super) struct Gate<T> {
     state: Mutex<State<T>>,
     released: Condvar,

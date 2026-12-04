@@ -38,6 +38,7 @@ const CAPS: Caps = Caps {
     ranged_read: true,
     trash: true,
     open_with: false,
+    max_streams: None,
 };
 
 struct GoogleDrive {

@@ -100,6 +100,14 @@ impl Endpoint {
         })
     }
 
+    pub(super) fn server(&self) -> Option<&ServerId> {
+        self.server.as_ref()
+    }
+
+    pub(super) fn max_streams(&self) -> Option<usize> {
+        self.fs.caps().max_streams
+    }
+
     pub(super) fn on_same_server(&self, other: &Self) -> bool {
         self.server.is_some() && self.server == other.server
     }
