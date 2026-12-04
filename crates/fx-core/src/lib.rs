@@ -1,6 +1,7 @@
 //! fx-core: fast directory listing, copying and archives. No CLI knowledge.
 
 mod archive;
+mod cloud;
 mod copy;
 mod devices;
 mod fs;
@@ -24,6 +25,9 @@ mod watch;
 pub use archive::{
     CreateRequest, ExtractRequest, Format as ArchiveFormat, Level, Limits as ArchiveLimits,
     compress, extract, split as split_archive_path,
+};
+pub use cloud::{
+    CloudPin, CloudStatus, pinned_attributes, set_pin as set_cloud_pin, status_from_attributes,
 };
 pub use copy::{
     Conflict, ConflictPolicy, CopyError, CopyPlan, Durability, Endpoint, ErrorOp, Item, Method, Op,

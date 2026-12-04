@@ -137,8 +137,10 @@ fn push_entry(
         attrs & FILE_ATTRIBUTE_HIDDEN != 0,
         info.FileId as u64,
     )?;
+    let e = out.entries.last_mut().expect("just pushed");
+    e.cloud = crate::cloud::status_from_attributes(attrs, kind);
+    out.has_cloud |= e.cloud.is_some();
     if metadata {
-        let e = out.entries.last_mut().expect("just pushed");
         e.size = u64::try_from(info.EndOfFile).ok();
         e.modified = system_time(info.LastWriteTime);
         e.created = system_time(info.CreationTime).and_then(known_birth_time);

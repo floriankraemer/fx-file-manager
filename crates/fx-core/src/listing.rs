@@ -1,5 +1,6 @@
 //! Domain: a directory listing whose names live in one byte arena.
 
+use crate::cloud::CloudStatus;
 use std::ffi::OsStr;
 use std::fs::Metadata;
 use std::io;
@@ -40,6 +41,8 @@ pub struct Entry {
     pub hidden: bool,
     /// Inode number; the file id on Windows; 0 if unknown.
     pub inode: u64,
+    /// Sync-provider state of a Windows file; `None` for plain files and on other systems.
+    pub cloud: Option<CloudStatus>,
 }
 
 /// Names are encoded OsStr bytes (WTF-8 on Windows), concatenated without separators.
@@ -47,6 +50,8 @@ pub struct Entry {
 pub struct Listing {
     names: Vec<u8>,
     pub entries: Vec<Entry>,
+    /// Some entry is a sync-provider placeholder.
+    pub has_cloud: bool,
 }
 
 impl Listing {
@@ -83,6 +88,7 @@ impl Listing {
             created: None,
             hidden,
             inode,
+            cloud: None,
         });
         Ok(())
     }
