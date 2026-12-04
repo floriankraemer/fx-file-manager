@@ -22,7 +22,8 @@ impl Explorer {
         let paths: HashSet<PathBuf> = self
             .windows
             .iter()
-            .flat_map(|w| w.tabs.iter().map(|tab| tab.path().to_path_buf()))
+            .flat_map(|w| w.tabs.iter().filter_map(|tab| tab.local_path()))
+            .map(Path::to_path_buf)
             .collect();
         let limits = self.settings.archive.limits();
         for path in paths {

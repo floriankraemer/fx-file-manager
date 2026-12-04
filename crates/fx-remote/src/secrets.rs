@@ -39,6 +39,14 @@ impl Secrets {
         self
     }
 
+    /// These values with every non-blank entered value laid over them: a blank field keeps the stored secret.
+    pub fn overlaid_with(mut self, entered: &Secrets) -> Self {
+        for (name, value) in entered.0.iter().filter(|(_, value)| !value.is_empty()) {
+            self.0.insert(name.clone(), value.clone());
+        }
+        self
+    }
+
     pub fn get(&self, name: &str) -> Option<&str> {
         self.0.get(name).map(String::as_str)
     }

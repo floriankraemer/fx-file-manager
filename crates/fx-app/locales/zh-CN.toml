@@ -518,6 +518,8 @@ name_separator = "名称不能包含路径分隔符"
 name_dot = "“.”和“..”不是有效的名称"
 paste_into_self = "文件夹不能粘贴到自身中"
 not_connected = "未连接到此服务器"
+unknown_server = "此服务器已不再保存"
+keychain_failed = "无法将密码保存到系统钥匙串：{error}"
 remote_unsupported = "暂不支持复制或移动远程文件"
 invalid_name = "名称无效"
 

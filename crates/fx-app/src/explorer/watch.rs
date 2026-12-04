@@ -170,6 +170,9 @@ impl Explorer {
         else {
             return;
         };
+        if tab.location().is_remote() {
+            return;
+        }
         match tab.state() {
             LoadState::Loading => self.watches.tabs.defer(tab_id),
             LoadState::Loaded(_) if self.watches.tabs.start(tab_id) => {

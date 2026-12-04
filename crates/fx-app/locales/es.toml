@@ -536,6 +536,8 @@ name_separator = "El nombre no puede contener un separador de ruta"
 name_dot = "«.» y «..» no son nombres válidos"
 paste_into_self = "una carpeta no se puede pegar dentro de sí misma"
 not_connected = "No hay conexión con este servidor"
+unknown_server = "Este servidor ya no está guardado"
+keychain_failed = "No se pudo guardar la contraseña en el llavero del sistema: {error}"
 remote_unsupported = "Los archivos remotos aún no se pueden copiar ni mover"
 invalid_name = "nombre no válido"
 

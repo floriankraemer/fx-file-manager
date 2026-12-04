@@ -50,7 +50,7 @@ impl Explorer {
     pub(super) fn ensure_loaded(&mut self, w: usize) {
         let window = &self.windows[w];
         if window.tabs[window.active].generation() == 0 {
-            self.start_load(w, window.active);
+            self.start_passive_load(w, window.active);
         }
     }
 
@@ -189,7 +189,7 @@ impl Explorer {
 
     pub fn refresh(&mut self) {
         let index = self.win().active;
-        self.start_load(self.current, index);
+        self.start_passive_load(self.current, index);
     }
 }
 

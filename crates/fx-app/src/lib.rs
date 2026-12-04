@@ -18,6 +18,7 @@ mod places;
 mod probe;
 mod properties;
 mod search;
+mod servers;
 mod settings;
 mod state;
 mod tab;
@@ -33,7 +34,9 @@ mod wsl;
 
 pub use clipboard::{ClipboardFiles, SystemClipboard};
 pub use columns::ListColumn;
-pub use explorer::{Explorer, REVALIDATE_INTERVAL, SearchStart, WindowId, open_with_system};
+pub use explorer::{
+    Explorer, REVALIDATE_INTERVAL, SearchStart, TestResult, WindowId, open_with_system,
+};
 pub use format::{
     AgeBucket, age, extension, format_elapsed, format_millis, format_number, format_size,
     format_time, format_time_seconds, set_date_format, stem_chars,
@@ -41,6 +44,11 @@ pub use format::{
 pub use fx_core::SpaceInfo;
 pub use fx_core::meta::{Right, Sid};
 pub use fx_core::{ArchiveFormat, Level};
+pub use fx_core::{Caps, ProviderKind, RemotePath, ServerId};
+pub use fx_remote::{
+    FtpSecurity, Pasted, S3Preset, Secrets, ServerConfig, ServerDraft, ServerProfile, WebDavPreset,
+    ftp_default_port, nextcloud_webdav_address, s3_endpoint,
+};
 pub use fx_thumbs::Thumb;
 pub use i18n::{Language, t, tn, tr};
 pub use instance::{
@@ -57,10 +65,14 @@ pub use properties::{
     TabKind, Tri,
 };
 pub use search::{SearchStatus, SearchView};
+pub use servers::{
+    ConnectRow, ConnectRowKind, ConnectTarget, ConnectionState, Dialer, RECENT_SERVERS_MAX,
+    RecentServer, ServerBook, parse_ssh_config_hosts,
+};
 pub use settings::{
     ArchiveSettings, ConflictChoice, DEFAULT_THEME, DateFormat, Density, DragModifier, FolderOrder,
     GlobScopeChoice, MAX_FONT_SIZE, MAX_ICON_SIZE, MIN_FONT_SIZE, MIN_ICON_SIZE, MIN_RESULT_CAP,
-    SearchSettings, Settings, ViewMode, start_dir,
+    ReopenFolder, SearchSettings, ServerSettings, Settings, TabTitle, ViewMode, start_dir,
 };
 pub use state::{Bookmark, GroupState, State, WindowState};
 pub use tab::{LoadState, Tab};

@@ -19,6 +19,7 @@ mod properties;
 mod restore;
 mod revalidate;
 mod search;
+mod servers;
 mod session;
 mod settings;
 mod suggestions;
@@ -41,12 +42,14 @@ mod tests;
 pub use opener::open_with_system;
 pub use revalidate::REVALIDATE_INTERVAL;
 pub use search::SearchStart;
+pub use servers::TestResult;
 
 use crate::clipboard::FileClipboard;
 use crate::free_space::FreeSpace;
 use crate::ops::{Notice, Outcome};
 use crate::places::Place;
 use crate::search::SearchRunner;
+use crate::servers::ServerBook;
 use crate::settings::Settings;
 use crate::state::State;
 use crate::thumbnails::Thumbnails;
@@ -58,6 +61,7 @@ use open::OpenChecked;
 use preload::PreloadDone;
 use restore::TabChecked;
 use revalidate::StatChecked;
+use servers::Remotes;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -145,6 +149,8 @@ pub struct Explorer {
     watches: Watches,
     thumbnails: Thumbnails,
     suggest: SuggestSession,
+    /// Saved servers and their connections.
+    remotes: Remotes,
 }
 
 impl Explorer {
@@ -184,7 +190,12 @@ impl Explorer {
         } else {
             Vec::new()
         };
+        let book_path = state_path
+            .as_ref()
+            .map(|path| path.with_file_name("servers.toml"));
         let mut explorer = Self::build(settings, state, state_path, wake);
+        let book = book_path.as_deref().map(ServerBook::load_from);
+        explorer.remotes = Remotes::new(book.unwrap_or_default(), book_path);
         // A group without folders cannot be reopened; a hand edit can leave one.
         explorer.state.saved_groups.retain(|g| !g.tabs.is_empty());
         explorer.restore_fallback = absolute(fallback.clone());
@@ -283,6 +294,7 @@ impl Explorer {
             suggest: SuggestSession::default(),
             thumbnails: Thumbnails::new(Arc::clone(&wake)),
             watches: Watches::new(wake),
+            remotes: Remotes::new(ServerBook::default(), None),
         }
     }
 
@@ -311,6 +323,7 @@ impl Explorer {
         changed |= self.apply_job_outcomes();
         changed |= self.apply_helper_errors();
         changed |= self.poll_transfers();
+        changed |= self.apply_remote_events();
         changed
     }
 }

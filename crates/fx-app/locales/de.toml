@@ -536,6 +536,8 @@ name_separator = "Der Name darf kein Pfadtrennzeichen enthalten"
 name_dot = "„.“ und „..“ sind keine gültigen Namen"
 paste_into_self = "ein Ordner kann nicht in sich selbst eingefügt werden"
 not_connected = "Nicht mit diesem Server verbunden"
+unknown_server = "Dieser Server ist nicht mehr gespeichert"
+keychain_failed = "Das Passwort konnte nicht im System-Schlüsselbund gespeichert werden: {error}"
 remote_unsupported = "Entfernte Dateien können noch nicht kopiert oder verschoben werden"
 invalid_name = "ungültiger Name"
 

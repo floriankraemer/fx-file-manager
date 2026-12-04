@@ -28,7 +28,7 @@ impl Explorer {
     /// to also cover file systems that do not deliver them.
     pub fn revalidate(&mut self) {
         let tab = self.active();
-        if matches!(tab.state(), LoadState::Loading) {
+        if matches!(tab.state(), LoadState::Loading) || tab.location().is_remote() {
             return;
         }
         self.relist_tab(tab.id());
@@ -109,6 +109,8 @@ impl StatCheck {
         let LoadState::Loaded(view) = tab.state() else {
             return None;
         };
+        // Remote folders refresh only on request.
+        tab.local_path()?;
         Some(Self {
             window: window.id,
             tab_id: tab.id(),

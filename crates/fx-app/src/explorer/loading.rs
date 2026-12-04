@@ -1,6 +1,7 @@
 //! Background listing of tab folders. Results carry the tab's generation so stale ones are dropped.
 
 use super::Explorer;
+use super::servers::Intent;
 use crate::tab::{LoadState, Tab};
 use crate::view::DirView;
 use fx_core::{ArchiveLimits, ListError, ListOptions, Location, list_dir, split_archive_path};
@@ -19,13 +20,26 @@ pub(super) struct Completed {
 }
 
 impl Explorer {
+    /// Loads the tab's folder. A remote tab connects first if its server is not live.
     pub(super) fn start_load(&mut self, w: usize, index: usize) {
+        self.load_tab(w, index, Intent::Navigate);
+    }
+
+    /// Like [`Explorer::start_load`] for loads nobody asked for, such as a refresh or a restored tab: they never connect.
+    pub(super) fn start_passive_load(&mut self, w: usize, index: usize) {
+        self.load_tab(w, index, Intent::Passive);
+    }
+
+    fn load_tab(&mut self, w: usize, index: usize, intent: Intent) {
         self.session_dirty = true;
+        let Some(path) = self.windows[w].tabs[index]
+            .local_path()
+            .map(Path::to_path_buf)
+        else {
+            return self.load_remote_tab(w, index, intent);
+        };
         let window = &mut self.windows[w];
         let tab = &mut window.tabs[index];
-        let Some(path) = tab.local_path().map(Path::to_path_buf) else {
-            return show_not_connected(tab);
-        };
         tab.search_slot_mut().clear_if_moved(&path);
         let generation = tab.begin_load();
         let tab_id = tab.id();
@@ -150,13 +164,6 @@ fn log_listing(path: &Path, result: &Result<DirView, ListError>, started: Instan
         ),
         Err(err) => log::warn!("cannot list {}: {err}", path.display()),
     }
-}
-
-/// Remote locations have no connection yet, so their tab shows a failed listing instead of an empty folder.
-fn show_not_connected(tab: &mut Tab) {
-    let generation = tab.begin_load();
-    let message = crate::t("error.not_connected").to_owned();
-    tab.apply_load(generation, Err(message));
 }
 
 /// A transient error in a background revalidation must not replace a good listing with a failure page.

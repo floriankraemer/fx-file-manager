@@ -1816,6 +1816,7 @@ name = "fx-app"
 version = "0.15.0"
 dependencies = [
  "fx-core",
+ "fx-remote",
  "fx-thumbs",
  "image",
  "log",
@@ -1852,6 +1853,7 @@ dependencies = [
  "tempfile",
  "windows-sys 0.61.2",
  "xxhash-rust",
+ "zbus 5.19.0",
  "zip",
  "zstd",
 ]

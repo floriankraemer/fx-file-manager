@@ -536,6 +536,8 @@ name_separator = "Le nom ne doit pas contenir de séparateur de chemin"
 name_dot = "« . » et « .. » ne sont pas des noms valides"
 paste_into_self = "un dossier ne peut pas être collé dans lui-même"
 not_connected = "Non connecté à ce serveur"
+unknown_server = "Ce serveur n’est plus enregistré"
+keychain_failed = "Impossible d’enregistrer le mot de passe dans le trousseau du système : {error}"
 remote_unsupported = "Les fichiers distants ne peuvent pas encore être copiés ni déplacés"
 invalid_name = "nom non valide"
 
