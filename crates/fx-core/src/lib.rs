@@ -7,6 +7,7 @@ mod fs;
 mod list;
 mod listing;
 mod location;
+mod location_error;
 pub mod meta;
 mod pool;
 mod programs;

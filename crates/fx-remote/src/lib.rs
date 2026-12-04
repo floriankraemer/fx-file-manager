@@ -2,6 +2,7 @@
 //!
 //! Owns one Tokio runtime on its own threads. Everything public is blocking, so callers need no async runtime.
 
+mod connector;
 mod endpoints;
 #[cfg(feature = "ftp")]
 mod ftp;
@@ -19,10 +20,11 @@ mod sftp;
 #[cfg(feature = "webdav")]
 mod webdav;
 
+pub use connector::Connector;
 pub use endpoints::{ftp_default_port, nextcloud_webdav_address, s3_endpoint};
 pub use paste::{Pasted, ServerDraft, parse_pasted, parse_user_at_host};
 pub use profile::{FtpSecurity, S3Preset, ServerConfig, ServerProfile, WebDavPreset, secret_names};
-pub use provider::{ConnectReport, Connector, connect, connector, test_connection};
+pub use provider::{ConnectReport, connect, connector, test_connection};
 pub use runtime::{RemoteRuntime, runtime};
 pub use secrets::{
     SecretError, Secrets, delete_secret, delete_secrets, load_secrets, store_secret,

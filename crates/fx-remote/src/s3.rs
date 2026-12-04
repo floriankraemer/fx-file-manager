@@ -1,7 +1,7 @@
 //! s3 provider. Skeleton: a later change implements [`connect`].
 
+use crate::connector::unavailable;
 use crate::profile::ServerProfile;
-use crate::provider::unavailable;
 use crate::runtime::RemoteRuntime;
 use crate::secrets::Secrets;
 use fx_core::{FileSystem, FsResult};

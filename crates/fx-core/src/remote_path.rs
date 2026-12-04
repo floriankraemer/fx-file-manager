@@ -1,6 +1,6 @@
 //! Paths on a remote server: normalized, absolute, slash-separated UTF-8, independent of the host OS.
 
-use crate::location::LocationError;
+use crate::location_error::LocationError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 
