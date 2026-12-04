@@ -2,11 +2,12 @@
 
 use crate::jobs::{self, Finished, Then, Work};
 use crate::ops::{Notice, Outcome};
-use crate::remote_paths::is_remote_path;
+use crate::remote_paths::{is_remote_path, remote_of};
 use fx_core::{
     Conflict, CopyError, Op, Resolution, RunState, Snapshot, StorageKind, Summary, Transfer,
     TransferHandle, VolumeInfo, volume_info,
 };
+use fx_core::ServerId;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -217,6 +218,16 @@ impl Transfers {
 
     pub(crate) fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// Ids of the unfinished transfers that read or write on `server`.
+    pub(crate) fn on_server(&self, server: &ServerId) -> Vec<u64> {
+        let touches = |e: &Entry| {
+            let on_server = |dir: &PathBuf| remote_of(dir).is_some_and(|r| r.server == *server);
+            e.touched.iter().any(on_server)
+        };
+        let unfinished = self.entries.iter().filter(|e| e.summary.is_none());
+        unfinished.filter(|e| touches(e)).map(|e| e.id).collect()
     }
 
     pub(crate) fn active(&self) -> bool {

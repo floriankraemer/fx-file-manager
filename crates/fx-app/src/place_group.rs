@@ -8,6 +8,8 @@ pub enum PlaceGroup {
     Places,
     /// Folders the user pinned; they stay listed when the folder is missing.
     Bookmarks,
+    /// Saved servers and the remote servers connected right now.
+    Servers,
     /// Filesystem roots, local and removable volumes, optical drives and phones.
     #[serde(alias = "drives")]
     Devices,
@@ -18,9 +20,10 @@ pub enum PlaceGroup {
 }
 
 impl PlaceGroup {
-    pub const ALL: [PlaceGroup; 5] = [
+    pub const ALL: [PlaceGroup; 6] = [
         PlaceGroup::Places,
         PlaceGroup::Bookmarks,
+        PlaceGroup::Servers,
         PlaceGroup::Devices,
         PlaceGroup::Network,
         PlaceGroup::Wsl,
@@ -30,6 +33,7 @@ impl PlaceGroup {
         match self {
             Self::Places => crate::t("places.places"),
             Self::Bookmarks => crate::t("places.bookmarks"),
+            Self::Servers => crate::t("places.servers"),
             Self::Devices => crate::t("places.devices"),
             Self::Network => crate::t("places.network"),
             Self::Wsl => crate::t("places.wsl"),

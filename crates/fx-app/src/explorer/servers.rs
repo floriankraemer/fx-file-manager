@@ -37,6 +37,8 @@ pub(super) struct Remotes {
     /// Where `servers.toml` is written; `None` disables persisting.
     pub(super) book_path: Option<std::path::PathBuf>,
     pub(super) connections: ConnectionManager,
+    /// Servers connected without being saved; listed in the sidebar until they are disconnected.
+    pub(super) session: Vec<ServerProfile>,
     listed_tx: Sender<RemoteListed>,
     listed_rx: Receiver<RemoteListed>,
     test_tx: Sender<(u64, TestResult)>,
@@ -54,6 +56,7 @@ impl Remotes {
             book,
             book_path,
             connections: ConnectionManager::new(Arc::new(KeychainDialer)),
+            session: Vec::new(),
             listed_tx,
             listed_rx,
             test_tx,
@@ -77,8 +80,10 @@ impl Explorer {
         &self.remotes.book.servers
     }
 
+    /// A saved server, or an unsaved one that is connected.
     pub fn server(&self, id: &ServerId) -> Option<&ServerProfile> {
-        self.remotes.book.profile(id)
+        let unsaved = || self.remotes.session.iter().find(|p| p.id == *id);
+        self.remotes.book.profile(id).or_else(unsaved)
     }
 
     pub fn recent_servers(&self) -> &[crate::servers::RecentServer] {
@@ -130,7 +135,7 @@ impl Explorer {
     }
 
     pub fn connect_server(&mut self, id: &ServerId) {
-        let Some(profile) = self.remotes.book.profile(id).cloned() else {
+        let Some(profile) = self.server(id).cloned() else {
             return;
         };
         let timeout = Duration::from_secs(self.settings.servers.connect_timeout_secs);
@@ -139,9 +144,14 @@ impl Explorer {
             .begin_connect(&profile, timeout, &self.wake);
     }
 
-    /// Drops the connection. Tabs keep their listing and show the server as disconnected.
+    /// Stops the server's transfers and drops the connection. Tabs keep their listing and show the server as disconnected;
+    /// an unsaved server leaves the sidebar.
     pub fn disconnect_server(&mut self, id: &ServerId) {
+        for transfer in self.transfers.on_server(id) {
+            self.transfers.cancel(transfer);
+        }
         self.remotes.connections.disconnect(id);
+        self.forget_session_server(id);
     }
 
     pub fn reconnect_server(&mut self, id: &ServerId) {
@@ -155,7 +165,7 @@ impl Explorer {
 
     /// Where opening `id` starts, following the `servers.reopen` setting.
     pub fn server_location(&self, id: &ServerId) -> Option<Location> {
-        let profile = self.remotes.book.profile(id)?;
+        let profile = self.server(id)?;
         let last = self.remotes.book.last_folder(id);
         let path = match (self.settings.servers.reopen, last) {
             (ReopenFolder::LastFolder, Some(last)) => last.clone(),
@@ -254,7 +264,7 @@ impl Explorer {
         }
     }
 
-    fn tab_ids_on(&self, server: &ServerId) -> Vec<u64> {
+    pub(super) fn tab_ids_on(&self, server: &ServerId) -> Vec<u64> {
         let on_server = |tab: &&Tab| matches!(tab.location(), Location::Remote(remote) if remote.server == *server);
         self.windows
             .iter()
@@ -283,7 +293,7 @@ impl Explorer {
         }
         let tab = &mut self.windows[w].tabs[index];
         let generation = tab.begin_load();
-        if self.remotes.book.profile(&remote.server).is_none() {
+        if self.server(&remote.server).is_none() {
             let message = crate::t("error.unknown_server").to_owned();
             self.windows[w].tabs[index].apply_load(generation, Err(message));
             return;
@@ -384,7 +394,7 @@ impl Explorer {
         }
     }
 
-    fn store_secrets(&self, id: ServerId, secrets: Secrets) {
+    pub(super) fn store_secrets(&self, id: ServerId, secrets: Secrets) {
         let tx = self.error_tx.clone();
         let wake = Arc::clone(&self.wake);
         thread::spawn(move || {
