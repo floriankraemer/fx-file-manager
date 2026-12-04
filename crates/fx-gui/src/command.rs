@@ -824,6 +824,7 @@ mod tests {
             ("f1", Command::About),
             ("ctrl+d", Command::ToggleBookmark),
             ("ctrl+shift+p", Command::Palette),
+            ("ctrl+shift+s", Command::ConnectToServer),
         ];
         for (text, command) in expected {
             let text = platform_default(text, cfg!(target_os = "macos"));
@@ -836,7 +837,60 @@ mod tests {
                 "{text} -> {command:?}"
             );
         }
-        assert_eq!(keymap.bindings.len(), 34);
+        assert_eq!(keymap.bindings.len(), 35);
+    }
+
+    #[test]
+    fn a_connection_that_is_not_live_blocks_everything_that_changes_or_reads_the_tree() {
+        for command in [
+            Command::Rename,
+            Command::Delete,
+            Command::DeletePermanent,
+            Command::Cut,
+            Command::Paste,
+            Command::NewFolder,
+            Command::CompressZip,
+            Command::Compress,
+            Command::Search,
+            Command::Properties,
+        ] {
+            assert!(blocked_by_caps(command, Caps::NONE), "{command:?}");
+            assert!(!blocked_by_caps(command, Caps::LOCAL), "{command:?}");
+        }
+    }
+
+    #[test]
+    fn navigation_and_copy_are_never_blocked_by_caps() {
+        for command in [Command::Copy, Command::Refresh, Command::Back, Command::Up] {
+            assert!(!blocked_by_caps(command, Caps::NONE), "{command:?}");
+        }
+    }
+
+    #[test]
+    fn rename_needs_an_in_place_rename_on_a_writable_server() {
+        let writable = Caps {
+            writable: true,
+            ..Caps::NONE
+        };
+        assert!(blocked_by_caps(Command::Rename, writable));
+        let renaming = Caps {
+            rename: true,
+            ..writable
+        };
+        assert!(!blocked_by_caps(Command::Rename, renaming));
+        assert!(!blocked_by_caps(Command::Delete, writable));
+    }
+
+    #[test]
+    fn a_writable_server_without_local_bytes_still_blocks_search_and_properties() {
+        let server = Caps {
+            writable: true,
+            rename: true,
+            ..Caps::NONE
+        };
+        assert!(blocked_by_caps(Command::Search, server));
+        assert!(blocked_by_caps(Command::Properties, server));
+        assert!(!blocked_by_caps(Command::Paste, server));
     }
 
     #[test]

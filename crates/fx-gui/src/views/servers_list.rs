@@ -104,12 +104,13 @@ fn keyboard(ui: &mut Ui, explorer: &Explorer, state: &mut State) -> Option<Step>
         return None;
     }
     let at = position(explorer, state.selected.as_ref()?)?;
-    let (up, down, alt_up, alt_down, enter) = ui.input_mut(|i| {
+    // Extra Alt is ignored when matching, so the Alt keys must be taken before the plain ones.
+    let (alt_up, alt_down, up, down, enter) = ui.input_mut(|i| {
         (
-            i.consume_key(Modifiers::NONE, Key::ArrowUp),
-            i.consume_key(Modifiers::NONE, Key::ArrowDown),
             i.consume_key(Modifiers::ALT, Key::ArrowUp),
             i.consume_key(Modifiers::ALT, Key::ArrowDown),
+            i.consume_key(Modifiers::NONE, Key::ArrowUp),
+            i.consume_key(Modifiers::NONE, Key::ArrowDown),
             i.consume_key(Modifiers::NONE, Key::Enter),
         )
     });
@@ -323,4 +324,110 @@ fn remove_selected(explorer: &mut Explorer, state: &mut State) {
     });
     state.selected = neighbour.map(|p| p.id.clone());
     explorer.remove_saved_server(&id);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use fx_app::{RemotePath, ServerBook, ServerConfig};
+
+    struct Fixture {
+        _dir: tempfile::TempDir,
+        explorer: Explorer,
+        state: State,
+    }
+
+    fn profile(id: &str) -> ServerProfile {
+        ServerProfile {
+            id: ServerId::new(id).unwrap(),
+            name: id.to_owned(),
+            color: None,
+            icon: None,
+            starting_folder: RemotePath::root(),
+            config: ServerConfig::Ssh {
+                host_or_alias: format!("{id}.example"),
+                port: None,
+            },
+        }
+    }
+
+    fn fixture(ids: &[&str]) -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let mut book = ServerBook::default();
+        ids.iter().for_each(|id| book.upsert(profile(id)));
+        book.save_to(&dir.path().join("servers.toml")).unwrap();
+        let explorer = Explorer::with_state(
+            None,
+            dir.path().to_path_buf(),
+            Default::default(),
+            Default::default(),
+            Some(dir.path().join("state.toml")),
+            || {},
+        );
+        Fixture {
+            _dir: dir,
+            explorer,
+            state: State::new(),
+        }
+    }
+
+    fn order(fixture: &Fixture) -> Vec<String> {
+        let servers = fixture.explorer.servers();
+        servers.iter().map(|p| p.id.to_string()).collect()
+    }
+
+    fn run(fixture: Fixture, keys: &[(Modifiers, Key)]) -> Fixture {
+        let mut harness = Harness::new_ui_state(
+            |ui, f: &mut Fixture| {
+                show(ui.ctx(), &mut f.explorer, &mut f.state);
+            },
+            fixture,
+        );
+        harness.step();
+        for (modifiers, key) in keys {
+            harness.key_press_modifiers(*modifiers, *key);
+            harness.step();
+        }
+        harness.into_state()
+    }
+
+    #[test]
+    fn alt_down_moves_the_selected_server_down_the_list() {
+        let f = run(
+            fixture(&["a", "b", "c"]),
+            &[(Modifiers::ALT, Key::ArrowDown)],
+        );
+        assert_eq!(order(&f), ["b", "a", "c"]);
+    }
+
+    #[test]
+    fn alt_up_moves_the_selection_up_after_arrows_selected_it() {
+        let keys = [
+            (Modifiers::NONE, Key::ArrowDown),
+            (Modifiers::NONE, Key::ArrowDown),
+            (Modifiers::ALT, Key::ArrowUp),
+        ];
+        let f = run(fixture(&["a", "b", "c"]), &keys);
+        assert_eq!(order(&f), ["a", "c", "b"]);
+    }
+
+    #[test]
+    fn alt_up_on_the_first_server_changes_nothing() {
+        let f = run(fixture(&["a", "b"]), &[(Modifiers::ALT, Key::ArrowUp)]);
+        assert_eq!(order(&f), ["a", "b"]);
+    }
+
+    #[test]
+    fn plain_arrows_only_select() {
+        let f = run(fixture(&["a", "b"]), &[(Modifiers::NONE, Key::ArrowDown)]);
+        assert_eq!(order(&f), ["a", "b"]);
+        assert_eq!(f.state.selected.map(|id| id.to_string()), Some("b".into()));
+    }
+
+    #[test]
+    fn enter_opens_the_form_of_the_selected_server() {
+        let f = run(fixture(&["a", "b"]), &[(Modifiers::NONE, Key::Enter)]);
+        assert!(f.state.form.is_some());
+    }
 }
