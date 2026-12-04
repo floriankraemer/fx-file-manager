@@ -21,7 +21,7 @@ make test-container           # fmt/clippy/tests in Linux Docker image under Xvf
 make coverage                 # cargo-llvm-cov, fails under 85% lines (fx-gui excluded)
 ```
 
-Rust edition 2024, MSRV 1.95. Release profile is fat LTO, 1 codegen unit, `panic = "abort"`.
+Rust edition 2024, MSRV 1.95. Release profile is fat LTO, 1 codegen unit, `panic = "abort"`, `strip = true`. eframe uses the glow (OpenGL) renderer, not wgpu: smaller binary, faster first frame.
 Linux and Windows release artifacts are built in Docker (`make build-linux`, `make build-windows`); macOS needs a Mac host.
 
 ## Architecture
