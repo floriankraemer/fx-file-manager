@@ -143,8 +143,9 @@ fn tiles(ui: &mut Ui) -> Option<Pick> {
     ui.horizontal_wrapped(|ui| {
         for kind in kinds_shown {
             if tile(ui, width, kind) {
-                pick =
-                    Some(kind.map_or(Pick::Network(None), |kind| Pick::Form(Box::new(FormDraft::new(kind)))));
+                pick = Some(kind.map_or(Pick::Network(None), |kind| {
+                    Pick::Form(Box::new(FormDraft::new(kind)))
+                }));
             }
         }
     });
@@ -353,7 +354,9 @@ fn activate(explorer: &mut Explorer, row: &ConnectRow, new_tab: bool) -> Pick {
             explorer.open_server(id, new_tab);
             Pick::Close
         }
-        ConnectTarget::Draft(draft) => Pick::Form(Box::new(FormDraft::from_server_draft(draft.clone()))),
+        ConnectTarget::Draft(draft) => {
+            Pick::Form(Box::new(FormDraft::from_server_draft(draft.clone())))
+        }
         ConnectTarget::NetworkShare(share) => Pick::Network(Some(share.clone())),
     }
 }

@@ -3,11 +3,11 @@
 use crate::jobs::{self, Finished, Then, Work};
 use crate::ops::{Notice, Outcome};
 use crate::remote_paths::{is_remote_path, remote_of};
+use fx_core::ServerId;
 use fx_core::{
     Conflict, CopyError, Op, Resolution, RunState, Snapshot, StorageKind, Summary, Transfer,
     TransferHandle, VolumeInfo, volume_info,
 };
-use fx_core::ServerId;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
