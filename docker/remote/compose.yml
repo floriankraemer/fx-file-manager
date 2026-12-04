@@ -1,0 +1,61 @@
+# Throwaway servers for crates/fx-remote/tests/contract.rs. Images are pinned by digest.
+# Started by docker/remote/test.sh, which generates the keys and certificates under $FX_TEST_DIR.
+services:
+  sftp:
+    image: lscr.io/linuxserver/openssh-server:version-10.3_p1-r2@sha256:6e3ca2367a25ad4601ccc5170c283314bbe8ae3d472ede127a606a751cba5efb
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      USER_NAME: fx
+      PASSWORD_ACCESS: "false"
+      PUBLIC_KEY_FILE: /keys/id_ed25519.pub
+    volumes:
+      - ${FX_TEST_DIR}/ssh:/keys:ro
+    ports:
+      - "127.0.0.1:2222:2222"
+
+  ftp:
+    image: stilliard/pure-ftpd:trixie-1.0.50@sha256:0f5fd2104da0b0c5b81e0ddace4d7f319ecf9e912781e4fd8386d05fdd93187f
+    environment:
+      FTP_USER_NAME: fx
+      FTP_USER_PASS: fxpass
+      FTP_USER_HOME: /home/fx
+      FTP_PASSIVE_PORTS: 30000:30009
+      FTP_MAX_CLIENTS: "50"
+      FTP_MAX_CONNECTIONS: "50"
+      ADDED_FLAGS: "--tls=1"
+    # pure-ftpd refuses a key that root does not own, and a bind mount keeps the host owner.
+    entrypoint:
+      - sh
+      - -c
+      - install -m 600 -o root -g root /certs/pure-ftpd.pem /etc/ssl/private/pure-ftpd.pem && exec /run.sh -l puredb:/etc/pure-ftpd/pureftpd.pdb -E -j -R -P 127.0.0.1
+    volumes:
+      - ${FX_TEST_DIR}/ftp/pure-ftpd.pem:/certs/pure-ftpd.pem:ro
+    ports:
+      - "127.0.0.1:2121:21"
+      - "127.0.0.1:30000-30009:30000-30009"
+
+  webdav:
+    image: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+    command: serve webdav /data --addr :8080 --user fx --pass fxpass
+    tmpfs:
+      - /data
+    ports:
+      - "127.0.0.1:8081:8080"
+
+  s3:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: fxkey
+      MINIO_ROOT_PASSWORD: fxsecret123
+    tmpfs:
+      - /data
+    ports:
+      - "127.0.0.1:9000:9000"
+
+  mc:
+    image: pgsty/mc:RELEASE.2026-10-26T00-00-00Z@sha256:ce62c9053c69ce12a527a322345b5ad9f44b5f8a7b8189f82e516f2e3f30f1d8
+    profiles: [tools]
+    entrypoint: ["sh", "-c", "mc alias set t http://s3:9000 fxkey fxsecret123 && mc mb --ignore-existing t/fxbucket"]
+    depends_on: [s3]

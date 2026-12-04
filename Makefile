@@ -29,7 +29,7 @@ COUPLING_CRATES := fx-core fx-remote fx-thumbs fx-app fx-gui fx-cli icon-theme
 RUN_LINUX = $(DOCKER) run --rm --init $(DOCKER_USER) $(DOCKER_MOUNTS) $(LINUX_IMAGE)
 
 .PHONY: help all debug build build-linux build-windows build-osx release gui cli test lint coupling audit fmt check coverage mutants \
-	linux-image test-container e2e screenshots clean
+	linux-image test-container test-remote e2e screenshots clean
 
 .DEFAULT_GOAL := help
 
@@ -106,6 +106,10 @@ check:
 ## fmt, clippy and tests inside the Linux image
 test-container: linux-image
 	$(RUN_LINUX) sh -c 'cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && xvfb-run -a cargo test --workspace'
+
+## fx-remote contract tests against SFTP, FTP, WebDAV and S3 servers in Docker
+test-remote:
+	./docker/remote/test.sh
 
 ##@ Containers
 

@@ -11,6 +11,7 @@ sftp = ["dep:openssh-sftp-client", "dep:bytes", "dep:futures-core", "tokio/proce
 ftp = ["dep:suppaftp", "dep:webpki-roots"]
 webdav = ["dep:reqwest", "dep:tempfile", "dep:httpdate", "dep:quick-xml", "dep:percent-encoding", "dep:bytes"]
 s3 = ["dep:rusty-s3", "dep:reqwest", "dep:futures-util", "dep:tempfile", "dep:httpdate", "dep:url", "dep:bytes"]
+test-ca = ["ftp"]
 gdrive = ["dep:oauth2", "dep:open", "dep:serde_json", "dep:reqwest", "dep:tempfile", "dep:url", "tokio/net", "tokio/io-util", "tokio/macros"]
 
 [dependencies]
@@ -42,6 +43,12 @@ bytes = { version = "1", optional = true }
 # sftp provider
 openssh-sftp-client = { version = "0.15", optional = true }
 futures-core = { version = "0.3", optional = true, default-features = false }
+
+[dev-dependencies]
+toml = "1.1.8"
+tempfile = "3"
+# Turns on the test-only trust anchor hook for tests/contract.rs; never part of a normal build.
+fx-remote = { path = ".", features = ["test-ca"] }
 
 [lints]
 workspace = true
