@@ -14,7 +14,7 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
     let caps = explorer.active_caps();
     let writable = explorer.active_archive().is_none() && caps.writable;
     let has_selection = writable && selected > 0;
-    let one_selected = writable && caps.rename && selected == 1;
+    let can_rename = writable && explorer.can_rename(selected);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         if command(ui, Glyph::NewFolder, t("cmd.new_folder"), writable, false)
@@ -23,7 +23,7 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
         {
             actions.push(Action::NewFolder);
         }
-        if command(ui, Glyph::Rename, t("cmd.rename"), one_selected, false)
+        if command(ui, Glyph::Rename, t("cmd.rename"), can_rename, false)
             .on_hover_text(tip("tip.rename", Command::Rename))
             .clicked()
         {

@@ -205,8 +205,119 @@ Ctrl+Shift+P lists every command by name.
 ### Rename
 
 The name is preselected without its extension.
+With two or more items selected the same command opens [Bulk rename](#bulk-rename).
 
 ![Rename dialog](images/features/rename.png)
+
+### Bulk rename
+
+F2 with two or more items selected opens the bulk rename window.
+With one item F2 still opens the single rename dialog.
+The window shows the rule chain on the left and a live preview on the right.
+Nothing touches the disk until you press "Rename N items" or Ctrl+Enter.
+
+#### Rules
+
+A chain is an ordered list of rules that run top to bottom on the name without its extension.
+Each rule can be switched off, moved up or down and deleted.
+A folder's whole name counts as its stem.
+
+- Replace: find and replace text.
+  Options are Regex, Match case, First match only and Include extension.
+  With Regex on, `$1` style capture groups work in the replacement.
+- Insert: add text at the start or at the end.
+- Number: add a zero padded counter at the start, at the end or in place of the name.
+  Set the start value, step, digits and separator.
+- Change case: lower, UPPER, Title or Sentence case, optionally including the extension.
+- Extension case: lower or UPPER case extension.
+
+The replacement text of Replace and the text of Insert are templates.
+A token is replaced before capture groups are substituted, and a `$` in a token value is never read as a group reference.
+fx compiles the regex and the templates once per change of the chain, not per file.
+
+#### Tokens
+
+A token is `{key}` or `{key:format}`.
+The "{ }" button next to a template field lists every token and inserts it at the cursor.
+
+| Token | Value |
+| --- | --- |
+| `{name}` | Name without extension |
+| `{ext}` | Extension |
+| `{parent}` | Name of the parent folder |
+| `{n}` | Counter, starting at 1; `{n:000}` pads with zeros |
+| `{modified:FMT}` | Modified date |
+| `{created:FMT}` | Creation date, not available on every Linux filesystem |
+| `{exif.date:FMT}` | Date taken (EXIF `DateTimeOriginal`) of JPEG and TIFF based files |
+| `{exif.camera}` | Camera model (EXIF `Model`) |
+| `{id3.artist}`, `{id3.album}`, `{id3.title}` | ID3 tags of MP3 files |
+| `{id3.track:00}`, `{id3.year}` | ID3 track number and year |
+
+A date format uses `YYYY`, `MM`, `DD`, `HH`, `mm` and `ss`.
+The default is `YYYY-MM-DD`.
+ID3v2 is read first, with ID3v1 as fallback.
+
+fx reads metadata only when the chain uses a metadata token or the order is "Date".
+It reads headers only, on a background thread, and caches the values while the window is open.
+Until it is done the preview shows "Reading metadata" and Rename is disabled.
+
+#### Scope and order
+
+"Include folder contents" (off by default) also renames the items inside the selected folders, recursively.
+The walk runs on a worker thread and stops when the window closes.
+Symlinked folders are not followed, and hidden items follow the show-hidden setting of the tab.
+The Files, Folders or Both filter applies to every item, including the selected ones.
+"Restart counter per folder" starts the counter again in each folder.
+
+The Order setting decides the counter order inside each folder: as listed, by name, or by date (date taken, else the modified date).
+
+#### Preview
+
+The preview has the tabs All, Changed and Problems.
+Untick a row to skip it.
+A skipped row keeps its name and does not advance the counter.
+Rows are virtualised, so thousands of rows stay smooth.
+The plan is recomputed only when an input changes.
+
+Each row has one of these statuses:
+
+- Unchanged: the new name equals the current name.
+- Skipped: unticked.
+- Pending: the metadata it needs is still loading.
+- Invalid: the new name is empty or has a separator, as in the single rename dialog.
+- Duplicate: two items get the same name in one folder.
+  The comparison ignores case, so the preview never promises what another platform would refuse.
+- Already exists: the target exists on disk and is not itself being renamed.
+  fx checks only targets that changed and are not sources, so it does not stat unchanged files.
+- Missing token: a token has no value for this file, for example `{exif.date}` on a text file.
+- Invalid regex.
+
+Rename is disabled while a ticked row has a problem.
+Fix it or untick the row first.
+
+#### Presets
+
+The header has a preset menu, "Save preset" and "Delete preset".
+Saving under an existing name asks before it overwrites.
+Editing a loaded chain switches the menu back to "(none)".
+fx restores the last used chain the next time the window opens.
+Presets are stored in `settings.toml`, see [Settings](settings.md#bulk-rename).
+
+#### Execution
+
+The renames run on the worker thread, one rename call per item.
+Folders are processed deepest first, so renaming a folder never invalidates the paths of items still to be renamed inside it.
+
+- fx never overwrites: every rename fails instead of replacing an existing target.
+- Chains (a to b, b to c) are ordered so each target is free when its turn comes.
+- Swaps and cycles (a to b, b to a) go through a temporary name `.<name>.fxtmp-<n>` in the same folder.
+- A case-only rename (`photo.jpg` to `Photo.jpg`) on a case-insensitive filesystem goes through a temporary name as well.
+  The single rename dialog uses the same code.
+- The first error stops the run and fx rolls back the finished steps in reverse order.
+  The notice says how many items were renamed and which items stayed changed if the rollback failed.
+- The files are checked again right before the run, because the folder may have changed while the window was open.
+
+The renamed items stay selected afterwards.
 
 ### Delete
 

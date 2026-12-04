@@ -224,6 +224,12 @@ impl Tab {
         self.focus_name = Some(name);
     }
 
+    /// Selects the entries called `names` once the next load of this tab completes.
+    pub(crate) fn select_names_after_load(&mut self, names: BTreeSet<OsString>) {
+        self.focus_name = names.first().cloned();
+        self.selected_names = names;
+    }
+
     pub fn sort(&self) -> SortSpec {
         self.sort
     }

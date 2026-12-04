@@ -1,13 +1,13 @@
 # Layout
 
-- `crates/fx-core`: library with the listing domain, storage detection and strategy, the `list_dir` and `walk` use cases, and per-OS backends in `src/sys`.
+- `crates/fx-core`: library with the listing domain, storage detection and strategy, the `list_dir` and `walk` use cases, per-OS backends in `src/sys`, and the EXIF and ID3 header readers in `tags` (`kamadak-exif`, `id3`).
   Its `archive` module browses, extracts and creates zip and tar archives, see `archives.md`.
   Its `fs` module defines the `FileSystem` trait that local and remote folders share, with `Caps` for what a file system can do, and `Location` says whether a folder is local or on a server.
   `copy/remote` transfers between file systems, `devices` finds and ejects devices, `portable` browses Windows phones, `space` probes capacity and `cloud` reads sync placeholder state.
 - `crates/fx-thumbs`: thumbnails from the OS cache (freedesktop cache and tumbler on Linux, the Windows shell, QuickLook on macOS) with in-process image decoding as fallback.
 - `crates/fx-remote`: the providers behind remote servers (SSH/SFTP, FTP/FTPS, WebDAV, S3, Google Drive), the saved-server profile, keychain access and the parsing of pasted addresses, see `remote.md`.
   Each provider is a cargo feature, all on by default.
-- `crates/fx-app`: UI-agnostic explorer logic (tabs, history, sorting, filtering, file operations, the pool of server connections).
+- `crates/fx-app`: UI-agnostic explorer logic (tabs, history, sorting, filtering, file operations, the pool of server connections, the bulk rename engine in `bulk_rename/`; uses `regex`).
 - `crates/fx-gui`: egui/eframe desktop app, binary `fx-gui`.
 - `crates/fx-cli`: console app, binary `fx`.
 - `crates/icon-theme`: embedded Material icon theme for the GUI.

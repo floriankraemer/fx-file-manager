@@ -183,6 +183,61 @@ max_ratio = 1000
 - `max_entries` is the most entries an archive may hold to be browsed or extracted.
 - `max_ratio` is the highest accepted ratio of uncompressed to compressed size, checked once the output passes 1 GiB.
 
+## Bulk rename
+
+The `[bulk_rename]` section holds the state of the bulk rename window and the saved presets.
+See [Bulk rename](features.md#bulk-rename) for what the rules do.
+
+- `order` (default `"as_listed"`): counter order inside each folder, `"as_listed"`, `"name"` or `"date"`.
+- `restart_per_folder` (default `false`): restart the counter in each folder.
+- `window` and `panel_width`: size of the window and width of the rule panel.
+  fx writes them when you resize; they are left out until then.
+- `last`: the chain used last, as `[[bulk_rename.last.steps]]` entries.
+- `presets`: saved chains, as `[[bulk_rename.presets]]` entries with a `name` and `[[bulk_rename.presets.steps]]`.
+
+Each step has a `rule` table and `enabled` (default `true`).
+The `type` of the rule is `replace`, `insert`, `number`, `case` or `extension_case`.
+
+| `type` | Fields |
+| --- | --- |
+| `replace` | `find`, `replace`, `regex`, `case_sensitive`, `first_only`, `include_ext` |
+| `insert` | `text`, `at` (`"start"` or `"end"`) |
+| `number` | `mode` (`"start"`, `"end"` or `"replace_name"`), `start`, `step`, `digits`, `separator` |
+| `case` | `mode` (`"lower"`, `"upper"`, `"title"` or `"sentence"`), `include_ext` |
+| `extension_case` | `mode` (`"lower"` or `"upper"`) |
+
+```toml
+[bulk_rename]
+order = "date"
+restart_per_folder = true
+
+[[bulk_rename.presets]]
+name = "Photos by date"
+
+[[bulk_rename.presets.steps]]
+enabled = true
+
+[bulk_rename.presets.steps.rule]
+type = "replace"
+find = ".*"
+replace = "{exif.date:YYYY-MM-DD}_{n:000}"
+regex = true
+case_sensitive = false
+first_only = false
+include_ext = false
+
+[[bulk_rename.presets.steps]]
+enabled = true
+
+[bulk_rename.presets.steps.rule]
+type = "extension_case"
+mode = "lower"
+```
+
+- An invalid preset or last chain is dropped with a log warning, and the rest of the file still loads.
+- A preset without a name is dropped.
+- Saving a preset under an existing name replaces it.
+
 ## Keyboard
 
 The Keyboard page lists every command with its shortcuts.

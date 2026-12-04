@@ -1,5 +1,6 @@
 //! fx-app: UI-agnostic view-model for a tabbed file explorer. No UI dependencies.
 
+pub mod bulk_rename;
 mod clipboard;
 mod columns;
 mod explorer;
@@ -19,6 +20,7 @@ mod probe;
 mod properties;
 mod remote_ops;
 mod remote_paths;
+mod rename_order;
 mod search;
 mod servers;
 mod settings;
@@ -85,9 +87,10 @@ pub use servers::{
     color_from_name, color_name, s3_fields,
 };
 pub use settings::{
-    ArchiveSettings, ConflictChoice, DEFAULT_THEME, DateFormat, Density, DragModifier, FolderOrder,
-    GlobScopeChoice, MAX_FONT_SIZE, MAX_ICON_SIZE, MIN_FONT_SIZE, MIN_ICON_SIZE, MIN_RESULT_CAP,
-    ReopenFolder, SearchSettings, ServerSettings, Settings, TabTitle, ViewMode, start_dir,
+    ArchiveSettings, BulkRenameSettings, ConflictChoice, DEFAULT_THEME, DateFormat, Density,
+    DragModifier, FolderOrder, GlobScopeChoice, MAX_FONT_SIZE, MAX_ICON_SIZE, MIN_FONT_SIZE,
+    MIN_ICON_SIZE, MIN_RESULT_CAP, Preset, ReopenFolder, SearchSettings, ServerSettings, Settings,
+    TabTitle, ViewMode, start_dir,
 };
 pub use state::{Bookmark, GroupState, State, WindowState};
 pub use tab::{LoadState, Tab};

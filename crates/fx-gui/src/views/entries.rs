@@ -63,6 +63,11 @@ pub(super) fn respond(
             Some(archive) => Some(folder_label(archive)),
             None => is_archive.then(|| folder_label(Path::new(name))),
         };
+        let selected = if is_selected {
+            ctx.tab.selection_len()
+        } else {
+            1
+        };
         let menu = RowMenu {
             row,
             is_dir,
@@ -70,13 +75,9 @@ pub(super) fn respond(
             extract_folder,
             zip_name: (!read_only).then(|| ctx.explorer.quick_zip_name(&rows)),
             bookmarked: is_dir && ctx.explorer.is_bookmarked(&entry_at(ctx, name)),
-            selected: if is_selected {
-                ctx.tab.selection_len()
-            } else {
-                1
-            },
             can_paste: ctx.can_paste,
             read_only,
+            can_rename: ctx.explorer.can_rename(selected),
             caps,
             cloud: cfg!(windows) && ctx.explorer.rows_have_cloud(&rows),
         };
@@ -197,8 +198,8 @@ struct RowMenu {
     row: usize,
     is_dir: bool,
     bookmarked: bool,
-    selected: usize,
     can_paste: bool,
+    can_rename: bool,
     /// Inside an archive, where nothing can be changed.
     read_only: bool,
     caps: Caps,
@@ -248,12 +249,7 @@ fn cloud_items(ui: &mut Ui, actions: &mut Vec<Action>) {
 }
 
 fn change_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
-    if menu::item(
-        ui,
-        t("cmd.rename"),
-        &hint(Command::Rename),
-        menu.selected == 1 && menu.caps.rename,
-    ) {
+    if menu::item(ui, t("cmd.rename"), &hint(Command::Rename), menu.can_rename) {
         actions.push(Action::Rename);
     }
     let permanent = !menu.caps.trash;
