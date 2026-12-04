@@ -1,9 +1,11 @@
 //! What the Connect dialog does to the explorer: test, save, connect and sign in a form draft.
 
 use super::Explorer;
-use crate::servers::{DraftError, DriveSignIn, FormDraft, SignInResult, sign_out};
+use crate::servers::{
+    ConnectRow, ConnectTarget, DraftError, DriveSignIn, FormDraft, FormKind, SignInResult, sign_out,
+};
 use fx_core::ServerId;
-use fx_remote::{Secrets, ServerProfile, cancel_sign_in};
+use fx_remote::{Secrets, ServerConfig, ServerProfile, cancel_sign_in};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, SystemTime};
@@ -88,6 +90,26 @@ impl Explorer {
             let _ = tx.send(message);
             wake();
         });
+    }
+
+    /// Removes a saved server; a Google account is signed out first.
+    pub fn remove_saved_server(&mut self, id: &ServerId) {
+        let is_drive = self
+            .server(id)
+            .is_some_and(|profile| matches!(profile.config, ServerConfig::GoogleDrive { .. }));
+        if is_drive {
+            return self.remove_server_and_sign_out(id);
+        }
+        self.remove_server(id);
+    }
+
+    /// The connection type a row of the Connect dialog leads to; an SMB share has none.
+    pub fn connect_row_kind(&self, row: &ConnectRow) -> Option<FormKind> {
+        match &row.target {
+            ConnectTarget::Server(id) => self.server(id).map(|p| FormKind::of(&p.config)),
+            ConnectTarget::Draft(draft) => Some(FormKind::of(&draft.config)),
+            ConnectTarget::NetworkShare(_) => None,
+        }
     }
 
     /// Moves a saved server in the list, which is also the sidebar order.

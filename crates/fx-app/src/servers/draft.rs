@@ -181,7 +181,7 @@ pub fn s3_fields(preset: S3Preset) -> S3Fields {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct FormDraft {
     /// The saved server being edited; `None` for a new one.
     pub editing: Option<ServerId>,
