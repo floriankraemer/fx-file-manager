@@ -1,6 +1,7 @@
 //! What the sidebar's server entries, the path bar's machine chip and the connection banner do.
 
 use super::Explorer;
+use crate::remote_paths::remote_of;
 use crate::servers::{
     BannerInput, ConnectionBanner, Crumb, DisconnectImpact, Liveness, MachineChip,
     RemoteDeletePrompt, ServerAction, ServerEntry, ServerMenuContext, ServerMenuEntry,
@@ -267,16 +268,17 @@ impl Explorer {
         }
     }
 
-    /// The confirmation for deleting `count` items in the active remote folder; `None` where nothing can be deleted.
-    pub fn remote_delete_prompt(&self, count: usize) -> Option<RemoteDeletePrompt> {
-        let tab = self.active();
-        let Location::Remote(remote) = tab.location() else {
-            return None;
-        };
-        let caps = self.tab_caps(tab);
-        let name = self.server(&remote.server)?.name.as_str();
+    /// The confirmation for deleting `paths` on a server; `None` for local paths or where nothing can be deleted.
+    /// A device without a saved profile is named by its provider.
+    pub fn remote_delete_prompt(&self, paths: &[PathBuf]) -> Option<RemoteDeletePrompt> {
+        let remote = remote_of(paths.first()?)?;
+        let caps = self.remotes.connections.live(&remote.server)?.caps();
+        let name = self.server(&remote.server).map_or_else(
+            || provider_label(remote.kind),
+            |profile| profile.name.as_str(),
+        );
         caps.writable
-            .then(|| remote_delete_prompt(caps, name, count))
+            .then(|| remote_delete_prompt(caps, name, paths.len()))
     }
 
     pub fn provider_name(&self, id: &ServerId) -> Option<&'static str> {

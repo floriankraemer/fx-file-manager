@@ -209,7 +209,8 @@ fn conflict_dialog(
         ui.add_space(6.0);
         ui.checkbox(apply_to_all, t("conflict.apply_all"));
         let mut answer = ConflictAnswer::Pending;
-        button_row(ui, |ui| answer = conflict_buttons(ui, c));
+        let can_replace = explorer.can_replace_at(&c.dst);
+        button_row(ui, |ui| answer = conflict_buttons(ui, c, can_replace));
         apply_answer(explorer, transfer, c.id, *apply_to_all, answer)
     })
 }
@@ -275,9 +276,9 @@ fn describe_side(is_dir: bool, size: u64, modified: Option<std::time::SystemTime
     )
 }
 
-fn conflict_buttons(ui: &mut Ui, c: &Conflict) -> ConflictAnswer {
+fn conflict_buttons(ui: &mut Ui, c: &Conflict, can_replace: bool) -> ConflictAnswer {
     // A file cannot replace a folder (or the reverse): only skip or keep both.
-    let replaceable = !c.src_is_dir && !c.dst_is_dir;
+    let replaceable = can_replace && !c.src_is_dir && !c.dst_is_dir;
     let keep = ui.button(t("conflict.keep_both"));
     let replace = ui.add_enabled(replaceable, Button::new(t("conflict.replace")));
     let skip = ui.button(t("conflict.skip"));
@@ -355,7 +356,7 @@ fn delete_look(
 }
 
 fn delete(ctx: &Context, explorer: &mut Explorer, paths: &[PathBuf], permanent: bool) -> bool {
-    let look = delete_look(paths, permanent, explorer.remote_delete_prompt(paths.len()));
+    let look = delete_look(paths, permanent, explorer.remote_delete_prompt(paths));
     modal(ctx, "delete-dialog", |ui| {
         if look.permanent {
             ui.label(RichText::new(&look.title).heading().color(theme::error()));

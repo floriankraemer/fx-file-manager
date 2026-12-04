@@ -4,7 +4,7 @@ use super::Explorer;
 use crate::clipboard::{ClipboardFiles, SystemClipboard};
 use crate::jobs::{Finished, Work};
 use crate::ops::{NoticeKind, display_name};
-use crate::remote_paths::is_remote_path;
+use crate::remote_paths::{is_remote_path, remote_of};
 use crate::transfers::TransferInfo;
 use fx_core::{Op, Request, Resolution};
 use std::path::{Path, PathBuf};
@@ -144,6 +144,17 @@ impl Explorer {
     /// Answers "disk full" with skip: files that do not fit fail instead of pausing.
     pub fn skip_disk_full(&self, id: u64) {
         self.transfers.skip_disk_full(id);
+    }
+
+    /// Whether a file at `dst` can be replaced: a server replaces by staging and renaming, so it needs rename.
+    pub fn can_replace_at(&self, dst: &Path) -> bool {
+        let Some(remote) = remote_of(dst) else {
+            return true;
+        };
+        self.remotes
+            .connections
+            .live(&remote.server)
+            .is_some_and(|fs| fs.caps().rename)
     }
 
     pub fn answer_conflict(

@@ -13,14 +13,11 @@ use std::sync::Arc;
 impl Explorer {
     /// True for paths on a server whose deletes cannot be undone, so the UI must ask first.
     pub fn must_delete_permanently(&self, paths: &[PathBuf]) -> bool {
-        let on_server = |path: &PathBuf| remote_of(path).map(|remote| remote.server);
-        let Some(server) = paths.first().and_then(on_server) else {
-            return false;
-        };
-        self.remotes
-            .connections
-            .live(&server)
-            .is_none_or(|fs| !fs.caps().trash)
+        let on_server = paths.first().is_some_and(|path| is_remote_path(path));
+        on_server
+            && self
+                .remote_delete_prompt(paths)
+                .is_none_or(|prompt| prompt.permanent)
     }
 
     /// The live connection of `server`, or a notice that there is none.
