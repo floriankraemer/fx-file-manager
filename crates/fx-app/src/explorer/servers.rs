@@ -429,8 +429,8 @@ fn list_remote_view(fs: &dyn FileSystem, path: &RemotePath) -> Result<DirView, F
     let listing = fs.list(path)?;
     let listed = Listed {
         listing,
-        storage: StorageKind::Network,
-        strategy: Strategy::for_kind(StorageKind::Network, 1),
+        storage: StorageKind::Remote,
+        strategy: Strategy::for_kind(StorageKind::Remote, 1),
     };
     Ok(DirView::new(
         std::path::PathBuf::from(path.as_str()),

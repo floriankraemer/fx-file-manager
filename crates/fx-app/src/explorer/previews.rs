@@ -19,7 +19,7 @@ impl Explorer {
             return None;
         };
         // Entries of an archive are not files a thumbnailer could read.
-        let slow = view.storage == StorageKind::Network && !self.settings.thumbnails_on_network;
+        let slow = view.storage.is_networked() && !self.settings.thumbnails_on_network;
         if view.archive.is_some() || slow {
             return None;
         }
@@ -58,7 +58,7 @@ impl Explorer {
 /// Spinning disks and USB sticks slow down under parallel reads, solid state and caches do not.
 fn workers(storage: StorageKind) -> usize {
     match storage {
-        StorageKind::Hdd | StorageKind::Removable | StorageKind::Network => 1,
+        StorageKind::Hdd | StorageKind::Removable | StorageKind::Network | StorageKind::Remote => 1,
         StorageKind::Ssd | StorageKind::Unknown => {
             let cpus = std::thread::available_parallelism().map_or(2, |n| n.get());
             (cpus / 2).clamp(1, MAX_WORKERS)

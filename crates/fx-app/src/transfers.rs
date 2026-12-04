@@ -2,6 +2,7 @@
 
 use crate::jobs::{self, Finished, Then, Work};
 use crate::ops::{Notice, Outcome};
+use crate::remote_paths::is_remote_path;
 use fx_core::{
     Conflict, CopyError, Op, Resolution, RunState, Snapshot, StorageKind, Summary, Transfer,
     TransferHandle, VolumeInfo, volume_info,
@@ -147,7 +148,11 @@ impl Transfers {
     /// Queues `work`; it starts at the next `poll` unless it has to wait for its volumes.
     pub(crate) fn submit(&mut self, work: Work, label: String) {
         let dirs = work.dirs();
-        let volumes = dirs.iter().map(|d| volume_info(d)).collect();
+        let volumes = dirs
+            .iter()
+            .filter(|dir| !is_remote_path(dir))
+            .map(|dir| volume_info(dir))
+            .collect();
         let id = self.next_id;
         self.next_id += 1;
         self.entries.push(Entry {

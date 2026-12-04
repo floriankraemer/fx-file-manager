@@ -5,6 +5,7 @@ use super::{Explorer, open_with_system};
 use crate::jobs::Work;
 use crate::location::{archive_file_name, archive_folder_name, is_archive_folder};
 use crate::ops::{NoticeKind, display_name, unique_name, validate_name};
+use crate::remote_paths::is_remote_path;
 use crate::tab::LoadState;
 use crate::temp::private_temp_dir;
 use fx_core::{ArchiveFormat, CreateRequest, EntryKind, ExtractRequest, Level, split_archive_path};
@@ -28,6 +29,9 @@ impl Explorer {
     /// Whether `folder` is an archive or lies in one. The shown folder's answer is the listing's;
     /// any other costs a check, which touches the disk only below names that look like archives.
     pub(super) fn is_archive_location(&self, folder: &Path) -> bool {
+        if is_remote_path(folder) {
+            return false;
+        }
         match self.active().state() {
             LoadState::Loaded(view) if view.path == folder => view.archive.is_some(),
             _ => is_archive_folder(folder),
@@ -72,6 +76,9 @@ impl Explorer {
     }
 
     fn extract_rows(&mut self, rows: &[usize], to_folder: bool) {
+        if self.refuse_remote_archive(self.active().location().is_remote()) {
+            return;
+        }
         let mut requests = match self.active_archive() {
             Some(archive) => self.member_request(archive, rows).into_iter().collect(),
             None => self.archive_file_requests(rows),
@@ -293,6 +300,10 @@ impl Explorer {
         format: ArchiveFormat,
         level: Level,
     ) {
+        let remote = is_remote_path(folder) || sources.iter().any(|path| is_remote_path(path));
+        if self.refuse_remote_archive(remote) {
+            return;
+        }
         if self.refuse_read_only(self.is_archive_location(folder)) {
             return;
         }
@@ -316,6 +327,9 @@ impl Explorer {
         let Some(path) = self.entry_path(row) else {
             return;
         };
+        if self.refuse_remote_open(is_remote_path(&path)) {
+            return;
+        }
         if self.inside_archive(&path) {
             return self.open_member(&path);
         }
@@ -369,6 +383,22 @@ impl Explorer {
             self.notify(NoticeKind::Error, crate::t("notice.archive_read_only"));
         }
         in_archive
+    }
+
+    /// Archives are neither read nor written on a server yet.
+    pub(super) fn refuse_remote_archive(&mut self, remote: bool) -> bool {
+        if remote {
+            self.notify(NoticeKind::Error, crate::t("error.remote_archive"));
+        }
+        remote
+    }
+
+    /// A file on a server has no local copy to hand to a program.
+    pub(super) fn refuse_remote_open(&mut self, remote: bool) -> bool {
+        if remote {
+            self.notify(NoticeKind::Error, crate::t("notice.remote_open"));
+        }
+        remote
     }
 
     /// Shows why something that needs a real file does nothing for `path`.

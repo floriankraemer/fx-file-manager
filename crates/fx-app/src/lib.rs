@@ -17,6 +17,8 @@ mod place_group;
 mod places;
 mod probe;
 mod properties;
+mod remote_ops;
+mod remote_paths;
 mod search;
 mod servers;
 mod settings;

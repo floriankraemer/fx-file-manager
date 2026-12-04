@@ -1,5 +1,6 @@
 //! One explorer tab: location, history, load state, the visible row order, and the selection.
 
+use crate::remote_paths::path_of;
 use crate::search::{SearchSlot, SearchView};
 use crate::settings::{FolderOrder, ViewMode};
 use crate::type_ahead::TypeAhead;
@@ -8,7 +9,7 @@ use fx_core::Location;
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::mem;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -26,6 +27,8 @@ pub struct Tab {
     id: u64,
     group: Option<u64>,
     location: Location,
+    /// `location` as a path, URL form for a remote folder: what file operations on this folder take.
+    folder: PathBuf,
     state: LoadState,
     /// Bumped per load; results carrying an older value are stale and dropped.
     generation: u64,
@@ -61,6 +64,7 @@ impl Tab {
         Self {
             id,
             group: None,
+            folder: path_of(&location),
             location,
             state: LoadState::Loading,
             generation: 0,
@@ -107,6 +111,11 @@ impl Tab {
     /// Like [`Tab::local_path`], but empty for a remote tab. Local operations on it fail instead of reaching a wrong folder.
     pub fn path(&self) -> &Path {
         self.local_path().unwrap_or(Path::new(""))
+    }
+
+    /// The folder as a path for file operations: like [`Tab::path`] for a local tab, the URL for a remote one.
+    pub fn folder_path(&self) -> &Path {
+        &self.folder
     }
 
     /// Last path component, or the full location for a root such as `/` or `C:\`.
@@ -296,6 +305,7 @@ impl Tab {
             return;
         }
         let previous = mem::replace(&mut self.location, location);
+        self.sync_folder();
         self.push_back(previous);
         self.forward.clear();
         self.clear_selection();
@@ -306,6 +316,7 @@ impl Tab {
             return false;
         };
         let current = mem::replace(&mut self.location, previous);
+        self.sync_folder();
         self.forward.push(current);
         self.clear_selection();
         true
@@ -316,9 +327,14 @@ impl Tab {
             return false;
         };
         let current = mem::replace(&mut self.location, next);
+        self.sync_folder();
         self.push_back(current);
         self.clear_selection();
         true
+    }
+
+    fn sync_folder(&mut self) {
+        self.folder = path_of(&self.location);
     }
 
     /// Drops the oldest entry beyond `MAX_HISTORY`, so a long-lived tab does not grow without bound.

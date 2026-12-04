@@ -597,7 +597,7 @@ paste_into_self = "папку не можна вставити в саму се�
 not_connected = "Немає з’єднання з цим сервером"
 unknown_server = "Цей сервер більше не збережено"
 keychain_failed = "Не вдалося зберегти пароль у системному сховищі ключів: {error}"
-remote_unsupported = "Віддалені файли поки що не можна копіювати чи переміщувати"
+remote_archive = "Архіви на сервері поки що не можна розпакувати чи стиснути"
 invalid_name = "недопустиме ім’я"
 
 [notice]
@@ -622,6 +622,9 @@ nothing_selected = "Нічого не вибрано"
 rename_missing = "Немає елемента для перейменування"
 folder_not_found = "Папку не знайдено: {path}"
 rename_impossible = "Цей елемент неможливо перейменувати"
+server_read_only = "Цей сервер доступний лише для читання"
+server_unsupported = "Цей сервер не підтримує цю дію"
+remote_open = "Файли на сервері поки що не можна відкрити. Спершу скопіюйте файл на цей комп’ютер."
 busy = "Інша операція з файлами ще виконується"
 paste_failed = "Не вдалося вставити {name}: {error}"
 copied.one = "Скопійовано {n} елемент"
@@ -655,6 +658,7 @@ folder_failed = "Не вдалося створити папку {name}: {error}
 
 [transfer]
 extracting = "Розпакування {name} до {dest}"
+dest_from_server = "{dest} (з {server})"
 opening = "Відкриття {name}"
 compressing.one = "Стиснення {n} елемента в {name}"
 compressing.few = "Стиснення {n} елементів у {name}"

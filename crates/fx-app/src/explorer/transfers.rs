@@ -4,6 +4,7 @@ use super::Explorer;
 use crate::clipboard::{ClipboardFiles, SystemClipboard};
 use crate::jobs::{Finished, Work};
 use crate::ops::{NoticeKind, display_name};
+use crate::remote_paths::is_remote_path;
 use crate::transfers::TransferInfo;
 use fx_core::{Op, Request, Resolution};
 use std::path::{Path, PathBuf};
@@ -38,8 +39,8 @@ impl Explorer {
         if self.refuse_read_only(cut && archived) {
             return;
         }
-        // Paths inside an archive do not exist for other programs, so those stay inside fx.
-        let share = !archived;
+        // Paths inside an archive or on a server do not exist for other programs, so those stay inside fx.
+        let share = !archived && !paths.iter().any(|path| is_remote_path(path));
         self.clipboard.set(ClipboardFiles { paths, cut }, share);
     }
 
@@ -53,23 +54,26 @@ impl Explorer {
         let Some(ClipboardFiles { paths, cut }) = self.clipboard.contents() else {
             return;
         };
-        let dest = folder.or_else(|| self.active().local_path().map(Path::to_path_buf));
-        let Some(dest) = dest else {
-            return self.notify(NoticeKind::Error, crate::t("error.remote_unsupported"));
-        };
+        let dest = folder.unwrap_or_else(|| self.active().folder_path().to_path_buf());
         if self.refuse_read_only(self.is_archive_location(&dest)) {
             return;
         }
         if cut {
             self.clipboard.spend();
         }
-        self.drop_into(paths, &dest, !cut);
+        self.transfer_into(paths, &dest, !cut);
     }
 
     /// Copies (`copy = true`) or moves `sources` into the folder `dest` as a background transfer.
     /// A move into the item's own folder does nothing. Entries from inside an archive are always
     /// extracted, which leaves the archive as it is; nothing can be dropped into one.
+    /// A drag between a server and anything else is always a copy.
     pub fn drop_into(&mut self, sources: Vec<PathBuf>, dest: &Path, copy: bool) {
+        let copy = copy || Self::crosses_servers(&sources, dest);
+        self.transfer_into(sources, dest, copy);
+    }
+
+    fn transfer_into(&mut self, sources: Vec<PathBuf>, dest: &Path, copy: bool) {
         if self.refuse_read_only(self.is_archive_location(dest)) {
             return;
         }
@@ -77,7 +81,9 @@ impl Explorer {
         let (members, sources): (Vec<PathBuf>, Vec<PathBuf>) = sources
             .into_iter()
             .partition(|src| src.parent().is_some_and(|p| archived.contains(p)));
-        self.extract_into(&members, dest);
+        if !self.refuse_remote_archive(is_remote_path(dest) && !members.is_empty()) {
+            self.extract_into(&members, dest);
+        }
         self.transfer_files(sources, dest, copy);
         self.poll_transfers();
     }
@@ -89,6 +95,9 @@ impl Explorer {
             .collect();
         if sources.is_empty() {
             return;
+        }
+        if is_remote_path(dest) || sources.iter().any(|src| is_remote_path(src)) {
+            return self.transfer_remote(sources, dest, copy);
         }
         let op = if copy { Op::Copy } else { Op::Move };
         let mut req = Request::into_dir(&sources, dest, op, self.settings.conflict_policy.into());

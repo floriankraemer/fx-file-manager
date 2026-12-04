@@ -16,6 +16,7 @@ mod places;
 mod preload;
 mod previews;
 mod properties;
+mod remote_ops;
 mod restore;
 mod revalidate;
 mod search;

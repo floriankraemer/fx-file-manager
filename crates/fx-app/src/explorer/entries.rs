@@ -3,6 +3,7 @@
 use super::Explorer;
 use super::chooser::open_with_chooser;
 use super::open::OpenTarget;
+use crate::remote_paths::{child_of, is_remote_path, path_of};
 use crate::tab::LoadState;
 use fx_core::EntryKind;
 use std::path::PathBuf;
@@ -20,8 +21,10 @@ impl Explorer {
             return;
         };
         let entry = &view.listing.entries[index as usize];
-        let (path, kind) = (tab.path().join(view.listing.name(entry)), entry.kind);
-        self.open_path(path, kind, OpenTarget::ThisTab);
+        let Some(location) = child_of(tab.location(), view.listing.name(entry)) else {
+            return;
+        };
+        self.open_path(path_of(&location), entry.kind, OpenTarget::ThisTab);
     }
 
     /// Lets the user pick the application for the file at `row`; shows a notice when the system has no chooser.
@@ -29,6 +32,9 @@ impl Explorer {
         let Some(path) = self.entry_path(row) else {
             return;
         };
+        if self.refuse_remote_open(is_remote_path(&path)) {
+            return;
+        }
         if self.refuse_unavailable(self.inside_archive(&path)) {
             return;
         }
@@ -61,7 +67,7 @@ impl Explorer {
     /// Full path of a visible row of the active tab.
     pub fn entry_path(&self, row: usize) -> Option<PathBuf> {
         let tab = self.active();
-        Some(tab.path().join(tab.name_at(row)?))
+        child_of(tab.location(), tab.name_at(row)?).map(|location| path_of(&location))
     }
 
     pub(super) fn entry_kind(&self, row: usize) -> Option<EntryKind> {
