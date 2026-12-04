@@ -1,6 +1,7 @@
 //! Paths on a remote server: normalized, absolute, slash-separated UTF-8, independent of the host OS.
 
 use crate::location_error::LocationError;
+use crate::url_escape::{escape_segment, unescape_segment};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 
@@ -30,6 +31,30 @@ impl RemotePath {
             apply_segment(&mut segments, segment)?;
         }
         Ok(Self::from_segments(&segments))
+    }
+
+    /// Appends one entry name, which is never read as a path: `a/b`, `.` and `..` are refused.
+    pub fn child(&self, name: &str) -> Result<Self, LocationError> {
+        if matches!(name, "" | "." | "..") || name.contains('/') {
+            return Err(LocationError::InvalidName);
+        }
+        self.join(name)
+    }
+
+    /// The path as it is written in a location URL: `%`, `\` and control characters of a name are escaped.
+    pub fn to_url_path(&self) -> String {
+        let escaped: Vec<String> = self.components().map(escape_segment).collect();
+        format!("/{}", escaped.join("/"))
+    }
+
+    /// Reads [`RemotePath::to_url_path`] back. A literal `.` or `..` segment navigates, an escaped one is refused.
+    pub fn from_url_path(text: &str) -> Result<Self, LocationError> {
+        text.split('/')
+            .try_fold(Self::root(), |path, segment| match segment {
+                "" => Ok(path),
+                "." | ".." => path.join(segment),
+                name => path.child(&unescape_segment(name)?),
+            })
     }
 
     pub fn as_str(&self) -> &str {

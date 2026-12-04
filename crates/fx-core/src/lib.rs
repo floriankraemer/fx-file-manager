@@ -19,6 +19,7 @@ mod sort;
 mod space;
 mod storage;
 mod sys;
+mod url_escape;
 mod volume;
 mod walk;
 mod watch;

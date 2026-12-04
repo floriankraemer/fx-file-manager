@@ -106,7 +106,13 @@ impl RemoteLocation {
 
 impl fmt::Display for RemoteLocation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}://{}{}", self.kind.scheme(), self.server, self.path)
+        write!(
+            f,
+            "{}://{}{}",
+            self.kind.scheme(),
+            self.server,
+            self.path.to_url_path()
+        )
     }
 }
 
@@ -121,13 +127,7 @@ impl FromStr for RemoteLocation {
         Ok(Self {
             kind,
             server: ServerId::new(server)?,
-            path: RemotePath::new(path).or_else(|err| {
-                if path.is_empty() {
-                    Ok(RemotePath::root())
-                } else {
-                    Err(err)
-                }
-            })?,
+            path: RemotePath::from_url_path(path)?,
         })
     }
 }

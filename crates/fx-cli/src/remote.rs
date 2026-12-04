@@ -120,7 +120,7 @@ pub(crate) fn walk_fs(
         first = false;
         for entry in &listing.entries {
             let name = listing.name(entry).to_string_lossy();
-            let Ok(path) = dir.join(&name) else {
+            let Ok(path) = dir.child(&name) else {
                 stats.errors += 1;
                 continue;
             };
