@@ -11,6 +11,7 @@ mod location;
 mod location_error;
 pub mod meta;
 mod pool;
+pub mod portable;
 mod programs;
 mod remote_path;
 mod search;

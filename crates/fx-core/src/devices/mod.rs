@@ -53,6 +53,8 @@ pub enum DeviceKind {
     Network,
     /// A mount of the GVfs shared backend: phones, cameras, SFTP and SMB folders opened by a file manager.
     Gvfs,
+    /// A phone or camera of the Windows shell namespace; its path is a `wpd://` URL, see [`crate::portable`].
+    Portable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +129,7 @@ fn actions_for(kind: DeviceKind, offline: bool, system_root: bool, os: Os) -> Ve
         (DeviceKind::Network, Os::Windows) => vec![Disconnect],
         (DeviceKind::Network, _) => vec![Unmount],
         (DeviceKind::Gvfs, _) => vec![Unmount, Reconnect],
+        (DeviceKind::Portable, _) => Vec::new(),
     }
 }
 

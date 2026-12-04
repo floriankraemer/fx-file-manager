@@ -39,10 +39,24 @@ fn wide(text: &str) -> Vec<u16> {
 pub(super) fn discover() -> Vec<Device> {
     // SAFETY: plain query without arguments.
     let present = unsafe { GetLogicalDrives() };
-    (0..DRIVE_LETTERS)
+    let mut found: Vec<Device> = (0..DRIVE_LETTERS)
         .filter(|bit| present & (1 << bit) != 0)
         .filter_map(|bit| device_of(char::from(b'A' + bit)))
-        .collect()
+        .collect();
+    found.extend(portable_devices());
+    found
+}
+
+fn portable_devices() -> impl Iterator<Item = Device> {
+    crate::portable::list_devices()
+        .into_iter()
+        .map(|(id, label)| Device {
+            path: crate::portable::device_place_path(&id),
+            label,
+            kind: DeviceKind::Portable,
+            source: id,
+            offline: false,
+        })
 }
 
 fn device_of(letter: char) -> Option<Device> {

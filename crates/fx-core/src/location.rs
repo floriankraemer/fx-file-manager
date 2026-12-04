@@ -16,15 +16,18 @@ pub enum ProviderKind {
     WebDav,
     S3,
     GoogleDrive,
+    /// A phone or camera in the Windows shell namespace. Needs no saved profile: the server id names the device.
+    Portable,
 }
 
 impl ProviderKind {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Sftp,
         Self::Ftp,
         Self::WebDav,
         Self::S3,
         Self::GoogleDrive,
+        Self::Portable,
     ];
 
     pub fn scheme(self) -> &'static str {
@@ -34,6 +37,7 @@ impl ProviderKind {
             Self::WebDav => "webdav",
             Self::S3 => "s3",
             Self::GoogleDrive => "gdrive",
+            Self::Portable => "wpd",
         }
     }
 
@@ -41,6 +45,8 @@ impl ProviderKind {
         Self::ALL.into_iter().find(|kind| kind.scheme() == scheme)
     }
 }
+
+const PORTABLE_URL_PREFIX: &str = "wpd://";
 
 /// Stable identifier of a configured server; safe to use as the host part of a URL.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -178,15 +184,21 @@ impl PartialEq<PathBuf> for Location {
     }
 }
 
+/// The sidebar and the folder tree carry places as paths, so the URL of a portable device, which is no
+/// real path, travels in one and is recognized here. Every other path is local.
 impl From<PathBuf> for Location {
     fn from(path: PathBuf) -> Self {
-        Self::Local(path)
+        let portable = path
+            .to_str()
+            .filter(|text| text.starts_with(PORTABLE_URL_PREFIX))
+            .and_then(|text| text.parse::<RemoteLocation>().ok());
+        portable.map_or(Self::Local(path), Self::Remote)
     }
 }
 
 impl From<&Path> for Location {
     fn from(path: &Path) -> Self {
-        Self::Local(path.to_path_buf())
+        path.to_path_buf().into()
     }
 }
 
