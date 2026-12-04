@@ -6,6 +6,9 @@ mod id3;
 pub use exif::{DateTime, ExifTags, read_exif};
 pub use id3::{Id3Tags, read_id3};
 
+#[cfg(test)]
+mod tests;
+
 use std::ffi::OsStr;
 use std::path::Path;
 

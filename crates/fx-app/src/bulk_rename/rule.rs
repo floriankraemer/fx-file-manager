@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::path::Path;
 
+pub(crate) use compiled::Subject;
 pub use compiled::{ChainError, ChainErrorKind, CompiledChain};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -153,8 +154,31 @@ pub struct Chain {
     pub steps: Vec<Step>,
 }
 
+/// Folder and file name of a path made of plain components, found without parsing it into components;
+/// that parse costs more than the rest of a name's planning.
+fn split_plain(path: &Path) -> Option<(&Path, &str)> {
+    let text = path.to_str()?;
+    let at = text
+        .bytes()
+        .rposition(|b| b == b'/' || (cfg!(windows) && b == b'\\'))?;
+    let (dir, name) = (&text[..at], &text[at + 1..]);
+    let plain = !dir.is_empty() && !dir.ends_with(':') && !matches!(name, "" | "." | "..");
+    plain.then(|| (Path::new(dir), name))
+}
+
 /// The last path component, lossy only for names that are not valid Unicode.
 pub(super) fn file_name(path: &Path) -> Cow<'_, str> {
-    path.file_name()
-        .map_or(Cow::Borrowed(""), |name| name.to_string_lossy())
+    if let Some((_, name)) = split_plain(path) {
+        return Cow::Borrowed(name);
+    }
+    let Some(name) = path.file_name() else {
+        return Cow::Borrowed("");
+    };
+    name.to_str()
+        .map_or_else(|| name.to_string_lossy(), Cow::Borrowed)
+}
+
+/// The containing folder, or an empty path when there is none.
+pub(super) fn parent_dir(path: &Path) -> &Path {
+    split_plain(path).map_or_else(|| path.parent().unwrap_or(Path::new("")), |(dir, _)| dir)
 }

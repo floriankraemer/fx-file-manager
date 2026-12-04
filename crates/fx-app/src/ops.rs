@@ -61,10 +61,7 @@ pub fn validate_name(name: &str) -> Result<(), NameError> {
         Err(NameError::Empty)
     } else if name == "." || name == ".." {
         Err(NameError::Dot)
-    } else if name
-        .chars()
-        .any(|c| c == '/' || (cfg!(windows) && c == '\\'))
-    {
+    } else if name.contains('/') || (cfg!(windows) && name.contains('\\')) {
         Err(NameError::Separator)
     } else {
         Ok(())
@@ -466,6 +463,9 @@ fn parents<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Vec<PathBuf> {
         .map(Path::to_path_buf)
         .collect()
 }
+
+#[cfg(test)]
+mod bulk_rename_tests;
 
 #[cfg(test)]
 mod tests {

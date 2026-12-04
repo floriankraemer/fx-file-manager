@@ -1,6 +1,9 @@
 use crate::bulk_rename::{Chain, Order, Step};
 use serde::{Deserialize, Deserializer, Serialize};
 
+#[cfg(test)]
+mod tests;
+
 /// A named chain saved by the user.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Preset {

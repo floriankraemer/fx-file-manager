@@ -1,7 +1,7 @@
 //! The planner: turns the items and a compiled chain into the preview and checks every new name before
 //! anything touches the disk.
 
-use super::rule::{CompiledChain, file_name};
+use super::rule::{CompiledChain, Subject, file_name, parent_dir};
 use super::template::ApplyError;
 use super::{Item, MetaCache, MetaNeeds};
 use crate::ops::{NameError, validate_name};
@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -187,22 +188,23 @@ pub fn plan(
         scratch: String::new(),
     };
     let mut outcomes: Vec<Outcome> = vec![(String::new(), Status::Unchanged); items.len()];
-    let mut arena = String::new();
+    let mut arena = Vec::new();
     let mut counter = 0u64;
     for group in group_by_folder(items) {
         if opts.restart_per_folder {
             counter = 0;
         }
-        let mut order = group.indices.clone();
-        sort_group(&mut order, items, opts.order, meta);
-        for &i in &order {
-            outcomes[i] = eval.item(&items[i], opts, counter);
-            counter += u64::from(outcomes[i].1 != Status::Skipped);
-        }
         let folder = Folder {
             items,
             indices: &group.indices,
         };
+        let parent = folder.parent_name();
+        let mut order = group.indices.clone();
+        sort_group(&mut order, items, opts.order, meta);
+        for &i in &order {
+            outcomes[i] = eval.item(&items[i], &parent, opts, counter);
+            counter += u64::from(outcomes[i].1 != Status::Skipped);
+        }
         folder.resolve_clashes(&mut outcomes, &mut arena, &exists);
     }
     let items = items
@@ -226,7 +228,7 @@ struct Evaluator<'a> {
 }
 
 impl Evaluator<'_> {
-    fn item(&mut self, item: &Item, opts: &PlanOptions, counter: u64) -> Outcome {
+    fn item(&mut self, item: &Item, parent: &str, opts: &PlanOptions, counter: u64) -> Outcome {
         let name = file_name(&item.path);
         if opts.is_skipped(item) {
             return (name.into_owned(), Status::Skipped);
@@ -235,8 +237,13 @@ impl Evaluator<'_> {
         if meta == Some(None) {
             return (name.into_owned(), Status::Pending);
         }
-        let applied = self.chain.apply_with(
-            item,
+        let subject = Subject {
+            name: &name,
+            parent,
+            is_dir: item.is_dir,
+        };
+        let applied = self.chain.apply_to(
+            &subject,
             counter,
             meta.flatten(),
             &mut self.buf,
@@ -267,11 +274,12 @@ struct Folder<'a> {
 }
 
 impl Folder<'_> {
+    fn parent_name(&self) -> Cow<'_, str> {
+        file_name(self.dir())
+    }
+
     fn dir(&self) -> &Path {
-        self.items[self.indices[0]]
-            .path
-            .parent()
-            .unwrap_or(Path::new(""))
+        parent_dir(&self.items[self.indices[0]].path)
     }
 
     /// Marks Duplicate (two items end up with the same folded name, or one takes the name of an item that
@@ -279,65 +287,156 @@ impl Folder<'_> {
     fn resolve_clashes(
         &self,
         outcomes: &mut [Outcome],
-        arena: &mut String,
+        arena: &mut Vec<u8>,
         exists: &impl Fn(&Path) -> bool,
     ) {
         arena.clear();
-        let mut finals = Vec::with_capacity(self.indices.len());
-        let mut sources = Vec::with_capacity(self.indices.len());
-        for &i in self.indices {
-            let (to_name, status) = &outcomes[i];
-            let original = file_name(&self.items[i].path);
-            let renamed = *status == Status::Ok;
-            let kept = if renamed || status.is_settled() {
-                to_name
-            } else {
-                &*original
-            };
-            finals.push(fold_into(arena, kept));
-            sources.push(if renamed {
-                fold_into(arena, &original)
-            } else {
-                0..0
-            });
-        }
-        let arena: &str = arena;
-        let mut count: HashMap<&str, u32> = HashMap::with_capacity(finals.len());
-        for range in &finals {
-            *count.entry(&arena[range.clone()]).or_default() += 1;
-        }
-        let renamed: HashSet<&str> = sources
-            .iter()
-            .filter(|r| !r.is_empty())
-            .map(|r| &arena[r.clone()])
-            .collect();
+        let (finals, sources) = self.fold_names(outcomes, arena);
+        let arena: &[u8] = arena;
+        let claims = Claims::new(arena, &finals, &sources);
+        let mut probe = TargetProbe::new(self.dir());
         for (k, &i) in self.indices.iter().enumerate() {
             if outcomes[i].1 != Status::Ok {
                 continue;
             }
             let target = &arena[finals[k].clone()];
-            let source = &arena[sources[k].clone()];
-            outcomes[i].1 = if count[target] > 1 {
+            let claim = claims.of(target);
+            let moved = target != &arena[sources[k].clone()] && !claim.vacated;
+            outcomes[i].1 = if claim.kept > 1 {
                 Status::Duplicate
-            } else if target != source
-                && !renamed.contains(target)
-                && exists(&self.dir().join(&outcomes[i].0))
-            {
+            } else if moved && exists(&probe.path(&outcomes[i].0)) {
                 Status::Exists
             } else {
                 Status::Ok
             };
         }
     }
+
+    /// Where each item's final name and, if it is renamed, its current name sit in `arena`.
+    fn fold_names(
+        &self,
+        outcomes: &[Outcome],
+        arena: &mut Vec<u8>,
+    ) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
+        let mut finals = Vec::with_capacity(self.indices.len());
+        let mut sources = Vec::with_capacity(self.indices.len());
+        for &i in self.indices {
+            let (to_name, status) = &outcomes[i];
+            let renamed = *status == Status::Ok;
+            let original = (!status.is_settled()).then(|| file_name(&self.items[i].path));
+            let kept = match &original {
+                Some(name) if !renamed => &**name,
+                _ => to_name.as_str(),
+            };
+            finals.push(fold_into(arena, kept));
+            sources.push(
+                original
+                    .filter(|_| renamed)
+                    .map_or(0..0, |name| fold_into(arena, &name)),
+            );
+        }
+        (finals, sources)
+    }
+}
+
+/// One text buffer reused for every target of a folder, so asking the disk costs no allocation here.
+/// A folder whose path is not valid Unicode falls back to `join`.
+struct TargetProbe<'a> {
+    dir: &'a Path,
+    text: Option<(String, usize)>,
+}
+
+impl<'a> TargetProbe<'a> {
+    fn new(dir: &'a Path) -> Self {
+        let text = dir.to_str().map(|dir| {
+            let mut buf = dir.to_owned();
+            if !buf.is_empty() && !buf.ends_with(std::path::is_separator) {
+                buf.push(std::path::MAIN_SEPARATOR);
+            }
+            let base = buf.len();
+            (buf, base)
+        });
+        Self { dir, text }
+    }
+
+    fn path(&mut self, name: &str) -> Cow<'_, Path> {
+        let Some((buf, base)) = &mut self.text else {
+            return Cow::Owned(self.dir.join(name));
+        };
+        buf.truncate(*base);
+        buf.push_str(name);
+        Cow::Borrowed(Path::new(buf.as_str()))
+    }
+}
+
+#[derive(Default)]
+struct Claim {
+    /// Items that end up with this folded name.
+    kept: u32,
+    /// An item that is renamed away from this name.
+    vacated: bool,
+}
+
+/// Multiplicative hash for short names. The keys are the user's own file names, so SipHash's flooding
+/// resistance buys nothing here.
+#[derive(Default)]
+struct NameHasher(u64);
+
+impl Hasher for NameHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut word = [0u8; 8];
+            word[..chunk.len()].copy_from_slice(chunk);
+            self.0 = (self.0.rotate_left(5) ^ u64::from_le_bytes(word))
+                .wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// One table for both questions asked of a target name, so each item costs a single hash lookup.
+struct Claims<'a>(HashMap<&'a [u8], Claim, BuildHasherDefault<NameHasher>>);
+
+impl<'a> Claims<'a> {
+    fn new(arena: &'a [u8], finals: &[Range<usize>], sources: &[Range<usize>]) -> Self {
+        let mut table = HashMap::with_capacity_and_hasher(
+            finals.len() + sources.len(),
+            BuildHasherDefault::default(),
+        );
+        for range in finals {
+            table
+                .entry(&arena[range.clone()])
+                .or_insert_with(Claim::default)
+                .kept += 1;
+        }
+        for range in sources.iter().filter(|r| !r.is_empty()) {
+            table
+                .entry(&arena[range.clone()])
+                .or_insert_with(Claim::default)
+                .vacated = true;
+        }
+        Self(table)
+    }
+
+    fn of(&self, name: &[u8]) -> &Claim {
+        &self.0[name]
+    }
 }
 
 /// Appends the Unicode-lowercased `text` to `arena` and returns where it went.
-fn fold_into(arena: &mut String, text: &str) -> Range<usize> {
+fn fold_into(arena: &mut Vec<u8>, text: &str) -> Range<usize> {
     let start = arena.len();
     if text.is_ascii() {
-        arena.extend(text.bytes().map(|b| char::from(b.to_ascii_lowercase())));
+        arena.extend_from_slice(text.as_bytes());
+        arena[start..].make_ascii_lowercase();
     } else {
-        arena.extend(text.chars().flat_map(char::to_lowercase));
+        let mut buf = [0u8; 4];
+        for c in text.chars().flat_map(char::to_lowercase) {
+            arena.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+        }
     }
     start..arena.len()
 }
@@ -352,7 +451,7 @@ fn group_by_folder(items: &[Item]) -> Vec<Group> {
     let mut groups: Vec<(&Path, Group)> = Vec::new();
     let mut slots: HashMap<&Path, usize> = HashMap::new();
     for (i, item) in items.iter().enumerate() {
-        let dir = item.path.parent().unwrap_or(Path::new(""));
+        let dir = parent_dir(&item.path);
         if let Some(last) = groups.last_mut().filter(|(d, _)| *d == dir) {
             last.1.indices.push(i);
             continue;

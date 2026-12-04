@@ -8,7 +8,7 @@ use crate::format::extension;
 use crate::tr;
 use regex::{Captures, Regex, RegexBuilder};
 use std::borrow::Cow;
-use std::fmt::{self, Write};
+use std::fmt;
 use std::ops::Range;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,6 +49,8 @@ impl From<TemplateError> for ChainErrorKind {
 enum Matcher {
     Nothing,
     Literal(String),
+    /// Lowercase ASCII needle, matched case-insensitively without the regex engine.
+    AsciiFold(Vec<u8>),
     Regex(Regex),
 }
 
@@ -128,25 +130,51 @@ impl CompiledChain {
     ) -> Result<(), ApplyError> {
         let name = file_name(&item.path);
         let parent = item.path.parent().map_or(Cow::Borrowed(""), file_name);
-        let (stem, ext) = if item.is_dir {
-            (&*name, "")
+        let subject = Subject {
+            name: &name,
+            parent: &parent,
+            is_dir: item.is_dir,
+        };
+        self.apply_to(&subject, counter, meta, out, scratch)
+    }
+
+    /// Like [`Self::apply_with`] for a caller that already holds the names, so a folder's items share
+    /// one parent name and no path is parsed per item.
+    pub(crate) fn apply_to(
+        &self,
+        subject: &Subject<'_>,
+        counter: u64,
+        meta: Option<&Meta>,
+        out: &mut String,
+        scratch: &mut String,
+    ) -> Result<(), ApplyError> {
+        let name = subject.name;
+        let (stem, ext) = if subject.is_dir {
+            (name, "")
         } else {
-            split_stem(&name)
+            split_stem(name)
         };
         let ctx = Ctx {
             name: stem,
             ext: ext.strip_prefix('.').unwrap_or(ext),
-            parent: &parent,
-            is_dir: item.is_dir,
+            parent: subject.parent,
+            is_dir: subject.is_dir,
             counter,
             meta,
         };
         out.clear();
-        out.push_str(&name);
+        out.push_str(name);
         self.steps
             .iter()
             .try_for_each(|step| step.run(&ctx, out, scratch))
     }
+}
+
+/// An item as the chain sees it: its file name, its folder's name and whether it is a folder.
+pub(crate) struct Subject<'a> {
+    pub name: &'a str,
+    pub parent: &'a str,
+    pub is_dir: bool,
 }
 
 /// The name without its extension and the extension with its dot.
@@ -171,6 +199,9 @@ impl Matcher {
         }
         if !regex && case_sensitive {
             return Ok(Self::Literal(find.to_owned()));
+        }
+        if !regex && find.is_ascii() {
+            return Ok(Self::AsciiFold(find.to_ascii_lowercase().into_bytes()));
         }
         let pattern = if regex {
             Cow::Borrowed(find)
@@ -209,6 +240,7 @@ impl Replace {
         match &self.matcher {
             Matcher::Nothing => {}
             Matcher::Literal(find) => self.literal(&mut splice, find, ctx, out)?,
+            Matcher::AsciiFold(needle) => self.ascii_fold(&mut splice, needle, ctx, out)?,
             Matcher::Regex(re) if self.with.uses_groups() => {
                 self.captures(&mut splice, re, ctx, out)?;
             }
@@ -227,6 +259,26 @@ impl Replace {
     ) -> Result<(), ApplyError> {
         for (start, found) in splice.part.match_indices(find) {
             splice.hit(&self.with, ctx, start..start + found.len(), None, out)?;
+            if self.first_only {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn ascii_fold(
+        &self,
+        splice: &mut Splice<'_>,
+        needle: &[u8],
+        ctx: &Ctx<'_>,
+        out: &mut String,
+    ) -> Result<(), ApplyError> {
+        let bytes = splice.part.as_bytes();
+        let mut from = 0;
+        while let Some(offset) = find_ascii_fold(&bytes[from..], needle) {
+            let start = from + offset;
+            from = start + needle.len();
+            splice.hit(&self.with, ctx, start..from, None, out)?;
             if self.first_only {
                 break;
             }
@@ -266,6 +318,13 @@ impl Replace {
         }
         Ok(())
     }
+}
+
+/// Matches start and end on character boundaries because the needle is ASCII.
+fn find_ascii_fold(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window.eq_ignore_ascii_case(needle))
 }
 
 /// Copies the text between matches and writes the replacement for each match.
@@ -396,9 +455,7 @@ impl Compiled {
             return;
         };
         let value = start.saturating_add(ctx.counter.saturating_mul(*step));
-        let write_value = |out: &mut String| {
-            let _ = write!(out, "{value:0digits$}");
-        };
+        let write_value = |out: &mut String| push_padded(out, value, *digits);
         match mode {
             NumberMode::Start => {
                 write_value(out);
@@ -413,6 +470,24 @@ impl Compiled {
             NumberMode::ReplaceName => write_value(out),
         }
     }
+}
+
+/// `value` in decimal, zero-padded to `width`; formatting machinery is far slower than this per item.
+fn push_padded(out: &mut String, value: u64, width: usize) {
+    let mut digits = [b'0'; 20];
+    let mut at = digits.len();
+    let mut rest = value;
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (rest % 10) as u8;
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    let used = digits.len() - at;
+    out.extend(std::iter::repeat_n('0', width.saturating_sub(used)));
+    out.extend(digits[at..].iter().map(|&d| char::from(d)));
 }
 
 fn insert(
