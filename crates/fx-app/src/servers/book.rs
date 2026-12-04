@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Recent servers kept, whatever their type.
 pub const RECENT_SERVERS_MAX: usize = 5;
@@ -16,6 +17,9 @@ pub struct RecentServer {
     pub server: ServerId,
     /// Where the server was last browsed, for reopening there.
     pub folder: RemotePath,
+    /// Seconds since the Unix epoch of the last visit; 0 in files from before this was recorded.
+    #[serde(default)]
+    pub opened: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,8 +78,10 @@ impl ServerBook {
 
     /// Moves `server` to the front of the recents with its folder. False if nothing changed.
     pub fn remember(&mut self, server: &ServerId, folder: &RemotePath) -> bool {
-        let known = self.recent.first();
-        if known.is_some_and(|recent| recent.server == *server && recent.folder == *folder) {
+        let opened = now_secs();
+        let known = self.recent.first_mut();
+        if let Some(recent) = known.filter(|r| r.server == *server && r.folder == *folder) {
+            recent.opened = opened;
             return false;
         }
         self.recent.retain(|recent| recent.server != *server);
@@ -84,9 +90,20 @@ impl ServerBook {
             RecentServer {
                 server: server.clone(),
                 folder: folder.clone(),
+                opened,
             },
         );
         self.recent.truncate(RECENT_SERVERS_MAX);
+        true
+    }
+
+    /// Moves the profile at `from` to `to`. False if nothing moved.
+    pub fn move_server(&mut self, from: usize, to: usize) -> bool {
+        if from == to || from >= self.servers.len() || to >= self.servers.len() {
+            return false;
+        }
+        let profile = self.servers.remove(from);
+        self.servers.insert(to, profile);
         true
     }
 
@@ -113,6 +130,12 @@ impl ServerBook {
         }
         ServerId::new(&candidate).expect("a slug holds only characters a server id allows")
     }
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 fn slugify(name: &str) -> String {
