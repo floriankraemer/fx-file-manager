@@ -199,3 +199,217 @@ fn connect_error(location: &RemoteLocation, e: &FsError) -> String {
         _ => format!("cannot connect to `{}`: {e}", location.server),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fx_core::{ByteRange, Caps, FsResult, FsWriter, RemoveMode, Stat};
+    use std::collections::HashMap;
+    use std::io::Read;
+    use std::path::PathBuf;
+
+    type Tree = HashMap<&'static str, Vec<(&'static str, EntryKind)>>;
+
+    struct FakeFs(Tree);
+
+    impl FileSystem for FakeFs {
+        fn caps(&self) -> Caps {
+            Caps::NONE
+        }
+
+        fn list(&self, path: &RemotePath) -> FsResult<fx_core::Listing> {
+            let entries = self
+                .0
+                .get(path.to_string().as_str())
+                .ok_or(FsError::NotFound)?;
+            let mut listing = fx_core::Listing::default();
+            for (name, kind) in entries {
+                listing.push(name.as_ref(), *kind, false, 0)?;
+            }
+            Ok(listing)
+        }
+
+        fn stat(&self, _: &RemotePath) -> FsResult<Stat> {
+            Err(FsError::Unsupported)
+        }
+
+        fn open_read(&self, _: &RemotePath, _: ByteRange) -> FsResult<Box<dyn Read + Send>> {
+            Err(FsError::Unsupported)
+        }
+
+        fn create_new(&self, _: &RemotePath, _: Option<u64>) -> FsResult<Box<dyn FsWriter>> {
+            Err(FsError::Unsupported)
+        }
+
+        fn mkdir(&self, _: &RemotePath) -> FsResult<()> {
+            Err(FsError::Unsupported)
+        }
+
+        fn rename(&self, _: &RemotePath, _: &RemotePath) -> FsResult<()> {
+            Err(FsError::Unsupported)
+        }
+
+        fn remove(&self, _: &RemotePath, _: RemoveMode) -> FsResult<()> {
+            Err(FsError::Unsupported)
+        }
+    }
+
+    fn walk_all(tree: Tree, root: &str) -> (Result<WalkStats, FsError>, Vec<String>) {
+        let mut seen = Vec::new();
+        let result = walk_fs(
+            &FakeFs(tree),
+            &RemotePath::new(root).unwrap(),
+            &mut |path, _| seen.push(path.to_string()),
+        );
+        seen.sort();
+        (result, seen)
+    }
+
+    #[test]
+    fn walk_counts_every_kind_and_visits_nested_folders() {
+        let tree = Tree::from([
+            (
+                "/",
+                vec![
+                    ("a", EntryKind::File),
+                    ("d", EntryKind::Dir),
+                    ("l", EntryKind::Symlink),
+                    ("o", EntryKind::Other),
+                ],
+            ),
+            ("/d", vec![("e", EntryKind::Dir), ("b", EntryKind::File)]),
+            ("/d/e", vec![("c", EntryKind::File)]),
+        ]);
+        let (stats, seen) = walk_all(tree, "/");
+        let stats = stats.unwrap();
+        assert_eq!(
+            (
+                stats.files,
+                stats.dirs,
+                stats.symlinks,
+                stats.others,
+                stats.errors
+            ),
+            (3, 2, 1, 1, 0)
+        );
+        assert_eq!(seen, ["/a", "/d", "/d/b", "/d/e", "/d/e/c", "/l", "/o"]);
+    }
+
+    #[test]
+    fn walk_does_not_descend_into_symlinks() {
+        let tree = Tree::from([
+            ("/", vec![("l", EntryKind::Symlink)]),
+            ("/l", vec![("x", EntryKind::File)]),
+        ]);
+        let (stats, seen) = walk_all(tree, "/");
+        assert_eq!(stats.unwrap().files, 0);
+        assert_eq!(seen, ["/l"]);
+    }
+
+    #[test]
+    fn a_failing_root_is_an_error() {
+        let (result, seen) = walk_all(Tree::new(), "/missing");
+        assert!(matches!(result, Err(FsError::NotFound)));
+        assert!(seen.is_empty());
+    }
+
+    #[test]
+    fn an_unreadable_subfolder_is_counted_and_the_rest_still_walked() {
+        let tree = Tree::from([
+            ("/", vec![("bad", EntryKind::Dir), ("ok", EntryKind::Dir)]),
+            ("/ok", vec![("f", EntryKind::File)]),
+        ]);
+        let (stats, seen) = walk_all(tree, "/");
+        let stats = stats.unwrap();
+        assert_eq!((stats.files, stats.dirs, stats.errors), (1, 2, 1));
+        assert!(seen.contains(&"/ok/f".to_owned()));
+    }
+
+    #[test]
+    fn an_entry_name_that_cannot_be_a_child_is_counted_as_an_error() {
+        let tree = Tree::from([("/", vec![("..", EntryKind::File), ("f", EntryKind::File)])]);
+        let (stats, seen) = walk_all(tree, "/");
+        let stats = stats.unwrap();
+        assert_eq!((stats.files, stats.errors), (1, 1));
+        assert_eq!(seen, ["/f"]);
+    }
+
+    #[test]
+    fn fmt_counts_hides_empty_optional_counts() {
+        let stats = WalkStats {
+            files: 1,
+            dirs: 2,
+            ..WalkStats::default()
+        };
+        assert_eq!(fmt_counts(&stats), "1 file, 2 dirs, 0 symlinks");
+        let stats = WalkStats {
+            files: 0,
+            dirs: 1,
+            symlinks: 1,
+            others: 1,
+            errors: 3,
+        };
+        assert_eq!(
+            fmt_counts(&stats),
+            "0 files, 1 dir, 1 symlink, 1 other, 3 errors"
+        );
+    }
+
+    #[test]
+    fn parse_reads_server_urls_and_leaves_local_paths() {
+        let remote = parse(Path::new("sftp://prod/srv/x")).unwrap().unwrap();
+        assert_eq!(remote.server.to_string(), "prod");
+        assert_eq!(remote.path.to_string(), "/srv/x");
+        assert!(parse(Path::new("/usr/bin")).unwrap().is_none());
+        assert!(parse(Path::new("relative/dir")).unwrap().is_none());
+        assert!(parse(Path::new("sftp//no-scheme")).unwrap().is_none());
+    }
+
+    #[test]
+    fn parse_rejects_a_malformed_url_of_a_known_scheme() {
+        assert!(parse(Path::new("sftp://prod/a/../../b")).is_err());
+        assert!(parse(Path::new("sftp://")).is_err());
+    }
+
+    #[test]
+    fn local_only_commands_reject_server_locations_by_name() {
+        let local = PathBuf::from("/tmp");
+        assert!(reject("find", &[&local]).is_ok());
+        let remote = PathBuf::from("ftp://box/pub");
+        let err = reject("find", &[&local, &remote]).unwrap_err().to_string();
+        assert!(
+            err.contains("fx find") && err.contains("ftp://box/pub"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn connect_errors_name_the_server_and_a_missing_feature() {
+        let location = parse(Path::new("sftp://prod/")).unwrap().unwrap();
+        assert!(connect_error(&location, &FsError::Unsupported).contains("sftp:// support"));
+        let text = connect_error(&location, &FsError::Auth("bad".into()));
+        assert!(text.contains("cannot connect to `prod`"), "{text}");
+    }
+
+    #[test]
+    fn a_server_of_another_scheme_is_refused() {
+        let location = parse(Path::new("sftp://prod/")).unwrap().unwrap();
+        assert!(check_scheme(&location, ProviderKind::Sftp).is_ok());
+        let err = check_scheme(&location, ProviderKind::Ftp).unwrap_err();
+        assert_eq!(err, "server `prod` is a ftp:// server, not sftp://");
+    }
+
+    #[test]
+    fn unknown_server_lists_the_known_ones() {
+        let location = parse(Path::new("sftp://nope/")).unwrap().unwrap();
+        let text = unknown_server(
+            &location,
+            &ServerBook::default(),
+            Path::new("/c/servers.toml"),
+        );
+        assert_eq!(
+            text,
+            "unknown server `nope` in /c/servers.toml (known: none saved)"
+        );
+    }
+}
