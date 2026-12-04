@@ -126,7 +126,7 @@ pub fn show(
             explorer,
             view: &view,
             tab,
-            folder: tab.path(),
+            folder: tab.folder_path(),
             single_click: settings.list_single_click,
             can_paste,
         },

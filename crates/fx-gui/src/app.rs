@@ -177,7 +177,8 @@ impl App {
     /// Asks first when the settings or `permanent` require it, otherwise deletes right away.
     fn delete(&mut self, index: usize, paths: Vec<PathBuf>, permanent: bool) {
         let settings = self.explorer.settings();
-        let permanent = permanent || !settings.use_trash;
+        let permanent =
+            permanent || !settings.use_trash || self.explorer.must_delete_permanently(&paths);
         if permanent || settings.confirm_delete {
             let dialog = Dialog::delete_paths(paths, permanent);
             self.open_dialog(index, dialog);
