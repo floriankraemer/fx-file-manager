@@ -12,10 +12,22 @@ fn tree() -> tempfile::TempDir {
     fs::create_dir_all(root.join("A/c")).unwrap();
     fs::write(root.join("A/b.txt"), b"").unwrap();
     fs::write(root.join("A/c/d.txt"), b"").unwrap();
-    fs::write(root.join("A/.hid"), b"").unwrap();
+    write_hidden(&root.join("A/.hid"));
     fs::write(root.join("f.txt"), b"").unwrap();
     dir
 }
+
+/// A dot name is hidden on Unix; Windows also needs the hidden attribute.
+fn write_hidden(path: &Path) {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::attributes(&mut options, FILE_ATTRIBUTE_HIDDEN);
+    options.open(path).unwrap();
+}
+
+#[cfg(windows)]
+const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
 
 fn item(root: &Path, rel: &str, is_dir: bool) -> Item {
     Item {
@@ -70,7 +82,6 @@ fn the_filter_keeps_files_or_folders() {
     assert_eq!(rel(dir.path(), &folders), ["A", "A/c"]);
 }
 
-#[cfg(unix)]
 #[test]
 fn hidden_entries_are_listed_only_when_shown() {
     let dir = tree();
