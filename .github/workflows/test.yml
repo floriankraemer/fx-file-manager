@@ -40,6 +40,15 @@ jobs:
         run: cargo test -p fx-gui system_clipboard -- --ignored
       - run: cargo run --release -p fx-cli -- . --quiet
 
+  remote:
+    name: remote providers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: make test-remote
+
   coupling:
     name: coupling
     runs-on: ubuntu-latest

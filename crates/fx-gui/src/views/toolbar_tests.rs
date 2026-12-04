@@ -4,7 +4,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use fx_app::{LoadState, tr};
 use std::fs;
-use std::path::MAIN_SEPARATOR;
+use std::path::{MAIN_SEPARATOR, PathBuf};
 use std::time::{Duration, Instant};
 
 struct Bar {
@@ -31,7 +31,7 @@ const KEYS: [Key; 5] = [
 
 fn frame(ui: &mut Ui, bar: &mut Bar) {
     bar.explorer.poll();
-    show(ui, &mut bar.explorer, &mut bar.path_edit);
+    show(ui, &mut bar.explorer, &mut bar.path_edit, &mut Vec::new());
     for key in KEYS {
         if ui.input(|i| i.key_pressed(key)) {
             bar.leaked.push(key);

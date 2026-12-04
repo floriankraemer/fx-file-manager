@@ -10,9 +10,10 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
         return search::status(ui, search, actions);
     }
     let tab = explorer.active();
+    let remote = explorer.remote_status(tab);
     let LoadState::Loaded(view) = tab.state() else {
         ui.horizontal(|ui| {
-            ui.label(" ");
+            ui.colored_label(theme::dim(), remote.as_deref().unwrap_or(" "));
             if explorer.busy() {
                 ui.spinner();
             }
@@ -31,19 +32,18 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
         .map(|&(n, key)| tn(key, n as u64, &[]))
         .collect::<Vec<_>>()
         .join(" · ");
-        ui.colored_label(
-            theme::dim(),
-            tr(
-                "status.summary",
-                &[
-                    ("items", &tn("status.items", tab.order().len() as u64, &[])),
-                    ("counts", &counts),
-                    ("size", &format_size(view.total_file_bytes)),
-                    ("storage", &view.storage.to_string()),
-                    ("time", &format_millis(view.elapsed)),
-                ],
-            ),
+        let summary = tr(
+            "status.summary",
+            &[
+                ("items", &tn("status.items", tab.order().len() as u64, &[])),
+                ("counts", &counts),
+                ("size", &format_size(view.total_file_bytes)),
+                ("storage", &view.storage.to_string()),
+                ("time", &format_millis(view.elapsed)),
+            ],
         );
+        let text = remote.map_or(summary.clone(), |remote| format!("{summary} · {remote}"));
+        ui.colored_label(theme::dim(), text);
         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
             if explorer.busy() {
                 ui.spinner();

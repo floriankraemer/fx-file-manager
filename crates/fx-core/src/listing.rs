@@ -1,5 +1,6 @@
 //! Domain: a directory listing whose names live in one byte arena.
 
+use crate::cloud::CloudStatus;
 use std::ffi::OsStr;
 use std::fs::Metadata;
 use std::io;
@@ -40,6 +41,8 @@ pub struct Entry {
     pub hidden: bool,
     /// Inode number; the file id on Windows; 0 if unknown.
     pub inode: u64,
+    /// Sync-provider state of a Windows file; `None` for plain files and on other systems.
+    pub cloud: Option<CloudStatus>,
 }
 
 /// Names are encoded OsStr bytes (WTF-8 on Windows), concatenated without separators.
@@ -47,6 +50,8 @@ pub struct Entry {
 pub struct Listing {
     names: Vec<u8>,
     pub entries: Vec<Entry>,
+    /// Some entry is a sync-provider placeholder.
+    pub has_cloud: bool,
 }
 
 impl Listing {
@@ -83,6 +88,7 @@ impl Listing {
             created: None,
             hidden,
             inode,
+            cloud: None,
         });
         Ok(())
     }
@@ -96,6 +102,11 @@ impl Listing {
         // SAFETY: the arena only receives bytes from `OsStr::as_encoded_bytes`
         // or `push_wtf8_from_utf16`, both valid `OsStr` encodings, sliced on entry bounds.
         unsafe { OsStr::from_encoded_bytes_unchecked(self.name_bytes(e)) }
+    }
+
+    /// Explorer order (folders first, natural names) for listings built by providers.
+    pub fn sort_explorer_order(&mut self) {
+        crate::sort::sort(self);
     }
 
     pub fn len(&self) -> usize {

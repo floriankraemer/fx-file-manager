@@ -1,8 +1,8 @@
 //! Named, colored groups of adjacent tabs, as in Firefox.
 
+use fx_core::Location;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::path::PathBuf;
 
 /// The nine colors a group can have.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,7 +51,7 @@ pub struct SavedGroup {
     pub name: String,
     #[serde(deserialize_with = "or_default")]
     pub color: GroupColor,
-    pub tabs: Vec<PathBuf>,
+    pub tabs: Vec<Location>,
 }
 
 /// For hand-editable files: a value that does not parse becomes the default instead of failing the file.

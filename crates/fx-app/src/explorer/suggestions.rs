@@ -8,7 +8,9 @@ use crate::path_input::{
 };
 use crate::probe::timed;
 use crate::tree::is_folder;
-use fx_core::{ArchiveFormat, ArchiveLimits, Entry, EntryKind, ListOptions, Listing, list_dir};
+use fx_core::{
+    ArchiveFormat, ArchiveLimits, Entry, EntryKind, ListOptions, Listing, Location, list_dir,
+};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -82,12 +84,15 @@ impl Explorer {
     /// Navigates to the path typed into the path bar, relative text counting from the active folder.
     /// Empty text is ignored.
     pub fn navigate_input(&mut self, typed: &str) {
+        if let Ok(remote @ Location::Remote(_)) = Location::parse(typed) {
+            return self.navigate(remote);
+        }
         if let Some(path) = typed_path(typed, self.active().path()) {
             self.navigate(path);
         }
     }
 
-    pub(super) fn record_recent(&mut self, folder: PathBuf) {
+    pub(super) fn record_recent(&mut self, folder: impl Into<Location>) {
         if self.state.remember_folder(folder) {
             self.session_dirty = true;
             self.suggest.answer = None;
@@ -96,7 +101,7 @@ impl Explorer {
 
     fn suggest_for(&mut self, query: &Query) -> PathSuggestions {
         let Some(typed) = &query.typed else {
-            let rows = recent_rows(&self.state.recent, &query.current);
+            let rows = recent_rows(&self.state.recent_local(), &query.current);
             if rows.is_empty() {
                 return self.suggest_in(query.current.clone(), "", query.show_hidden);
             }
@@ -115,7 +120,13 @@ impl Explorer {
         let folders = self.suggest.folders.get(&parent).and_then(Option::as_ref);
         let loading = folders.is_none();
         let rows = folders.map_or_else(Vec::new, |folders| {
-            rank(&parent, folders, leaf, show_hidden, &self.state.recent)
+            rank(
+                &parent,
+                folders,
+                leaf,
+                show_hidden,
+                &self.state.recent_local(),
+            )
         });
         PathSuggestions {
             caption: SuggestionCaption::FolderIn(parent),

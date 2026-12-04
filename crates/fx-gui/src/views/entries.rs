@@ -6,8 +6,8 @@ use crate::action::Action;
 use crate::command::{Command, hint};
 use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{self, Modifiers, Sense, Ui};
-use fx_app::{DirView, Explorer, Tab, archive_folder_name, t, tr};
-use fx_core::EntryKind;
+use fx_app::{Caps, DirView, Explorer, Tab, archive_folder_name, t, tr};
+use fx_core::{CloudPin, EntryKind};
 use std::path::{Path, PathBuf};
 
 /// What the user did to the entries this frame; applied once rendering is done.
@@ -31,6 +31,10 @@ pub(super) struct EntryContext<'a> {
     pub(super) can_paste: bool,
 }
 
+fn entry_at(ctx: &EntryContext, name: &str) -> PathBuf {
+    fx_app::entry_path(ctx.folder, std::ffi::OsStr::new(name))
+}
+
 /// Wires one entry's response: context menu, drop onto folders, clicks.
 pub(super) fn respond(
     resp: &egui::Response,
@@ -52,7 +56,8 @@ pub(super) fn respond(
         } else {
             vec![row]
         };
-        let read_only = ctx.explorer.active_archive().is_some();
+        let caps = ctx.explorer.active_caps();
+        let read_only = ctx.explorer.active_archive().is_some() || !caps.writable;
         let is_archive = ctx.explorer.is_archive_row(row);
         let extract_folder = match ctx.explorer.active_archive() {
             Some(archive) => Some(folder_label(archive)),
@@ -64,7 +69,7 @@ pub(super) fn respond(
             is_archive,
             extract_folder,
             zip_name: (!read_only).then(|| ctx.explorer.quick_zip_name(&rows)),
-            bookmarked: is_dir && ctx.explorer.is_bookmarked(&ctx.folder.join(name)),
+            bookmarked: is_dir && ctx.explorer.is_bookmarked(&entry_at(ctx, name)),
             selected: if is_selected {
                 ctx.tab.selection_len()
             } else {
@@ -72,12 +77,14 @@ pub(super) fn respond(
             },
             can_paste: ctx.can_paste,
             read_only,
+            caps,
+            cloud: cfg!(windows) && ctx.explorer.rows_have_cloud(&rows),
         };
         row_menu(ui, &menu, actions);
     });
     if is_dir
         && dnd::recording(&resp.ctx)
-        && let Some(drop) = drop_on_folder(resp, ctx.folder.join(name))
+        && let Some(drop) = drop_on_folder(resp, entry_at(ctx, name))
     {
         out.drop = Some(drop);
     }
@@ -194,11 +201,14 @@ struct RowMenu {
     can_paste: bool,
     /// Inside an archive, where nothing can be changed.
     read_only: bool,
+    caps: Caps,
     /// The clicked entry is a file that opens as an archive.
     is_archive: bool,
     /// The folder "Extract to" would create; `None` when there is nothing to extract.
     extract_folder: Option<String>,
     zip_name: Option<String>,
+    /// Windows only: the selection holds a cloud placeholder.
+    cloud: bool,
 }
 
 fn folder_label(archive: &Path) -> String {
@@ -218,9 +228,23 @@ fn row_menu(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     if menu::item(ui, t("cmd.copy_path"), "", true) {
         actions.push(Action::CopyPath);
     }
-    if !menu.read_only {
+    if menu.cloud {
+        cloud_items(ui, actions);
+    }
+    if !menu.read_only && menu.caps.open_with {
         properties_item(ui, actions);
     }
+}
+
+fn cloud_items(ui: &mut Ui, actions: &mut Vec<Action>) {
+    menu::submenu(ui, t("cloud.menu"), |ui| {
+        if menu::item(ui, t("cloud.keep"), "", true) {
+            actions.push(Action::CloudPin(CloudPin::Keep));
+        }
+        if menu::item(ui, t("cloud.free_up"), "", true) {
+            actions.push(Action::CloudPin(CloudPin::FreeUp));
+        }
+    });
 }
 
 fn change_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
@@ -228,12 +252,18 @@ fn change_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
         ui,
         t("cmd.rename"),
         &hint(Command::Rename),
-        menu.selected == 1,
+        menu.selected == 1 && menu.caps.rename,
     ) {
         actions.push(Action::Rename);
     }
-    if menu::item(ui, t("cmd.delete"), &hint(Command::Delete), true) {
-        actions.push(Action::Delete { permanent: false });
+    let permanent = !menu.caps.trash;
+    let label = if permanent {
+        t("button.delete_permanently")
+    } else {
+        t("cmd.delete")
+    };
+    if menu::item(ui, label, &hint(Command::Delete), true) {
+        actions.push(Action::Delete { permanent });
     }
 }
 
@@ -252,7 +282,8 @@ fn open_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     if enterable && menu::item(ui, t("cmd.open_new_tab"), "", true) {
         actions.push(Action::OpenInNewTab(menu.row));
     }
-    if !menu.is_dir && !menu.read_only && menu::item(ui, t("cmd.open_with"), "", true) {
+    let can_open_with = !menu.is_dir && !menu.read_only && menu.caps.open_with;
+    if can_open_with && menu::item(ui, t("cmd.open_with"), "", true) {
         actions.push(Action::OpenWith(menu.row));
     }
     if menu.is_archive && menu::item(ui, t("cmd.open_system"), "", true) {
@@ -316,7 +347,7 @@ fn clipboard_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     } else {
         "cmd.add_bookmark"
     };
-    if menu::item(ui, t(bookmark), "", true) {
+    if menu.caps.open_with && menu::item(ui, t(bookmark), "", true) {
         actions.push(Action::ToggleBookmark(menu.row));
     }
 }
@@ -332,6 +363,7 @@ fn background_menu(ui: &mut Ui, menu: &BackgroundMenu, actions: &mut Vec<Action>
     if menu::item(ui, t("cmd.select_all"), &hint(Command::SelectAll), true) {
         actions.push(Action::SelectAll);
     }
+    connect_item(ui, actions);
     ui.separator();
     if menu::check(ui, t("settings.show_hidden"), menu.show_hidden) {
         actions.push(Action::SetShowHidden(!menu.show_hidden));
@@ -341,6 +373,16 @@ fn background_menu(ui: &mut Ui, menu: &BackgroundMenu, actions: &mut Vec<Action>
         actions.push(Action::OpenSettings);
     }
 }
+
+#[cfg(windows)]
+fn connect_item(ui: &mut Ui, actions: &mut Vec<Action>) {
+    if menu::item(ui, t("cmd.connect_network_folder"), "", true) {
+        actions.push(Action::ConnectNetworkFolder);
+    }
+}
+
+#[cfg(not(windows))]
+fn connect_item(_ui: &mut Ui, _actions: &mut Vec<Action>) {}
 
 fn create_items(ui: &mut Ui, can_paste: bool, actions: &mut Vec<Action>) {
     if menu::item(ui, t("cmd.new_folder"), &hint(Command::NewFolder), true) {

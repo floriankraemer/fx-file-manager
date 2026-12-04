@@ -23,6 +23,8 @@ pub enum Action {
     /// Rename the folder at this path, e.g. one picked in the tree.
     RenamePath(std::path::PathBuf),
     SelectAll,
+    /// Keep the selected cloud files on this device, or give their space back.
+    CloudPin(fx_core::CloudPin),
     Properties,
     /// Show the properties of these paths (not rows), e.g. a folder picked in the tree.
     PropertiesOf(Vec<std::path::PathBuf>),
@@ -36,6 +38,12 @@ pub enum Action {
     /// Move this tab into a window of its own.
     MoveTabToNewWindow(u64),
     OpenSettings,
+    /// Ask which server to connect to, or to set up a new one.
+    ConnectToServer,
+    /// List the saved servers to edit, remove and reorder.
+    ManageServers,
+    /// An entry of a server menu; the dialogs it may need are opened by the app.
+    ServerMenu(fx_app::ServerId, fx_app::ServerAction),
     OpenCommandPalette,
     OpenAbout,
     Exit,
@@ -58,6 +66,9 @@ pub enum Action {
     CompressZip,
     /// Ask how to compress the selection.
     Compress,
+    /// Ask for a network folder to connect (Windows).
+    #[cfg(windows)]
+    ConnectNetworkFolder,
     CopyPath,
     Copy,
     Cut,

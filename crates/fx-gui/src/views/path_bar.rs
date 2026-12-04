@@ -32,7 +32,7 @@ pub(super) enum Outcome {
 impl PathEdit {
     pub(super) fn new(explorer: &Explorer) -> Self {
         Self {
-            text: explorer.active().path().display().to_string(),
+            text: explorer.active().location().to_string(),
             tab: explorer.active_index(),
             origin: explorer.active().path().to_path_buf(),
             fresh: true,

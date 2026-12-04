@@ -20,6 +20,24 @@ impl Settings {
         self.list_columns.push(column);
     }
 
+    /// The columns a folder shows: the saved ones, plus Status right after Name when `has_cloud`.
+    pub fn visible_columns(&self, has_cloud: bool) -> Vec<ListColumn> {
+        let mut columns: Vec<ListColumn> = self
+            .list_columns
+            .iter()
+            .copied()
+            .filter(|c| *c != ListColumn::Status)
+            .collect();
+        if has_cloud {
+            let after_name = columns
+                .iter()
+                .position(|c| *c == ListColumn::Name)
+                .map_or(0, |i| i + 1);
+            columns.insert(after_name, ListColumn::Status);
+        }
+        columns
+    }
+
     /// Moves `column` to the slot `target` occupies. Both must be shown.
     pub fn move_column(&mut self, column: ListColumn, target: ListColumn) {
         if self.column_shown(column) && self.column_shown(target) {

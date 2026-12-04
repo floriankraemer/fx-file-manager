@@ -7,6 +7,8 @@
 - [Features](features.md)
 - [Archives](archives.md)
 - [Layout](layout.md)
+- [Remote servers](remote.md)
+- [Devices and network](devices.md)
 - [Settings](settings.md)
 - [Themes](themes.md)
 - [Console app](console.md)

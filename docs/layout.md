@@ -2,8 +2,12 @@
 
 - `crates/fx-core`: library with the listing domain, storage detection and strategy, the `list_dir` and `walk` use cases, and per-OS backends in `src/sys`.
   Its `archive` module browses, extracts and creates zip and tar archives, see `archives.md`.
+  Its `fs` module defines the `FileSystem` trait that local and remote folders share, with `Caps` for what a file system can do, and `Location` says whether a folder is local or on a server.
+  `copy/remote` transfers between file systems, `devices` finds and ejects devices, `portable` browses Windows phones, `space` probes capacity and `cloud` reads sync placeholder state.
 - `crates/fx-thumbs`: thumbnails from the OS cache (freedesktop cache and tumbler on Linux, the Windows shell, QuickLook on macOS) with in-process image decoding as fallback.
-- `crates/fx-app`: UI-agnostic explorer logic (tabs, history, sorting, filtering, file operations).
+- `crates/fx-remote`: the providers behind remote servers (SSH/SFTP, FTP/FTPS, WebDAV, S3, Google Drive), the saved-server profile, keychain access and the parsing of pasted addresses, see `remote.md`.
+  Each provider is a cargo feature, all on by default.
+- `crates/fx-app`: UI-agnostic explorer logic (tabs, history, sorting, filtering, file operations, the pool of server connections).
 - `crates/fx-gui`: egui/eframe desktop app, binary `fx-gui`.
 - `crates/fx-cli`: console app, binary `fx`.
 - `crates/icon-theme`: embedded Material icon theme for the GUI.
@@ -67,7 +71,41 @@ Behaviour:
 - macOS: `getattrlistbulk`.
 - `std_fs` is the portable baseline and the test oracle.
 
-## Places and drives
+## Places, devices and servers
+
+The sidebar has these groups, in this default order: Places, Bookmarks, Servers, Devices, Network and, on Windows, WSL.
+Settings can reorder and hide them, see [Settings](settings.md#sidebar).
+
+- **Devices** lists the filesystem root, fixed and removable volumes, optical drives and phones.
+  A removable device has an eject button, and local and removable devices show a capacity bar with the free space.
+- **Network** lists mapped drives on Windows and network file systems that the OS mounts elsewhere.
+- **Servers** lists saved servers and the servers connected right now, with a coloured dot for the server colour and a state marker: connected, connecting, connection lost or not connected.
+  A Google Drive account unfolds into My Drive, Shared drives and Shared with me.
+  The plus button, and the "Connect to server…" entry, open the Connect to Server dialog (Ctrl+Shift+S).
+  The context menu of a server opens it in a tab (or the other pane), starts at the starting or the last folder, edits, tests or disconnects it, opens an SSH terminal for SSH servers, and removes it.
+- The old `drives` name in `sidebar_order` and `hidden_sidebar_groups` of `settings.toml` still reads as `devices`.
+
+How devices are found, which actions each OS offers, how free space is measured and what the unavailable-device banner does are in [Devices and network](devices.md).
+How servers connect, what they can do and where their secrets live is in [Remote servers](remote.md).
+
+### Remote tabs
+
+A tab on a server looks like a local tab with three differences.
+
+- The path bar starts with a **machine chip**: the icon of the server (its own or the one of its protocol), its name and a state dot, in the server colour.
+  Clicking the chip opens the same menu as the sidebar.
+  The root of the server has no breadcrumb, because the chip stands for it, and the breadcrumbs after it are the folders of the path.
+- The tab carries a dot in the server colour.
+  Its title follows `servers.tab_title`.
+- A **banner** appears above the list while the connection is lost or not made yet.
+  It says "Connection to NAME lost." or "NAME is disconnected.", how old the shown listing is, and offers Details, Cancel and Reconnect.
+  The status line then adds the age of the listing, and commands that change the server are disabled.
+
+A folder that fails to list on a removable, network or phone device shows a banner of its own, with Reconnect where the OS has such an action.
+
+Dialogs that belong to servers use the same content padding as the others: Connect to Server (one dialog with a search page and one form per connection type), Disconnect (lists the tabs and transfers that would end), the permanent delete confirmation for servers without a trash, Manage saved servers and Connect network folder (Windows).
+
+## WSL
 
 On Windows, installed WSL distros are listed in their own WSL sidebar group, read from the `Lxss` registry key.
 Each entry opens `\\wsl.localhost\<distro>`.

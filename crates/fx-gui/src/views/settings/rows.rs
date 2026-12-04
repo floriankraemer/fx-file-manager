@@ -6,11 +6,15 @@ use eframe::egui::{self, RichText, Sense, TextEdit, Ui};
 use fx_app::{
     ConflictChoice, DateFormat, Density, DragModifier, FolderOrder, GlobScopeChoice, Language,
     ListColumn, MAX_FONT_SIZE, MAX_ICON_SIZE, MIN_FONT_SIZE, MIN_ICON_SIZE, MIN_RESULT_CAP,
-    PlaceGroup, Settings, ViewMode, open_with_system, t,
+    PlaceGroup, ReopenFolder, Settings, TabTitle, ViewMode, open_with_system, t,
 };
 
 /// The worker override goes up to robocopy's `/MT` maximum.
 const MAX_COPY_WORKERS: u32 = 128;
+/// Upper bounds of the server timeouts, in seconds, of the parallel transfers and of the preview limit.
+const MAX_SECONDS: u64 = 3_600;
+const MAX_PARALLEL_TRANSFERS: usize = 16;
+const MAX_PREVIEW_LIMIT_MB: u64 = 4_096;
 /// Upper bound of the result limit field; a list this long already holds every file of a large disk.
 const MAX_RESULT_CAP: usize = 100_000_000;
 
@@ -19,6 +23,8 @@ pub struct Form<'a> {
     pub(super) draft: &'a mut Settings,
     pub(super) start_text: &'a mut String,
     pub(super) current_folder: String,
+    /// Set by the button that opens the saved servers.
+    pub(super) manage_servers: &'a mut bool,
 }
 
 /// How a row is laid out in the two-column form.
@@ -147,6 +153,16 @@ pub(super) const ROWS: &[Row] = &[
     Row {
         category: Category::Appearance,
         group: "settings.group.sidebar",
+        label: "settings.show_free_space",
+        kind: Kind::Check,
+        show: |ui, f, l| {
+            ui.checkbox(&mut f.draft.show_free_space, l);
+            note(ui, t("settings.show_free_space_note"), CHECK_INDENT);
+        },
+    },
+    Row {
+        category: Category::Appearance,
+        group: "settings.group.sidebar",
         label: "settings.show_places",
         kind: Kind::Check,
         show: |ui, f, l| {
@@ -172,12 +188,36 @@ pub(super) const ROWS: &[Row] = &[
     Row {
         category: Category::Appearance,
         group: "settings.group.sidebar",
-        label: "settings.show_drives",
+        label: "settings.show_servers",
         kind: Kind::Check,
         show: |ui, f, l| {
-            let mut shown = f.draft.sidebar_group_shown(PlaceGroup::Drives);
+            let mut shown = f.draft.sidebar_group_shown(PlaceGroup::Servers);
             if ui.checkbox(&mut shown, l).changed() {
-                f.draft.set_sidebar_group_shown(PlaceGroup::Drives, shown);
+                f.draft.set_sidebar_group_shown(PlaceGroup::Servers, shown);
+            }
+        },
+    },
+    Row {
+        category: Category::Appearance,
+        group: "settings.group.sidebar",
+        label: "settings.show_devices",
+        kind: Kind::Check,
+        show: |ui, f, l| {
+            let mut shown = f.draft.sidebar_group_shown(PlaceGroup::Devices);
+            if ui.checkbox(&mut shown, l).changed() {
+                f.draft.set_sidebar_group_shown(PlaceGroup::Devices, shown);
+            }
+        },
+    },
+    Row {
+        category: Category::Appearance,
+        group: "settings.group.sidebar",
+        label: "settings.show_network",
+        kind: Kind::Check,
+        show: |ui, f, l| {
+            let mut shown = f.draft.sidebar_group_shown(PlaceGroup::Network);
+            if ui.checkbox(&mut shown, l).changed() {
+                f.draft.set_sidebar_group_shown(PlaceGroup::Network, shown);
             }
         },
     },
@@ -440,7 +480,148 @@ pub(super) const ROWS: &[Row] = &[
             ui.checkbox(&mut f.draft.search.warn_root, l);
         },
     },
+    Row {
+        category: Category::Servers,
+        group: "settings.cat.servers",
+        label: "settings.servers_tab_title",
+        kind: Kind::Field,
+        show: |ui, f, _| {
+            combo(
+                ui,
+                "servers-tab-title",
+                &mut f.draft.servers.tab_title,
+                &[TabTitle::ServerFolder, TabTitle::Folder, TabTitle::Server],
+                tab_title_text,
+            );
+            note(ui, t("settings.servers_tab_title_note"), 0.0);
+        },
+    },
+    Row {
+        category: Category::Servers,
+        group: "settings.cat.servers",
+        label: "settings.servers_reopen",
+        kind: Kind::Field,
+        show: |ui, f, _| {
+            combo(
+                ui,
+                "servers-reopen",
+                &mut f.draft.servers.reopen,
+                &[ReopenFolder::LastFolder, ReopenFolder::StartingFolder],
+                reopen_text,
+            );
+            note(ui, t("settings.servers_reopen_note"), 0.0);
+        },
+    },
+    Row {
+        category: Category::Servers,
+        group: "settings.cat.servers",
+        label: "settings.servers_ssh_hosts",
+        kind: Kind::Check,
+        show: |ui, f, l| {
+            ui.checkbox(&mut f.draft.servers.show_ssh_config_hosts, l);
+            note(ui, t("settings.servers_ssh_hosts_note"), CHECK_INDENT);
+        },
+    },
+    Row {
+        category: Category::Servers,
+        group: "settings.cat.servers",
+        label: "settings.servers_restore_tabs",
+        kind: Kind::Check,
+        show: |ui, f, l| {
+            ui.checkbox(&mut f.draft.servers.restore_remote_tabs, l);
+            note(ui, t("settings.servers_restore_tabs_note"), CHECK_INDENT);
+        },
+    },
+    Row {
+        category: Category::Servers,
+        group: "settings.cat.servers",
+        label: "settings.servers_connect_timeout",
+        kind: Kind::Field,
+        show: |ui, f, _| seconds(ui, &mut f.draft.servers.connect_timeout_secs, 1),
+    },
+    Row {
+        category: Category::Servers,
+        group: "settings.cat.servers",
+        label: "settings.servers_keepalive",
+        kind: Kind::Field,
+        show: |ui, f, _| {
+            seconds(ui, &mut f.draft.servers.keepalive_secs, 0);
+            note(ui, t("settings.servers_keepalive_note"), 0.0);
+        },
+    },
+    Row {
+        category: Category::Servers,
+        group: "settings.cat.servers",
+        label: "settings.servers_parallel",
+        kind: Kind::Field,
+        show: |ui, f, _| {
+            let range = 1..=MAX_PARALLEL_TRANSFERS;
+            ui.add(egui::DragValue::new(&mut f.draft.servers.parallel_transfers).range(range));
+            note(ui, t("settings.servers_parallel_note"), 0.0);
+        },
+    },
+    Row {
+        category: Category::Servers,
+        group: "settings.cat.servers",
+        label: "settings.servers_thumbnails",
+        kind: Kind::Check,
+        show: |ui, f, l| {
+            ui.checkbox(&mut f.draft.servers.remote_thumbnails, l);
+            note(ui, t("settings.servers_thumbnails_note"), CHECK_INDENT);
+        },
+    },
+    Row {
+        category: Category::Servers,
+        group: "settings.cat.servers",
+        label: "settings.servers_preview_limit",
+        kind: Kind::Field,
+        show: |ui, f, _| {
+            let limit = &mut f.draft.servers.remote_preview_limit_mb;
+            ui.add(
+                egui::DragValue::new(limit)
+                    .range(1..=MAX_PREVIEW_LIMIT_MB)
+                    .suffix(" MB"),
+            );
+            note(ui, t("settings.servers_preview_limit_note"), 0.0);
+        },
+    },
+    Row {
+        category: Category::Servers,
+        group: "settings.cat.servers",
+        label: "settings.servers_saved",
+        kind: Kind::Field,
+        show: |ui, f, _| {
+            if ui.button(t("settings.servers_manage")).clicked() {
+                *f.manage_servers = true;
+            }
+            note(ui, t("settings.servers_saved_note"), 0.0);
+        },
+    },
 ];
+
+fn tab_title_text(title: TabTitle) -> &'static str {
+    match title {
+        TabTitle::ServerFolder => t("settings.servers_tab_title_server_folder"),
+        TabTitle::Folder => t("settings.servers_tab_title_folder"),
+        TabTitle::Server => t("settings.servers_tab_title_server"),
+    }
+}
+
+fn reopen_text(reopen: ReopenFolder) -> &'static str {
+    match reopen {
+        ReopenFolder::LastFolder => t("settings.servers_reopen_last"),
+        ReopenFolder::StartingFolder => t("settings.servers_reopen_starting"),
+    }
+}
+
+/// A number of seconds of at least `min`.
+fn seconds(ui: &mut Ui, value: &mut u64, min: u64) {
+    ui.add(
+        egui::DragValue::new(value)
+            .range(min..=MAX_SECONDS)
+            .suffix(" s"),
+    );
+}
 
 fn glob_scope_text(scope: GlobScopeChoice) -> &'static str {
     match scope {

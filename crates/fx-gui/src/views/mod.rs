@@ -4,23 +4,34 @@
 pub const CONTENT_PADDING: i8 = 12;
 
 pub mod about;
+pub mod banner;
 pub mod commandbar;
 pub mod compress;
+pub mod connect;
 pub mod dialogs;
+mod disconnect;
 pub mod dnd;
 mod entries;
+mod free_space;
 pub mod grid;
 pub mod icons;
+mod machine_chip;
 pub mod menu;
 pub mod menubar;
 pub mod modal;
 #[cfg(any(windows, target_os = "macos"))]
 pub mod native_drag;
+#[cfg(windows)]
+pub mod network_folder;
 pub mod palette;
 mod path_bar;
 mod path_dropdown;
 pub mod properties;
 pub mod search;
+mod server_look;
+mod server_menu;
+mod server_sidebar;
+pub mod servers_list;
 pub mod settings;
 pub mod sidebar;
 pub mod status;

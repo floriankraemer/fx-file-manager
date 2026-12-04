@@ -6,6 +6,7 @@ use super::overflow::{self, BUTTON, GAP};
 use super::{chip, list, tab, tab_menu};
 use crate::command::{Command, tip};
 use crate::views::menu::bar_button;
+use crate::views::server_look;
 use crate::views::tab_drag::{self, Dragged, DraggedItem, Slot, Span, Strip};
 use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{
@@ -35,7 +36,11 @@ fn group(explorer: &Explorer, id: u64) -> Option<&TabGroup> {
 fn natural_width(ui: &Ui, explorer: &Explorer, item: Item) -> f32 {
     match item {
         Item::Chip(id) => group(explorer, id).map_or(0.0, |g| chip::width(ui, g)),
-        Item::Tab(index) => tab::natural_width(ui, &explorer.tabs()[index].title()),
+        Item::Tab(index) => {
+            let current = &explorer.tabs()[index];
+            let dot = tab_color(explorer, current).is_some();
+            tab::natural_width(ui, &explorer.tab_title(current), dot)
+        }
     }
 }
 
@@ -192,14 +197,20 @@ fn start_drag(ui: &Ui, explorer: &Explorer, response: &Response, item: Dragged) 
     }
 }
 
+fn tab_color(explorer: &Explorer, tab: &fx_app::Tab) -> Option<eframe::egui::Color32> {
+    server_look::color(explorer.tab_color(tab))
+}
+
 fn show_tab(ui: &mut Ui, explorer: &Explorer, index: usize, rect: Rect, intents: &mut Vec<Intent>) {
     let current = &explorer.tabs()[index];
-    let title = current.title();
-    let truncated = rect.width() < tab::natural_width(ui, &title);
+    let title = explorer.tab_title(current);
+    let dot = tab_color(explorer, current);
+    let truncated = rect.width() < tab::natural_width(ui, &title, dot.is_some());
     let look = tab::Look {
         title: &title,
         selected: index == explorer.active_index(),
-        full_path: truncated.then(|| current.path().display().to_string()),
+        dot,
+        full_path: truncated.then(|| current.location().to_string()),
     };
     let (response, close) = tab::show(ui, rect, current.id(), look);
     start_drag(ui, explorer, &response, Dragged::Tab(current.id()));

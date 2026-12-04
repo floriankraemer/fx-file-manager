@@ -90,7 +90,7 @@ pub fn show(
                 explorer,
                 view: &view,
                 tab: explorer.active(),
-                folder: explorer.active().path(),
+                folder: explorer.active().folder_path(),
                 single_click: settings.list_single_click,
                 can_paste,
             },

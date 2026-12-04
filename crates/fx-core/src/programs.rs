@@ -35,6 +35,8 @@ fn mac_tool(name: &str) -> Option<&'static str> {
         "sharing" => Some("/usr/sbin/sharing"),
         "scutil" => Some("/usr/sbin/scutil"),
         "launchctl" => Some("/bin/launchctl"),
+        "diskutil" => Some("/usr/sbin/diskutil"),
+        "umount" => Some("/sbin/umount"),
         _ => None,
     }
 }

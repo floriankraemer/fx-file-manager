@@ -4,7 +4,7 @@ use super::loading::list_view;
 use super::{Explorer, Window, WindowId};
 use crate::tab::LoadState;
 use crate::view::DirView;
-use fx_core::{ArchiveLimits, EntryKind, ListError, StorageKind};
+use fx_core::{ArchiveLimits, EntryKind, ListError};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -79,7 +79,7 @@ fn preload_targets(window: &Window) -> Option<(PathBuf, Vec<PathBuf>)> {
     let LoadState::Loaded(view) = tab.state() else {
         return None;
     };
-    if view.storage == StorageKind::Network {
+    if view.storage.is_networked() {
         return None;
     }
     // Symlinks have their own kind, so only real directories are listed.

@@ -4,7 +4,6 @@ use super::{Explorer, Window, WindowId};
 use crate::state::{GroupState, is_storable};
 use crate::tab::Tab;
 use crate::tab_groups::{GroupColor, SavedGroup, TabGroup};
-use std::path::Path;
 
 /// Where a tab was before `create_group` took it, so that cancelling can put it back.
 pub(super) struct Origin {
@@ -167,8 +166,8 @@ impl Explorer {
         let doomed = |t: &Tab| t.group() == Some(group) && closes(t);
         let window = &self.windows[w];
         if window.tabs.iter().all(doomed) {
-            let path = window.tabs[window.active].path().to_path_buf();
-            self.add_tab(w, path);
+            let location = window.tabs[window.active].location().clone();
+            self.add_tab(w, location);
         }
         while let Some(index) = self.windows[w].tabs.iter().position(doomed) {
             self.take_tab(w, index);
@@ -183,8 +182,8 @@ impl Explorer {
             return;
         };
         let window = &self.windows[w];
-        let path = window.tabs[window.active].path().to_path_buf();
-        let index = self.add_tab(w, path);
+        let location = window.tabs[window.active].location().clone();
+        let index = self.add_tab(w, location);
         let window = &mut self.windows[w];
         window.tabs[index].expect_visit();
         let end = window.span(group).map_or(index, |span| span.end);
@@ -212,16 +211,15 @@ impl Explorer {
             name: record.name.clone(),
             color: record.color,
             tabs: members
-                .map(Tab::path)
-                .filter(|path| is_storable(path))
-                .map(Path::to_path_buf)
+                .map(|tab| tab.location().clone())
+                .filter(is_storable)
                 .collect(),
         };
         if saved.tabs.is_empty() {
             return;
         }
         self.state.saved_groups.push(saved);
-        self.close_members(w, group, |tab| is_storable(tab.path()));
+        self.close_members(w, group, |tab| is_storable(tab.location()));
     }
 
     /// Opens saved group `index` at the end of the current window, activates its first tab

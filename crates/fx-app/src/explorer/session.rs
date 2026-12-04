@@ -3,6 +3,7 @@
 use super::Explorer;
 use crate::ops::NoticeKind;
 use crate::state::WindowState;
+use fx_core::Location;
 use std::io;
 use std::time::{Duration, Instant};
 
@@ -15,23 +16,36 @@ impl Explorer {
     pub(super) fn restore_windows(&mut self, saved: Vec<WindowState>) -> usize {
         let mut restored = 0;
         for window in saved {
-            if window.tabs.is_empty() {
+            let kept = self.restorable_tabs(&window.tabs);
+            if kept.is_empty() {
                 continue;
             }
+            let groups = if kept.len() == window.tabs.len() {
+                window.groups
+            } else {
+                Vec::new()
+            };
             if restored > 0 {
                 self.push_window();
             }
             let w = restored;
             restored += 1;
-            for path in window.tabs {
+            for path in kept {
                 self.add_tab(w, path);
             }
-            self.restore_groups(w, window.groups);
+            self.restore_groups(w, groups);
             let tabs = &mut self.windows[w];
             tabs.active = window.active_tab.min(tabs.tabs.len() - 1);
             self.ensure_loaded(w);
         }
         restored
+    }
+
+    /// Remote tabs reopen only when `servers.restore_remote_tabs` is on.
+    fn restorable_tabs(&self, saved: &[Location]) -> Vec<Location> {
+        let keep_remote = self.settings.servers.restore_remote_tabs;
+        let wanted = |location: &&Location| keep_remote || !location.is_remote();
+        saved.iter().filter(wanted).cloned().collect()
     }
 
     /// Writes the session immediately instead of waiting for the next [`Explorer::poll`]. Call on exit.
@@ -47,7 +61,7 @@ impl Explorer {
             self.windows
                 .iter()
                 .map(|w| WindowState {
-                    tabs: w.tabs.iter().map(|t| t.path().to_path_buf()).collect(),
+                    tabs: w.tabs.iter().map(|t| t.location().clone()).collect(),
                     active_tab: w.active,
                     groups: w.group_states(),
                 })

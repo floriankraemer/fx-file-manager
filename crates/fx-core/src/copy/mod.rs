@@ -11,12 +11,14 @@ mod conflict;
 pub(crate) mod pipeline;
 pub(crate) mod plan;
 pub(crate) mod progress;
+mod remote;
 mod verify;
 
 pub(crate) use conflict::temp_name;
 pub use conflict::{Conflict, ConflictPolicy, Resolution, keep_both_name};
 pub use plan::{CopyPlan, Durability, Method, Op, Order, Os, Overrides, Schedule};
 pub use progress::{CopyError, ErrorOp, RunState, Snapshot};
+pub use remote::{Endpoint, RemoteItem, RemoteRequest};
 
 pub(crate) use progress::Shared;
 

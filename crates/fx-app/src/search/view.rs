@@ -83,7 +83,9 @@ impl SearchView {
 
     /// The walk found the searched folder on a network share; false until it has detected the storage.
     pub fn on_network(&self) -> bool {
-        self.control.storage() == Some(StorageKind::Network)
+        self.control
+            .storage()
+            .is_some_and(StorageKind::is_networked)
     }
 
     /// Matches in arrival order, unsorted.

@@ -5,19 +5,26 @@ mod archive;
 mod archive_tests;
 mod bookmarks;
 mod chooser;
+mod cloud;
+mod connect;
 mod entries;
 mod file_ops;
+mod free_space;
 mod loading;
 mod notices;
 mod open;
 mod opener;
 mod places;
+mod portable;
 mod preload;
 mod previews;
 mod properties;
+mod remote_ops;
 mod restore;
 mod revalidate;
 mod search;
+mod server_actions;
+mod servers;
 mod session;
 mod settings;
 mod suggestions;
@@ -31,6 +38,8 @@ mod watch;
 mod windows;
 
 #[cfg(test)]
+mod remote_tests;
+#[cfg(test)]
 mod search_tests;
 #[cfg(test)]
 mod tab_groups_tests;
@@ -40,11 +49,15 @@ mod tests;
 pub use opener::open_with_system;
 pub use revalidate::REVALIDATE_INTERVAL;
 pub use search::SearchStart;
+pub use server_actions::ServerFollowUp;
+pub use servers::TestResult;
 
 use crate::clipboard::FileClipboard;
+use crate::free_space::FreeSpace;
 use crate::ops::{Notice, Outcome};
 use crate::places::Place;
 use crate::search::SearchRunner;
+use crate::servers::ServerBook;
 use crate::settings::Settings;
 use crate::state::State;
 use crate::thumbnails::Thumbnails;
@@ -56,6 +69,7 @@ use open::OpenChecked;
 use preload::PreloadDone;
 use restore::TabChecked;
 use revalidate::StatChecked;
+use servers::Remotes;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -134,14 +148,28 @@ pub struct Explorer {
     pending_tab_checks: usize,
     tab_check_tx: Sender<TabChecked>,
     tab_check_rx: Receiver<TabChecked>,
+    space: FreeSpace,
     places_probing: bool,
     /// The latest probed locations that the UI has not taken yet.
     fresh_places: Option<Vec<Place>>,
     places_tx: Sender<Vec<Place>>,
     places_rx: Receiver<Vec<Place>>,
+    portable_probing: bool,
+    portable_tx: Sender<Vec<Place>>,
+    portable_rx: Receiver<Vec<Place>>,
+    /// The two probes finish apart; the sidebar shows both.
+    base_places: Vec<Place>,
+    portable_places: Vec<Place>,
+    /// Folders of network connections made in the background, which the UI opens once connected.
+    #[cfg(windows)]
+    connected_tx: Sender<PathBuf>,
+    #[cfg(windows)]
+    connected_rx: Receiver<PathBuf>,
     watches: Watches,
     thumbnails: Thumbnails,
     suggest: SuggestSession,
+    /// Saved servers and their connections.
+    remotes: Remotes,
 }
 
 impl Explorer {
@@ -181,7 +209,12 @@ impl Explorer {
         } else {
             Vec::new()
         };
+        let book_path = state_path
+            .as_ref()
+            .map(|path| path.with_file_name("servers.toml"));
         let mut explorer = Self::build(settings, state, state_path, wake);
+        let book = book_path.as_deref().map(ServerBook::load_from);
+        explorer.remotes = Remotes::new(book.unwrap_or_default(), book_path);
         // A group without folders cannot be reopened; a hand edit can leave one.
         explorer.state.saved_groups.retain(|g| !g.tabs.is_empty());
         explorer.restore_fallback = absolute(fallback.clone());
@@ -224,6 +257,9 @@ impl Explorer {
         let (open_tx, open_rx) = mpsc::channel();
         let (tab_check_tx, tab_check_rx) = mpsc::channel();
         let (places_tx, places_rx) = mpsc::channel();
+        let (portable_tx, portable_rx) = mpsc::channel();
+        #[cfg(windows)]
+        let (connected_tx, connected_rx) = mpsc::channel();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         Self {
             windows: vec![Window::new(0)],
@@ -272,13 +308,24 @@ impl Explorer {
             pending_tab_checks: 0,
             tab_check_tx,
             tab_check_rx,
+            space: FreeSpace::new(),
             places_probing: false,
             fresh_places: None,
             places_tx,
             places_rx,
+            portable_probing: false,
+            portable_tx,
+            portable_rx,
+            base_places: Vec::new(),
+            portable_places: Vec::new(),
+            #[cfg(windows)]
+            connected_tx,
+            #[cfg(windows)]
+            connected_rx,
             suggest: SuggestSession::default(),
             thumbnails: Thumbnails::new(Arc::clone(&wake)),
             watches: Watches::new(wake),
+            remotes: Remotes::new(ServerBook::default(), None),
         }
     }
 
@@ -294,6 +341,7 @@ impl Explorer {
         changed |= self.apply_open_checks();
         changed |= self.apply_tab_checks();
         changed |= self.apply_places();
+        changed |= self.apply_free_space();
         changed |= self.apply_suggestion_listings();
         self.apply_preloads();
         self.sync_watches();
@@ -306,6 +354,7 @@ impl Explorer {
         changed |= self.apply_job_outcomes();
         changed |= self.apply_helper_errors();
         changed |= self.poll_transfers();
+        changed |= self.apply_remote_events();
         changed
     }
 }

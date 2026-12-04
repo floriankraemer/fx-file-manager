@@ -99,9 +99,30 @@ Recent folders are kept across restarts.
 
 ### Sidebar
 
-Places, bookmarks and drives, each expandable as a folder tree.
+Places, bookmarks, servers, devices and network drives, each expandable as a folder tree.
 
 ![Sidebar with an expanded folder](images/features/sidebar.png)
+
+Settings can reorder the groups and hide the ones you do not use, see [Settings](settings.md#sidebar).
+
+### Devices and network
+
+The Devices group lists the volumes of the computer, optical drives and, where the OS allows, phones and cameras.
+Local and removable devices show a capacity bar and the free space, which turns red under 10%.
+A removable device has an eject button, and every device has a context menu with the action the OS offers: eject, safely remove, unmount or disconnect.
+A device that goes away shows a banner with a Reconnect button where the OS can reconnect it.
+The Network group lists mapped drives and mounted network file systems.
+On Windows, "Connect network folder…" maps an SMB share, phones open through the portable device interface, and files of a sync provider show whether they are on the computer, with a menu to keep them or free the space.
+See [Devices and network](devices.md).
+
+### Remote servers
+
+Connect to Server (Ctrl+Shift+S) opens folders on SSH/SFTP, FTP/FTPS, WebDAV, S3 and Google Drive servers as ordinary tabs.
+Type or paste a saved server, an SSH alias, `user@host` or a URL, or pick a connection type for a form.
+Saved servers appear in the Servers group of the sidebar, with a colour and an icon you choose, and secrets go to the keychain of the OS.
+Copy, move, rename, delete and drag and drop work on servers, also between two servers, and use the server's own copy and move where it has them.
+The path bar shows a chip with the server, and a banner offers Reconnect when a connection drops.
+See [Remote servers](remote.md), which includes the setup of a Google Drive client.
 
 ## File list
 
@@ -190,6 +211,7 @@ The name is preselected without its extension.
 ### Delete
 
 Items go to the Trash by default.
+On a server without a trash (all but Google Drive) the confirmation says that the items are deleted permanently.
 
 ![Delete confirmation](images/features/delete-confirm.png)
 
@@ -461,6 +483,11 @@ All options are described in [Settings](settings.md).
 
 
 ![Search settings](images/features/settings-search.png)
+
+### Servers
+
+Connection timeout, keep-alive, parallel transfers, remote thumbnails and how remote tabs are named and restored, see [Settings](settings.md#servers).
+The page also opens the list of saved servers.
 
 ### Keyboard
 

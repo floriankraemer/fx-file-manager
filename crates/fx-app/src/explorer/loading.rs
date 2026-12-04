@@ -1,9 +1,10 @@
 //! Background listing of tab folders. Results carry the tab's generation so stale ones are dropped.
 
 use super::Explorer;
+use super::servers::Intent;
 use crate::tab::{LoadState, Tab};
 use crate::view::DirView;
-use fx_core::{ArchiveLimits, ListError, ListOptions, list_dir, split_archive_path};
+use fx_core::{ArchiveLimits, ListError, ListOptions, Location, list_dir, split_archive_path};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,11 +20,26 @@ pub(super) struct Completed {
 }
 
 impl Explorer {
+    /// Loads the tab's folder. A remote tab connects first if its server is not live.
     pub(super) fn start_load(&mut self, w: usize, index: usize) {
+        self.load_tab(w, index, Intent::Navigate);
+    }
+
+    /// Like [`Explorer::start_load`] for loads nobody asked for, such as a refresh or a restored tab: they never connect.
+    pub(super) fn start_passive_load(&mut self, w: usize, index: usize) {
+        self.load_tab(w, index, Intent::Passive);
+    }
+
+    fn load_tab(&mut self, w: usize, index: usize, intent: Intent) {
         self.session_dirty = true;
+        let Some(path) = self.windows[w].tabs[index]
+            .local_path()
+            .map(Path::to_path_buf)
+        else {
+            return self.load_remote_tab(w, index, intent);
+        };
         let window = &mut self.windows[w];
         let tab = &mut window.tabs[index];
-        let path = tab.path().to_path_buf();
         tab.search_slot_mut().clear_if_moved(&path);
         let generation = tab.begin_load();
         let tab_id = tab.id();
@@ -173,7 +189,7 @@ struct Applied {
     /// The window whose active tab just finished loading and may need a preload.
     active_loaded: Option<usize>,
     /// A folder the user asked for that is now shown.
-    visited: Option<PathBuf>,
+    visited: Option<Location>,
 }
 
 /// Stats the folder before listing it, so a change made while listing leaves the recorded mtime older than the folder's.

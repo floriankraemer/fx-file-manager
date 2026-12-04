@@ -10,6 +10,19 @@ fx cp SRC... DEST [--conflict POLICY] [--storage KIND] [--workers N] [--method M
 fx mv SRC... DEST [same options as cp]
 ```
 
+## Saved servers
+
+`fx` and `fx walk` accept a location URL of a saved server, such as `fx walk sftp://prod-api/srv --print`.
+The scheme (`sftp`, `ftp`, `webdav`, `s3`, `gdrive`) must match the kind of the server, and the host part is the server id from `servers.toml` in the config directory, next to `settings.toml`.
+The command reads the profile there and the secrets from the OS keychain, connects, and lists through the same file system layer as the app.
+A remote walk is sequential, does not follow symlinks and prints full URLs with `--print`.
+Folders below the start that cannot be read are reported on stderr as `unreadable: URL: ERROR`; an unreadable start folder fails the command.
+`--backend` and `--storage` only affect local paths.
+
+An unknown server id, a scheme that does not match the server, missing secrets and a build without the provider's cargo feature each end with a message that names the cause.
+`fx find`, `fx cp` and `fx mv` refuse server locations.
+Local paths take the same code path as before.
+
 ## Find
 
 `fx find PATH PATTERN` prints the paths below `PATH` whose name matches `PATTERN`, unordered, as the walk produces them.
