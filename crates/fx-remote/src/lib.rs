@@ -32,3 +32,5 @@ pub use secrets::{
     SecretError, Secrets, delete_secret, delete_secrets, load_secrets, store_secret,
     store_secrets_unless_blank,
 };
+#[cfg(feature = "sftp")]
+pub use sftp::ssh_terminal_command;
