@@ -59,7 +59,7 @@ pub use instance::{
 };
 pub use launch::{Launch, UnknownOption};
 pub use location::{archive_file_name, archive_folder_name};
-pub use ops::{NameError, Notice, NoticeKind, validate_name};
+pub use ops::{NameError, Notice, NoticeKind, display_name, validate_name};
 pub use path_input::{PathSuggestions, SuggestionCaption, SuggestionRow};
 pub use place_group::PlaceGroup;
 pub use places::{Place, bookmark_places, breadcrumbs, relabel_places};
@@ -67,6 +67,7 @@ pub use properties::{
     AccountRow, Check, Field, Item, Press, Properties, RightBox, Switch, Tab as PropertiesTab,
     TabKind, Tri,
 };
+pub use remote_paths::{entry_path, is_remote_path};
 pub use search::{SearchStatus, SearchView};
 pub use servers::{
     BannerInput, ConnectionBanner, Crumb, DisconnectImpact, Liveness, MachineChip,

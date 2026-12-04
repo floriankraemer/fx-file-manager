@@ -344,11 +344,9 @@ pub(crate) fn plain(err: &io::Error) -> String {
     }
 }
 
-pub(crate) fn display_name(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned()
+/// The name of the file or folder at `path` as the user knows it, also for a path on a server.
+pub fn display_name(path: &Path) -> String {
+    crate::remote_paths::location_of(path).title()
 }
 
 /// Distinct parent directories, in first-seen order.

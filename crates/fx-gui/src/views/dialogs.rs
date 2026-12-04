@@ -572,10 +572,7 @@ fn dim_label(ui: &mut Ui, text: impl Into<String>) {
 }
 
 fn file_name(path: &std::path::Path) -> String {
-    path.file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned()
+    fx_app::display_name(path)
 }
 
 #[cfg(test)]

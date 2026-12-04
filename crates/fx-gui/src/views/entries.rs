@@ -31,6 +31,10 @@ pub(super) struct EntryContext<'a> {
     pub(super) can_paste: bool,
 }
 
+fn entry_at(ctx: &EntryContext, name: &str) -> PathBuf {
+    fx_app::entry_path(ctx.folder, std::ffi::OsStr::new(name))
+}
+
 /// Wires one entry's response: context menu, drop onto folders, clicks.
 pub(super) fn respond(
     resp: &egui::Response,
@@ -65,7 +69,7 @@ pub(super) fn respond(
             is_archive,
             extract_folder,
             zip_name: (!read_only).then(|| ctx.explorer.quick_zip_name(&rows)),
-            bookmarked: is_dir && ctx.explorer.is_bookmarked(&ctx.folder.join(name)),
+            bookmarked: is_dir && ctx.explorer.is_bookmarked(&entry_at(ctx, name)),
             selected: if is_selected {
                 ctx.tab.selection_len()
             } else {
@@ -80,7 +84,7 @@ pub(super) fn respond(
     });
     if is_dir
         && dnd::recording(&resp.ctx)
-        && let Some(drop) = drop_on_folder(resp, ctx.folder.join(name))
+        && let Some(drop) = drop_on_folder(resp, entry_at(ctx, name))
     {
         out.drop = Some(drop);
     }
@@ -343,7 +347,7 @@ fn clipboard_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     } else {
         "cmd.add_bookmark"
     };
-    if menu::item(ui, t(bookmark), "", true) {
+    if menu.caps.open_with && menu::item(ui, t(bookmark), "", true) {
         actions.push(Action::ToggleBookmark(menu.row));
     }
 }

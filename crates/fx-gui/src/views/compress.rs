@@ -45,7 +45,7 @@ impl State {
     /// For a folder of the tree; the archive goes next to it. `None` for a root.
     pub fn for_path(path: &Path) -> Option<Self> {
         let folder = Explorer::archive_folder_of(path)?.to_path_buf();
-        let stem = path.file_name()?.to_string_lossy().into_owned();
+        let stem = fx_app::display_name(path);
         Some(Self {
             paths: vec![path.to_path_buf()],
             folder,

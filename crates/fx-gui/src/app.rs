@@ -939,7 +939,11 @@ impl App {
         let Some(dragged) = DragAndDrop::payload::<Dragged>(ctx) else {
             return;
         };
-        if dragged.from != self.windows[index].id || dragged.in_archive {
+        let on_server = dragged
+            .paths
+            .iter()
+            .any(|path| fx_app::is_remote_path(path));
+        if dragged.from != self.windows[index].id || dragged.in_archive || on_server {
             return;
         }
         let Some(pointer) = dnd::screen_pointer(ctx) else {

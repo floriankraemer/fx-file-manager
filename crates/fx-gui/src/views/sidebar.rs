@@ -625,7 +625,7 @@ fn paint_folder_icon(ui: &Ui, rect: Rect, icon_x: f32, look: &RowLook) {
     let name = look
         .path
         .file_name()
-        .map_or_else(|| "root".to_owned(), |n| n.to_string_lossy().into_owned());
+        .map_or_else(|| "root".to_owned(), |_| fx_app::display_name(look.path));
     icons::paint_folder(ui, icon, &name, look.expanded);
 }
 
