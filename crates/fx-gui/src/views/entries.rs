@@ -6,7 +6,7 @@ use crate::action::Action;
 use crate::command::{Command, hint};
 use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{self, Modifiers, Sense, Ui};
-use fx_app::{DirView, Explorer, Tab, archive_folder_name, t, tr};
+use fx_app::{Caps, DirView, Explorer, Tab, archive_folder_name, t, tr};
 use fx_core::EntryKind;
 use std::path::{Path, PathBuf};
 
@@ -52,7 +52,8 @@ pub(super) fn respond(
         } else {
             vec![row]
         };
-        let read_only = ctx.explorer.active_archive().is_some();
+        let caps = ctx.explorer.active_caps();
+        let read_only = ctx.explorer.active_archive().is_some() || !caps.writable;
         let is_archive = ctx.explorer.is_archive_row(row);
         let extract_folder = match ctx.explorer.active_archive() {
             Some(archive) => Some(folder_label(archive)),
@@ -72,6 +73,7 @@ pub(super) fn respond(
             },
             can_paste: ctx.can_paste,
             read_only,
+            caps,
         };
         row_menu(ui, &menu, actions);
     });
@@ -194,6 +196,7 @@ struct RowMenu {
     can_paste: bool,
     /// Inside an archive, where nothing can be changed.
     read_only: bool,
+    caps: Caps,
     /// The clicked entry is a file that opens as an archive.
     is_archive: bool,
     /// The folder "Extract to" would create; `None` when there is nothing to extract.
@@ -218,7 +221,7 @@ fn row_menu(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     if menu::item(ui, t("cmd.copy_path"), "", true) {
         actions.push(Action::CopyPath);
     }
-    if !menu.read_only {
+    if !menu.read_only && menu.caps.open_with {
         properties_item(ui, actions);
     }
 }
@@ -228,12 +231,18 @@ fn change_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
         ui,
         t("cmd.rename"),
         &hint(Command::Rename),
-        menu.selected == 1,
+        menu.selected == 1 && menu.caps.rename,
     ) {
         actions.push(Action::Rename);
     }
-    if menu::item(ui, t("cmd.delete"), &hint(Command::Delete), true) {
-        actions.push(Action::Delete { permanent: false });
+    let permanent = !menu.caps.trash;
+    let label = if permanent {
+        t("button.delete_permanently")
+    } else {
+        t("cmd.delete")
+    };
+    if menu::item(ui, label, &hint(Command::Delete), true) {
+        actions.push(Action::Delete { permanent });
     }
 }
 
@@ -252,7 +261,8 @@ fn open_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     if enterable && menu::item(ui, t("cmd.open_new_tab"), "", true) {
         actions.push(Action::OpenInNewTab(menu.row));
     }
-    if !menu.is_dir && !menu.read_only && menu::item(ui, t("cmd.open_with"), "", true) {
+    let can_open_with = !menu.is_dir && !menu.read_only && menu.caps.open_with;
+    if can_open_with && menu::item(ui, t("cmd.open_with"), "", true) {
         actions.push(Action::OpenWith(menu.row));
     }
     if menu.is_archive && menu::item(ui, t("cmd.open_system"), "", true) {

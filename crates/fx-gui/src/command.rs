@@ -5,7 +5,7 @@
 //! settings change, never per frame.
 
 use eframe::egui::{Key, Modifiers};
-use fx_app::Explorer;
+use fx_app::{Caps, Explorer};
 use std::collections::BTreeMap;
 use std::sync::RwLock;
 
@@ -603,6 +603,23 @@ pub fn opens_ui(command: Command) -> bool {
     )
 }
 
+/// Commands the active file system cannot do, per its [`Caps`]; they stay disabled instead of failing late.
+pub fn blocked_by_caps(command: Command, caps: Caps) -> bool {
+    match command {
+        Command::Rename => !(caps.writable && caps.rename),
+        Command::Delete
+        | Command::DeletePermanent
+        | Command::Cut
+        | Command::Paste
+        | Command::NewFolder
+        | Command::CompressZip
+        | Command::Compress => !caps.writable,
+        // Properties reads local metadata and permissions, so it needs the entries on this machine.
+        Command::Properties => !caps.open_with,
+        _ => false,
+    }
+}
+
 /// Whether `command` applies to the active tab now. Inapplicable commands are shown disabled.
 pub fn enabled(command: Command, explorer: &Explorer) -> bool {
     let tab = explorer.active();
@@ -612,6 +629,9 @@ pub fn enabled(command: Command, explorer: &Explorer) -> bool {
         return false;
     }
     if explorer.active_archive().is_some() && blocked_in_archive(command) {
+        return false;
+    }
+    if blocked_by_caps(command, explorer.active_caps()) {
         return false;
     }
     match command {
