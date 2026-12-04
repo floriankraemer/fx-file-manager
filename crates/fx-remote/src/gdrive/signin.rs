@@ -4,7 +4,6 @@ use super::api::{Api, http_client};
 use super::auth::{Credentials, REVOKE_URL, SCOPE, http_call, oauth_client, token_error};
 use super::callback::wait_for_code;
 use super::errors::reqwest_error;
-use super::state::block;
 use crate::runtime::runtime;
 use fx_core::{FsError, FsResult, ServerId};
 use oauth2::{AuthorizationCode, CsrfToken, PkceCodeChallenge, Scope, TokenResponse};
@@ -62,7 +61,7 @@ pub fn cancel_sign_in(server: &ServerId) {
 pub fn sign_in(server: &ServerId, client_id: &str, client_secret: &str) -> FsResult<SignedIn> {
     let waiting = PendingSignIn::register(server);
     let flow = run(client_id, client_secret, waiting.cancel.clone());
-    block(runtime(), flow)
+    runtime().block_on(flow)
 }
 
 fn open_browser(url: &str) {
@@ -123,7 +122,7 @@ async fn run(client_id: &str, client_secret: &str, cancel: Arc<Notify>) -> FsRes
 
 /// Tells Google to forget the refresh token. A token Google already considers invalid counts as revoked.
 pub fn revoke_sign_in(refresh_token: &str) -> FsResult<()> {
-    block(runtime(), revoke(refresh_token))
+    runtime().block_on(revoke(refresh_token))
 }
 
 async fn revoke(refresh_token: &str) -> FsResult<()> {

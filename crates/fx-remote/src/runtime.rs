@@ -23,8 +23,12 @@ impl RemoteRuntime {
         Self { runtime }
     }
 
-    /// Runs `future` to completion and blocks the calling thread, which must not be a runtime worker.
+    /// Runs `future` to completion and blocks the calling thread. Called on a Tokio worker, the worker
+    /// hands its queue to another thread first, so the call cannot starve the tasks it waits for.
     pub fn block_on<F: Future>(&self, future: F) -> F::Output {
+        if Handle::try_current().is_ok() {
+            return tokio::task::block_in_place(|| self.runtime.handle().block_on(future));
+        }
         self.runtime.block_on(future)
     }
 

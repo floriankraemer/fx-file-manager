@@ -1,6 +1,5 @@
 //! Streaming reads: one chunk in memory at a time.
 
-use super::blocking::block_on;
 use super::error::map_sftp;
 use crate::runtime::RemoteRuntime;
 use bytes::BytesMut;
@@ -46,7 +45,7 @@ impl SftpReader {
                 .map_or(u32::MAX, |left| u32::try_from(left).unwrap_or(u32::MAX)),
         );
         let buffer = BytesMut::with_capacity(wanted as usize);
-        let read = block_on(self.runtime, self.file.read(wanted, buffer));
+        let read = self.runtime.block_on(self.file.read(wanted, buffer));
         self.chunk = read.map_err(into_io)?.unwrap_or_default();
         Ok(())
     }

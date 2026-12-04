@@ -8,7 +8,6 @@ use rusty_s3::{Bucket, Credentials, Method, S3Action};
 use std::future::Future;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
-use tokio::runtime::Handle;
 
 /// A request is signed right before it is sent, so this only has to outlive the connection set-up.
 const SIGNATURE_LIFETIME: Duration = Duration::from_secs(3600);
@@ -51,19 +50,8 @@ impl Session {
         }
     }
 
-    /// Blocks until `future` is done. Called from a runtime thread it moves to a helper thread,
-    /// because a runtime cannot be entered twice on one thread.
-    pub(super) fn block<T: Send>(&self, future: impl Future<Output = T> + Send) -> T {
-        let rt = self.rt;
-        if Handle::try_current().is_err() {
-            return rt.block_on(future);
-        }
-        std::thread::scope(|scope| {
-            scope
-                .spawn(move || rt.block_on(future))
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-        })
+    pub(super) fn block<T>(&self, future: impl Future<Output = T>) -> T {
+        self.rt.block_on(future)
     }
 
     /// The request for a signed action. Headers set on the action must be sent by the caller too.

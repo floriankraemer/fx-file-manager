@@ -33,7 +33,12 @@ pub(crate) fn connect(
     let address = full_address(*preset, address, user)?;
     let endpoint = Endpoint::parse(&address, root).map_err(FsError::Protocol)?;
     let credentials = credentials(*anonymous, user, secrets);
-    let session = Arc::new(Session::new(build_client()?, endpoint, credentials, runtime));
+    let session = Arc::new(Session::new(
+        build_client()?,
+        endpoint,
+        credentials,
+        runtime,
+    ));
     probe_root(&session)?;
     Ok(Arc::new(WebDavFs::new(session)))
 }

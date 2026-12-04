@@ -9,7 +9,6 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
-use tokio::runtime::Handle;
 use tokio::sync::OnceCell;
 
 /// Folder contents served from memory for path lookups; a listing always asks Drive again.
@@ -39,7 +38,7 @@ impl Session {
     }
 
     pub fn block<T>(&self, future: impl Future<Output = T>) -> T {
-        block(self.rt, future)
+        self.rt.block_on(future)
     }
 
     pub fn cached_children(&self, id: &str) -> Option<Vec<Item>> {
@@ -62,14 +61,5 @@ impl Session {
     pub fn invalidate(&self, id: &str) {
         let mut folders = self.folders.lock().unwrap_or_else(PoisonError::into_inner);
         folders.remove(id);
-    }
-}
-
-/// Runs `future` to completion on the remote runtime, also when called from one of its own workers,
-/// where a plain `block_on` would panic.
-pub(super) fn block<T>(rt: &RemoteRuntime, future: impl Future<Output = T>) -> T {
-    match Handle::try_current() {
-        Ok(handle) => tokio::task::block_in_place(|| handle.block_on(future)),
-        Err(_) => rt.block_on(future),
     }
 }

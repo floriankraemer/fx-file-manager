@@ -35,7 +35,12 @@ impl Endpoint {
     /// The URL of `path`; collections get a trailing slash.
     pub fn url(&self, path: &RemotePath, collection: bool) -> String {
         let mut url = self.origin.clone();
-        for segment in self.base.iter().map(String::as_str).chain(path.components()) {
+        for segment in self
+            .base
+            .iter()
+            .map(String::as_str)
+            .chain(path.components())
+        {
             url.push('/');
             url.extend(utf8_percent_encode(segment, SEGMENT));
         }

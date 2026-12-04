@@ -3,7 +3,7 @@
 use super::api::{FILES_URL, url_with};
 use super::errors::{fs_to_io, reqwest_error};
 use super::model::{Export, Item, ItemKind};
-use super::state::{Session, block};
+use super::state::Session;
 use crate::runtime::RemoteRuntime;
 use fx_core::{ByteRange, FsError, FsResult, RemotePath};
 use reqwest::Response;
@@ -42,7 +42,9 @@ impl DriveReader {
             let Some(response) = self.response.as_mut() else {
                 return Ok(false);
             };
-            let next = block(rt, response.chunk()).map_err(|e| fs_to_io(reqwest_error(e)))?;
+            let next = rt
+                .block_on(response.chunk())
+                .map_err(|e| fs_to_io(reqwest_error(e)))?;
             let Some(bytes) = next else {
                 self.response = None;
                 return Ok(false);

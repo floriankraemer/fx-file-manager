@@ -2,7 +2,7 @@
 
 use super::http::{Call, Session, ensure_success};
 use super::listing;
-use fx_core::{EntryKind, FsError, FsResult, RemoveMode, RemotePath};
+use fx_core::{EntryKind, FsError, FsResult, RemotePath, RemoveMode};
 use std::io;
 
 pub(super) fn mkdir(session: &Session, path: &RemotePath) -> FsResult<()> {
@@ -26,18 +26,21 @@ pub(super) fn transfer(
     let call = Call::new(method, session.endpoint.url(from, false))
         .header("Destination", session.endpoint.url(to, false))
         .header("Overwrite", "F");
-    session.block(async {
-        ensure_success(session.send(&call).await?).map(drop)
-    })
+    session.block(async { ensure_success(session.send(&call).await?).map(drop) })
 }
 
 pub(super) fn remove(session: &Session, path: &RemotePath, mode: RemoveMode) -> FsResult<()> {
     guard_kind(session, path, mode)?;
-    let call = Call::new("DELETE", session.endpoint.url(path, mode != RemoveMode::File));
+    let call = Call::new(
+        "DELETE",
+        session.endpoint.url(path, mode != RemoveMode::File),
+    );
     session.block(async {
         let response = ensure_success(session.send(&call).await?)?;
         if response.status().as_u16() == 207 {
-            return Err(FsError::Protocol("the server could not delete everything".to_owned()));
+            return Err(FsError::Protocol(
+                "the server could not delete everything".to_owned(),
+            ));
         }
         Ok(())
     })
@@ -53,7 +56,10 @@ fn guard_kind(session: &Session, path: &RemotePath, mode: RemoveMode) -> FsResul
         return refuse_if(is_dir, io::ErrorKind::IsADirectory);
     }
     refuse_if(!is_dir, io::ErrorKind::NotADirectory)?;
-    refuse_if(!listing::list(session, path)?.is_empty(), io::ErrorKind::DirectoryNotEmpty)
+    refuse_if(
+        !listing::list(session, path)?.is_empty(),
+        io::ErrorKind::DirectoryNotEmpty,
+    )
 }
 
 fn refuse_if(condition: bool, kind: io::ErrorKind) -> FsResult<()> {

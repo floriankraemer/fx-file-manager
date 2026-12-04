@@ -7,7 +7,6 @@ use reqwest::header::{CONTENT_LENGTH, IF_NONE_MATCH, LOCATION};
 use reqwest::{Client, Method, Response, StatusCode, Url};
 use std::error::Error as _;
 use std::future::Future;
-use tokio::runtime::Handle;
 
 #[derive(Clone)]
 pub(super) struct Credentials {
@@ -34,7 +33,8 @@ pub(super) struct Call {
 impl Call {
     pub fn new(method: &str, url: String) -> Self {
         Self {
-            method: Method::from_bytes(method.as_bytes()).expect("WebDAV method names are valid tokens"),
+            method: Method::from_bytes(method.as_bytes())
+                .expect("WebDAV method names are valid tokens"),
             url,
             headers: Vec::new(),
             body: None,
@@ -67,12 +67,8 @@ impl Session {
         }
     }
 
-    /// Blocks on `future`. Also safe on a runtime worker thread, where it yields the worker instead of deadlocking.
     pub fn block<F: Future>(&self, future: F) -> F::Output {
-        if Handle::try_current().is_err() {
-            return self.runtime.block_on(future);
-        }
-        tokio::task::block_in_place(|| self.runtime.handle().block_on(future))
+        self.runtime.block_on(future)
     }
 
     /// Sends `call` and returns the answer whatever its status; see [`ensure_success`].
@@ -97,7 +93,10 @@ impl Session {
             .header(CONTENT_LENGTH, len)
             .header(IF_NONE_MATCH, "*")
             .body(body);
-        self.authorize(request).send().await.map_err(transport_error)
+        self.authorize(request)
+            .send()
+            .await
+            .map_err(transport_error)
     }
 
     async fn attempt(&self, call: &Call) -> FsResult<Response> {
@@ -108,7 +107,10 @@ impl Session {
         if let Some(body) = call.body {
             request = request.body(body);
         }
-        self.authorize(request).send().await.map_err(transport_error)
+        self.authorize(request)
+            .send()
+            .await
+            .map_err(transport_error)
     }
 
     fn authorize(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {

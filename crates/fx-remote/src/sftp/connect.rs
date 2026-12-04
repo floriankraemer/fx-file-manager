@@ -1,21 +1,18 @@
-//! Opens the `ssh` master connection and the SFTP session on top of it.
+//! Starts `ssh -s <host> sftp` and runs the SFTP session over its stdio.
 
-use super::blocking::block_on_timeout;
-use super::error::{map_sftp, map_ssh};
+use super::error::{classify_ssh_text, map_sftp};
 use super::fs::SftpFs;
+use super::process::{SshProcess, drain_stderr, spawn};
 use super::target::Destination;
 use crate::profile::{ServerConfig, ServerProfile};
 use crate::runtime::RemoteRuntime;
 use crate::secrets::Secrets;
 use fx_core::{FileSystem, FsError, FsResult};
-use openssh::{KnownHosts, SessionBuilder};
-use openssh_sftp_client::{Sftp, SftpOptions};
+use openssh_sftp_client::{Sftp, SftpAuxiliaryData, SftpOptions};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const SSH_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-const SSH_KEEP_ALIVE: Duration = Duration::from_secs(15);
 /// Covers key exchange, ProxyJump hops and starting the remote `sftp-server`.
 const CONNECT_LIMIT: Duration = Duration::from_secs(60);
 
@@ -34,34 +31,35 @@ pub(crate) fn connect(
     };
     let destination = Destination::parse(host_or_alias, *port)
         .ok_or_else(|| FsError::Protocol(format!("not a valid SSH host: {host_or_alias}")))?;
-    let (sftp, home) = block_on_timeout(runtime, CONNECT_LIMIT, establish(&destination))?;
+    let (sftp, home) = runtime.block_on_timeout(CONNECT_LIMIT, establish(&destination))?;
     Ok(Arc::new(SftpFs::new(runtime, sftp, home)))
 }
 
 async fn establish(destination: &Destination) -> FsResult<(Sftp, PathBuf)> {
-    let session = session_builder(destination)
-        .connect_mux(&destination.host)
-        .await
-        .map_err(|error| map_ssh(&error))?;
-    let sftp = Sftp::from_session(session, SftpOptions::new())
-        .await
-        .map_err(map_sftp)?;
+    let SshProcess {
+        child,
+        stdin,
+        stdout,
+        stderr,
+    } = spawn(destination)?;
+    // The session owns the child: dropping the last handle to the session kills `ssh`.
+    let keep_child = SftpAuxiliaryData::Boxed(Box::new(Mutex::new(child)));
+    let session = Sftp::new_with_auxiliary(stdin, stdout, SftpOptions::new(), keep_child).await;
+    let sftp = match session {
+        Ok(sftp) => sftp,
+        Err(error) => return Err(explain_failure(error, stderr).await),
+    };
     let home = sftp.fs().canonicalize(".").await.map_err(map_sftp)?;
     Ok((sftp, home))
 }
 
-/// Unknown hosts are remembered, a changed key is refused.
-fn session_builder(destination: &Destination) -> SessionBuilder {
-    let mut builder = SessionBuilder::default();
-    builder
-        .known_hosts_check(KnownHosts::Add)
-        .connect_timeout(SSH_CONNECT_TIMEOUT)
-        .server_alive_interval(SSH_KEEP_ALIVE);
-    if let Some(user) = &destination.user {
-        builder.user(user.clone());
+async fn explain_failure(
+    error: openssh_sftp_client::Error,
+    stderr: tokio::process::ChildStderr,
+) -> FsError {
+    let said = drain_stderr(stderr).await;
+    if said.trim().is_empty() {
+        return map_sftp(error);
     }
-    if let Some(port) = destination.port {
-        builder.port(port);
-    }
-    builder
+    classify_ssh_text(&said)
 }

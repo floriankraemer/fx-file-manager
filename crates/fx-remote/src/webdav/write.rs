@@ -30,7 +30,9 @@ impl FsWriter for SpoolWriter {
             url,
             spool,
         } = *self;
-        let mut file = spool.into_inner().map_err(|e| FsError::Io(e.into_error()))?;
+        let mut file = spool
+            .into_inner()
+            .map_err(|e| FsError::Io(e.into_error()))?;
         let len = file.metadata()?.len();
         file.rewind()?;
         session.block(async {

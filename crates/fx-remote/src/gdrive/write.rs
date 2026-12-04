@@ -2,7 +2,7 @@
 //! so memory stays bounded and a dropped writer publishes nothing.
 
 use super::api::{UPLOAD_URL, url_with};
-use super::state::{Session, block};
+use super::state::Session;
 use super::tree::writable_parent;
 use fx_core::{FsError, FsResult, FsWriter, RemotePath};
 use reqwest::header::{CONTENT_RANGE, CONTENT_TYPE, LOCATION, RANGE};
@@ -50,7 +50,7 @@ impl FsWriter for DriveWriter {
             .map_err(|e| FsError::Io(e.into_error()))?;
         file.seek(SeekFrom::Start(0))?;
         let upload = session.upload(&parent_id, &name, file, written);
-        block(session.rt, upload)
+        session.rt.block_on(upload)
     }
 }
 

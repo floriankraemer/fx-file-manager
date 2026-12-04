@@ -1,6 +1,5 @@
 //! Streaming writes. SFTP needs no known length, so nothing is spooled.
 
-use super::blocking::block_on;
 use super::error::map_sftp;
 use super::ops::refine_taken;
 use crate::runtime::RemoteRuntime;
@@ -55,17 +54,19 @@ fn broken(error: io::Error) -> io::Error {
 
 impl Write for SftpWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        block_on(self.runtime, self.file.write(buf)).map_err(broken)
+        self.runtime.block_on(self.file.write(buf)).map_err(broken)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        block_on(self.runtime, self.file.flush()).map_err(broken)
+        self.runtime.block_on(self.file.flush()).map_err(broken)
     }
 }
 
 impl FsWriter for SftpWriter {
     fn commit(mut self: Box<Self>) -> FsResult<()> {
-        block_on(self.runtime, self.file.shutdown()).map_err(broken)?;
+        self.runtime
+            .block_on(self.file.shutdown())
+            .map_err(broken)?;
         self.committed = true;
         Ok(())
     }
@@ -76,6 +77,6 @@ impl Drop for SftpWriter {
         if self.committed {
             return;
         }
-        let _ = block_on(self.runtime, self.sftp.remove_file(&self.path));
+        let _ = self.runtime.block_on(self.sftp.remove_file(&self.path));
     }
 }

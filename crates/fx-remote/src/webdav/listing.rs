@@ -35,11 +35,18 @@ async fn propfind(
         .header("Content-Type", "application/xml")
         .body(PROPFIND_BODY);
     let response = ensure_success(session.send(&call).await?)?;
-    let text = response.text().await.map_err(super::http::transport_error)?;
+    let text = response
+        .text()
+        .await
+        .map_err(super::http::transport_error)?;
     parse_multistatus(&text).map_err(FsError::Protocol)
 }
 
-fn own_resource(endpoint: &Endpoint, path: &RemotePath, resources: Vec<Resource>) -> Option<Resource> {
+fn own_resource(
+    endpoint: &Endpoint,
+    path: &RemotePath,
+    resources: Vec<Resource>,
+) -> Option<Resource> {
     resources
         .into_iter()
         .find(|r| endpoint.path_of(&r.href).as_ref() == Some(path))
@@ -63,7 +70,11 @@ fn kind_of(resource: &Resource) -> EntryKind {
     }
 }
 
-fn build_listing(endpoint: &Endpoint, folder: &RemotePath, resources: Vec<Resource>) -> FsResult<Listing> {
+fn build_listing(
+    endpoint: &Endpoint,
+    folder: &RemotePath,
+    resources: Vec<Resource>,
+) -> FsResult<Listing> {
     let mut listing = Listing::default();
     for resource in &resources {
         let Some(path) = endpoint.path_of(&resource.href) else {
@@ -81,7 +92,12 @@ fn build_listing(endpoint: &Endpoint, folder: &RemotePath, resources: Vec<Resour
 
 fn push_entry(listing: &mut Listing, path: &RemotePath, resource: &Resource) -> FsResult<()> {
     let name = path.file_name().unwrap_or_default();
-    listing.push(OsStr::new(name), kind_of(resource), name.starts_with('.'), 0)?;
+    listing.push(
+        OsStr::new(name),
+        kind_of(resource),
+        name.starts_with('.'),
+        0,
+    )?;
     let stat = stat_of(resource);
     if let Some(entry) = listing.entries.last_mut() {
         entry.size = stat.size;

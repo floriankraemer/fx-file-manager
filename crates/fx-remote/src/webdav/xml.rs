@@ -84,7 +84,10 @@ pub(super) fn parse_multistatus(xml: &str) -> Result<Vec<Resource>, String> {
     let mut reader = Reader::from_str(xml);
     let mut collector = Collector::default();
     loop {
-        match reader.read_event().map_err(|e| format!("malformed XML: {e}"))? {
+        match reader
+            .read_event()
+            .map_err(|e| format!("malformed XML: {e}"))?
+        {
             Event::Start(e) => collector.start(e.local_name().as_ref()),
             Event::Empty(e) => {
                 collector.start(e.local_name().as_ref());

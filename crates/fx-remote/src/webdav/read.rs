@@ -70,7 +70,8 @@ impl BodyReader {
 
     fn next_chunk(&mut self) -> io::Result<bool> {
         let next = self.session.block(self.response.chunk());
-        let chunk = next.map_err(|e| io::Error::new(io::ErrorKind::ConnectionReset, e.to_string()))?;
+        let chunk =
+            next.map_err(|e| io::Error::new(io::ErrorKind::ConnectionReset, e.to_string()))?;
         let Some(chunk) = chunk else {
             return Ok(false);
         };
