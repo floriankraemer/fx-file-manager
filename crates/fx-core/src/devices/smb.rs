@@ -25,6 +25,9 @@ impl fmt::Display for ShareError {
 
 impl std::error::Error for ShareError {}
 
+#[cfg(test)]
+mod tests;
+
 const SMB_SCHEME: &str = "smb://";
 
 /// `smb://user@server/share/dir`, `//server/share` and `\\server\share` all become `\\server\share\dir` (`dir` only when given).
@@ -38,6 +41,9 @@ pub fn normalize_share(input: &str) -> Result<String, ShareError> {
         return Err(ShareError::ControlCharacter);
     }
     let parts = share_parts(text)?;
+    if parts.iter().any(|part| part.chars().any(char::is_control)) {
+        return Err(ShareError::ControlCharacter);
+    }
     match parts.as_slice() {
         [] => Err(ShareError::Empty),
         [_] => Err(ShareError::MissingShare),
