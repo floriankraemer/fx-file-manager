@@ -70,6 +70,8 @@ pub struct Settings {
     pub preload_subfolders: bool,
     /// Show the network share next to a mapped drive letter in the sidebar (Windows).
     pub show_share_names: bool,
+    /// Show the capacity bar and free space of local and removable drives in the sidebar. When off, no drive is measured.
+    pub show_free_space: bool,
     /// Top-to-bottom order of the sidebar groups; see [`Settings::sidebar_groups`].
     pub sidebar_order: Vec<PlaceGroup>,
     pub hidden_sidebar_groups: Vec<PlaceGroup>,
@@ -127,6 +129,7 @@ impl Default for Settings {
             list_single_click: false,
             preload_subfolders: true,
             show_share_names: true,
+            show_free_space: true,
             sidebar_order: PlaceGroup::ALL.to_vec(),
             hidden_sidebar_groups: Vec::new(),
             font_family: None,
@@ -320,6 +323,7 @@ mod tests {
             list_single_click: true,
             preload_subfolders: false,
             show_share_names: false,
+            show_free_space: false,
             sidebar_order: vec![PlaceGroup::Wsl, PlaceGroup::Places],
             hidden_sidebar_groups: vec![PlaceGroup::Bookmarks],
             font_family: Some("Inter".to_string()),

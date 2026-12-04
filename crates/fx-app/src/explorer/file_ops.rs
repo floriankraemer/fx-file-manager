@@ -125,6 +125,7 @@ impl Explorer {
     /// Shows the notice and reloads every listing the operation touched, in all windows.
     pub(super) fn apply_outcome(&mut self, outcome: Outcome) {
         self.drop_touched_preloads(&outcome);
+        self.refresh_free_space_of(&outcome.touched);
         self.reload_touched_trees(&outcome);
         for w in 0..self.windows.len() {
             for index in 0..self.windows[w].tabs.len() {

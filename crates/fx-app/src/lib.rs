@@ -4,6 +4,7 @@ mod clipboard;
 mod columns;
 mod explorer;
 mod format;
+mod free_space;
 pub mod i18n;
 mod instance;
 mod jobs;
@@ -37,6 +38,7 @@ pub use format::{
     AgeBucket, age, extension, format_elapsed, format_millis, format_number, format_size,
     format_time, format_time_seconds, set_date_format, stem_chars,
 };
+pub use fx_core::SpaceInfo;
 pub use fx_core::meta::{Right, Sid};
 pub use fx_core::{ArchiveFormat, Level};
 pub use fx_thumbs::Thumb;

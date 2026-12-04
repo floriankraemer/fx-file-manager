@@ -7,6 +7,7 @@ mod bookmarks;
 mod chooser;
 mod entries;
 mod file_ops;
+mod free_space;
 mod loading;
 mod notices;
 mod open;
@@ -42,6 +43,7 @@ pub use revalidate::REVALIDATE_INTERVAL;
 pub use search::SearchStart;
 
 use crate::clipboard::FileClipboard;
+use crate::free_space::FreeSpace;
 use crate::ops::{Notice, Outcome};
 use crate::places::Place;
 use crate::search::SearchRunner;
@@ -134,6 +136,7 @@ pub struct Explorer {
     pending_tab_checks: usize,
     tab_check_tx: Sender<TabChecked>,
     tab_check_rx: Receiver<TabChecked>,
+    space: FreeSpace,
     places_probing: bool,
     /// The latest probed locations that the UI has not taken yet.
     fresh_places: Option<Vec<Place>>,
@@ -272,6 +275,7 @@ impl Explorer {
             pending_tab_checks: 0,
             tab_check_tx,
             tab_check_rx,
+            space: FreeSpace::new(),
             places_probing: false,
             fresh_places: None,
             places_tx,
@@ -294,6 +298,7 @@ impl Explorer {
         changed |= self.apply_open_checks();
         changed |= self.apply_tab_checks();
         changed |= self.apply_places();
+        changed |= self.apply_free_space();
         changed |= self.apply_suggestion_listings();
         self.apply_preloads();
         self.sync_watches();

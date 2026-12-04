@@ -33,6 +33,7 @@ impl Explorer {
         let mut changed = false;
         while let Ok(found) = self.places_rx.try_recv() {
             self.places_probing = false;
+            self.set_drives(&found);
             self.fresh_places = Some(found);
             changed = true;
         }
