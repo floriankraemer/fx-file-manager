@@ -9,6 +9,7 @@ pub mod compress;
 pub mod dialogs;
 pub mod dnd;
 mod entries;
+mod free_space;
 pub mod grid;
 pub mod icons;
 pub mod menu;

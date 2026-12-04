@@ -885,6 +885,7 @@ impl App {
             self.explorer.revalidate();
             self.explorer.check_bookmarks();
             self.explorer.refresh_clipboard();
+            self.explorer.refresh_free_space();
             self.focused = self.windows[index].id;
         }
         self.windows[index].was_focused = focused;

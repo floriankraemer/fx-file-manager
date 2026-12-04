@@ -1,3 +1,4 @@
+use super::free_space;
 use super::icons::{self, Glyph};
 use super::{dnd, menu};
 use crate::command::{Command, hint};
@@ -7,7 +8,7 @@ use eframe::egui::{
     Color32, CursorIcon, Label, Painter, Rect, Response, RichText, ScrollArea, Sense, Stroke,
     StrokeKind, Ui, pos2, vec2,
 };
-use fx_app::{Children, Explorer, Place, PlaceGroup, TreeNode, bookmark_places, t, tr};
+use fx_app::{Children, Explorer, Place, PlaceGroup, SpaceInfo, TreeNode, bookmark_places, t, tr};
 use std::path::{Path, PathBuf};
 
 const INDENT: f32 = 16.0;
@@ -261,6 +262,8 @@ struct RowLook<'a> {
     expanded: bool,
     has_chevron: bool,
     usable: bool,
+    /// Capacity of a drive row, shown at its right edge.
+    space: Option<SpaceInfo>,
 }
 
 /// The row's folder and whether it can be used.
@@ -325,9 +328,14 @@ fn node(
         expanded,
         has_chevron,
         usable,
+        space: drive_space(explorer, path, depth, bookmark.is_some()),
     };
     let chevron = paint_row(ui, rect, row_h, &look);
     row_input(&resp, walk, &target, has_chevron.then_some(chevron));
+    if let Some(space) = look.space {
+        resp.clone().on_hover_text(free_space::tooltip(space));
+        free_space::bar(ui, rect, icon_left(rect, 0), space);
+    }
 
     if expanded && let Some(Children::Loaded(kids)) = children {
         let step = child_rows(ui, walk, kids, depth);
@@ -336,6 +344,24 @@ fn node(
         }
     }
     rect
+}
+
+/// Free space of a top-level drive row. Bookmarks to a drive root are plain folder rows.
+fn drive_space(
+    explorer: &Explorer,
+    path: &Path,
+    depth: usize,
+    bookmark: bool,
+) -> Option<SpaceInfo> {
+    if depth > 0 || bookmark {
+        return None;
+    }
+    explorer.free_space(path)
+}
+
+/// Left edge of the folder icon of a row at `depth`.
+fn icon_left(rect: Rect, depth: usize) -> f32 {
+    rect.left() + 4.0 + depth as f32 * INDENT + CHEVRON_W + 2.0
 }
 
 /// The row below an ancestor that continues the path to the active folder.
@@ -468,9 +494,12 @@ fn paint_row(ui: &Ui, rect: Rect, row_h: f32, look: &RowLook) -> Rect {
     if look.has_chevron {
         paint_chevron(ui, chevron, look.expanded);
     }
-    let icon_x = x0 + CHEVRON_W + 2.0;
+    let icon_x = icon_left(rect, look.depth);
     paint_folder_icon(ui, rect, icon_x, look);
-    paint_label(ui, &painter, rect, icon_x + 16.0 + 6.0, look);
+    let label_right = look.space.map_or(rect.right(), |space| {
+        free_space::paint_text(ui, &painter, rect, space)
+    });
+    paint_label(ui, &painter, rect, (icon_x + 16.0 + 6.0, label_right), look);
     chevron
 }
 
@@ -493,7 +522,9 @@ fn paint_folder_icon(ui: &Ui, rect: Rect, icon_x: f32, look: &RowLook) {
     icons::paint_folder(ui, icon, &name, look.expanded);
 }
 
-fn paint_label(ui: &Ui, painter: &Painter, rect: Rect, text_x: f32, look: &RowLook) {
+/// `span` is where the text may be, from its left edge to the right edge it must stay clear of.
+fn paint_label(ui: &Ui, painter: &Painter, rect: Rect, span: (f32, f32), look: &RowLook) {
+    let (text_x, right) = span;
     let color = match (look.usable, look.ancestor) {
         (false, _) => theme::dim(),
         (true, true) => theme::header_text(),
@@ -504,7 +535,7 @@ fn paint_label(ui: &Ui, painter: &Painter, rect: Rect, text_x: f32, look: &RowLo
         theme::tree_style().resolve(ui.style()),
         color,
     );
-    job.wrap = TextWrapping::truncate_at_width((rect.right() - 4.0 - text_x).max(0.0));
+    job.wrap = TextWrapping::truncate_at_width((right - 4.0 - text_x).max(0.0));
     let galley = ui.painter().layout_job(job);
     painter.galley(
         pos2(text_x, rect.center().y - galley.size().y / 2.0),
