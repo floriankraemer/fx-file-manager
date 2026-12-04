@@ -131,7 +131,7 @@ fn roots() -> Vec<Place> {
                 share: fx_core::network_share(&label),
                 label,
                 path,
-                group: PlaceGroup::Drives,
+                group: PlaceGroup::Devices,
             })
         })
         .collect()
@@ -177,7 +177,7 @@ fn root_place() -> Place {
     Place {
         label: ROOT_LABEL.to_owned(),
         path: PathBuf::from(ROOT_LABEL),
-        group: PlaceGroup::Drives,
+        group: PlaceGroup::Devices,
         share: None,
     }
 }
@@ -204,7 +204,7 @@ fn child_dirs(dir: &Path) -> Vec<Place> {
             Place {
                 label,
                 path,
-                group: PlaceGroup::Drives,
+                group: PlaceGroup::Devices,
                 share: None,
             }
         })
@@ -222,7 +222,7 @@ mod tests {
         let mut place = Place {
             label: "A:".to_owned(),
             path: PathBuf::from("A:\\"),
-            group: PlaceGroup::Drives,
+            group: PlaceGroup::Devices,
             share: Some(r"\\midgard\data".to_owned()),
         };
         assert_eq!(place.title(true), r"A: (\\midgard\data)");
@@ -282,7 +282,7 @@ mod tests {
         fs::create_dir(dir.path().join("c")).unwrap();
         let found = child_dirs(dir.path());
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].group, PlaceGroup::Drives);
+        assert_eq!(found[0].group, PlaceGroup::Devices);
         assert_eq!(found[0].label, dir.path().join("c").to_string_lossy());
     }
 

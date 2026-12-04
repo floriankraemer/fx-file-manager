@@ -267,18 +267,18 @@ mod tests {
     #[test]
     fn sidebar_groups_follow_order_and_hide() {
         let mut s = Settings::default();
-        s.move_sidebar_group(PlaceGroup::Places, PlaceGroup::Drives);
+        s.move_sidebar_group(PlaceGroup::Places, PlaceGroup::Devices);
         assert_eq!(
             s.sidebar_groups(),
             [
                 PlaceGroup::Bookmarks,
-                PlaceGroup::Drives,
+                PlaceGroup::Devices,
                 PlaceGroup::Places,
                 PlaceGroup::Wsl
             ]
         );
         s.move_sidebar_group(PlaceGroup::Wsl, PlaceGroup::Bookmarks);
-        s.set_sidebar_group_shown(PlaceGroup::Drives, false);
+        s.set_sidebar_group_shown(PlaceGroup::Devices, false);
         assert_eq!(
             s.sidebar_groups(),
             [PlaceGroup::Wsl, PlaceGroup::Bookmarks, PlaceGroup::Places]

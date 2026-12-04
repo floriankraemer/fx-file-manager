@@ -24,7 +24,7 @@ impl Explorer {
     pub(super) fn set_drives(&mut self, places: &[crate::places::Place]) {
         let drives = places
             .iter()
-            .filter(|p| p.group == crate::PlaceGroup::Drives)
+            .filter(|p| p.group == crate::PlaceGroup::Devices)
             .map(|p| p.path.clone())
             .collect();
         self.space.set_drives(drives);

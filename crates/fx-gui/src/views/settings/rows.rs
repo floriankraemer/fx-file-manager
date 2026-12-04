@@ -182,12 +182,24 @@ pub(super) const ROWS: &[Row] = &[
     Row {
         category: Category::Appearance,
         group: "settings.group.sidebar",
-        label: "settings.show_drives",
+        label: "settings.show_devices",
         kind: Kind::Check,
         show: |ui, f, l| {
-            let mut shown = f.draft.sidebar_group_shown(PlaceGroup::Drives);
+            let mut shown = f.draft.sidebar_group_shown(PlaceGroup::Devices);
             if ui.checkbox(&mut shown, l).changed() {
-                f.draft.set_sidebar_group_shown(PlaceGroup::Drives, shown);
+                f.draft.set_sidebar_group_shown(PlaceGroup::Devices, shown);
+            }
+        },
+    },
+    Row {
+        category: Category::Appearance,
+        group: "settings.group.sidebar",
+        label: "settings.show_network",
+        kind: Kind::Check,
+        show: |ui, f, l| {
+            let mut shown = f.draft.sidebar_group_shown(PlaceGroup::Network);
+            if ui.checkbox(&mut shown, l).changed() {
+                f.draft.set_sidebar_group_shown(PlaceGroup::Network, shown);
             }
         },
     },
