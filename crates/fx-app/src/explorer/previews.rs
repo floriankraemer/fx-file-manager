@@ -3,28 +3,35 @@
 use super::Explorer;
 use crate::tab::LoadState;
 use crate::thumbnails::{MAX_WORKERS, ThumbKey};
-use fx_core::{EntryKind, StorageKind};
+use fx_core::{CloudStatus, EntryKind, StorageKind};
 use fx_thumbs::Thumb;
 use std::sync::Arc;
 
 impl Explorer {
     /// What identifies the thumbnail of `row` at `px` physical pixels; `None` when it gets none:
-    /// folders, thumbnails switched off, or network storage unless allowed there.
+    /// folders, online-only cloud files, thumbnails switched off, or network storage unless allowed there.
     pub fn thumb_key(&self, row: usize, px: u32) -> Option<ThumbKey> {
         if !self.settings.thumbnails {
             return None;
         }
         let tab = self.active();
+        if tab.location().is_remote() {
+            return None;
+        }
         let LoadState::Loaded(view) = tab.state() else {
             return None;
         };
         // Entries of an archive are not files a thumbnailer could read.
-        let slow = view.storage == StorageKind::Network && !self.settings.thumbnails_on_network;
+        let slow = view.storage.is_networked() && !self.settings.thumbnails_on_network;
         if view.archive.is_some() || slow {
             return None;
         }
         let entry = &view.listing.entries[*tab.order().get(row)? as usize];
         if !matches!(entry.kind, EntryKind::File | EntryKind::Symlink) {
+            return None;
+        }
+        // Reading the file would download it.
+        if entry.cloud == Some(CloudStatus::OnlineOnly) {
             return None;
         }
         Some(ThumbKey {
@@ -58,7 +65,7 @@ impl Explorer {
 /// Spinning disks and USB sticks slow down under parallel reads, solid state and caches do not.
 fn workers(storage: StorageKind) -> usize {
     match storage {
-        StorageKind::Hdd | StorageKind::Removable | StorageKind::Network => 1,
+        StorageKind::Hdd | StorageKind::Removable | StorageKind::Network | StorageKind::Remote => 1,
         StorageKind::Ssd | StorageKind::Unknown => {
             let cpus = std::thread::available_parallelism().map_or(2, |n| n.get());
             (cpus / 2).clamp(1, MAX_WORKERS)

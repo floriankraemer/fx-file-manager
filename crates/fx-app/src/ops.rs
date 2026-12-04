@@ -95,6 +95,8 @@ pub(crate) enum Job {
     BulkRename {
         items: Vec<(PathBuf, PathBuf)>,
     },
+    /// A delete, rename or new folder on a server, prepared by the caller.
+    Remote(Box<dyn FnOnce() -> Outcome + Send>),
 }
 
 /// Result of a finished job, applied by `Explorer::poll`.
@@ -113,22 +115,29 @@ pub(crate) struct Outcome {
 impl Job {
     pub(crate) fn run(self) -> Outcome {
         match self {
-            Self::Delete { paths, permanent } => delete(&paths, permanent),
+            Self::Delete { paths, permanent } => {
+                delete(&paths, permanent, |p| remove(p, permanent))
+            }
             Self::Rename { from, to } => rename(&from, &to),
             Self::CreateFolder { path } => create_folder(path),
             Self::BulkRename { items } => bulk_rename(&items),
+            Self::Remote(job) => job(),
         }
     }
 }
 
 /// Continues past per-item failures and reports the count plus the first error.
-fn delete(paths: &[PathBuf], permanent: bool) -> Outcome {
+pub(crate) fn delete(
+    paths: &[PathBuf],
+    permanent: bool,
+    remove: impl Fn(&Path) -> Result<(), String>,
+) -> Outcome {
     let mut deleted = 0;
     let mut removed = Vec::new();
     let mut first_failure: Option<String> = None;
     let mut failed = 0;
     for path in paths {
-        match remove(path, permanent) {
+        match remove(path) {
             Ok(()) => {
                 deleted += 1;
                 removed.push(path.clone());
@@ -236,26 +245,33 @@ fn unlink_symlink(path: &Path) -> io::Result<()> {
 }
 
 fn rename(from: &Path, to: &Path) -> Outcome {
+    rename_with(from, to, rename_no_replace)
+}
+
+pub(crate) fn rename_with(
+    from: &Path,
+    to: &Path,
+    rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> Outcome {
     let (from_name, to_name) = (display_name(from), display_name(to));
     let touched = parents([from, to]);
-    let notice = match execute(&[(from.to_path_buf(), to.to_path_buf())]) {
+    let notice = match rename(from, to) {
         Ok(()) => Notice::info(crate::tr(
             "notice.renamed",
             &[("from", &from_name), ("to", &to_name)],
         )),
-        Err(failure) if failure.error.kind() == io::ErrorKind::AlreadyExists => {
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
             Notice::error(crate::tr("notice.exists", &[("name", &to_name)]))
         }
-        Err(failure) => {
+        Err(err) => {
             log::warn!(
-                "cannot rename {} to {}: {}",
+                "cannot rename {} to {}: {err}",
                 from.display(),
-                to.display(),
-                failure.error
+                to.display()
             );
             Notice::error(crate::tr(
                 "notice.rename_failed",
-                &[("name", &from_name), ("error", &plain(&failure.error))],
+                &[("name", &from_name), ("error", &plain(&err))],
             ))
         }
     };
@@ -386,9 +402,16 @@ fn bulk_failed(failure: &Failure) -> Notice {
 }
 
 fn create_folder(path: PathBuf) -> Outcome {
+    create_folder_with(path, |path| fs::create_dir(path))
+}
+
+pub(crate) fn create_folder_with(
+    path: PathBuf,
+    make: impl FnOnce(&Path) -> io::Result<()>,
+) -> Outcome {
     let name = display_name(&path);
     let touched = parents([path.as_path()]);
-    let created = fs::create_dir(&path);
+    let created = make(&path);
     if let Err(err) = &created
         && err.kind() != io::ErrorKind::AlreadyExists
     {
@@ -446,11 +469,9 @@ pub(crate) fn plain(err: &io::Error) -> String {
     }
 }
 
-pub(crate) fn display_name(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned()
+/// The name of the file or folder at `path` as the user knows it, also for a path on a server.
+pub fn display_name(path: &Path) -> String {
+    crate::remote_paths::location_of(path).title()
 }
 
 /// Distinct parent directories, in first-seen order.

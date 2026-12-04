@@ -386,7 +386,7 @@ fn state_file(dir: &std::path::Path, groups: &str) -> PathBuf {
 fn state_file_with(dir: &std::path::Path, tabs: Vec<PathBuf>, groups: &str) -> PathBuf {
     let state = State {
         windows: vec![WindowState {
-            tabs,
+            tabs: tabs.into_iter().map(Into::into).collect(),
             ..WindowState::default()
         }],
         ..State::default()
@@ -490,7 +490,7 @@ fn save_and_close_then_reopen_a_group() {
     let saved = SavedGroup {
         name: "Work".to_owned(),
         color: GroupColor::Green,
-        tabs: vec![folder('b'), folder('c')],
+        tabs: vec![folder('b').into(), folder('c').into()],
     };
     assert_eq!(explorer.saved_groups(), [saved]);
 

@@ -54,6 +54,7 @@ impl FindArgs {
 }
 
 pub(crate) fn run(args: &FindArgs) -> Result<(), Box<dyn std::error::Error>> {
+    crate::remote::reject("find", &[args.path.as_path()])?;
     let query = SearchQuery::new(&args.pattern, args.search_options());
     let control = WalkControl::default();
     let sink = Sink::new(args.quiet, Instant::now());

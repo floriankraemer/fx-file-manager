@@ -2,7 +2,8 @@
 
 use super::Explorer;
 use crate::probe::timed;
-use fx_core::{ArchiveFormat, EntryKind};
+use crate::remote_paths::remote_of;
+use fx_core::{ArchiveFormat, EntryKind, Location};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,6 +27,9 @@ impl Explorer {
     /// Enters `path` when it is a folder or an archive (or a symlink to one); opens another file with the system handler.
     /// `kind` is what the listing said about it, so only a symlink or an unusual entry costs a background check.
     pub(super) fn open_path(&mut self, path: PathBuf, kind: EntryKind, target: OpenTarget) {
+        if let Some(remote) = remote_of(&path) {
+            return self.open_remote(Location::Remote(remote), kind, target);
+        }
         match kind {
             EntryKind::Dir => self.enter(path, target),
             _ if self.inside_archive(&path) => self.open_inside(&path, kind, target),
@@ -34,6 +38,16 @@ impl Explorer {
             }
             EntryKind::File => self.open_file(&path, target),
             EntryKind::Symlink | EntryKind::Other => self.probe_open(path, target),
+        }
+    }
+
+    /// Folders on a server open in a tab. A file cannot be opened yet: there is no local copy of it.
+    fn open_remote(&mut self, location: Location, kind: EntryKind, target: OpenTarget) {
+        match kind {
+            EntryKind::Dir | EntryKind::Symlink => self.enter(location, target),
+            EntryKind::File | EntryKind::Other => {
+                self.refuse_remote_open(true);
+            }
         }
     }
 
@@ -51,10 +65,10 @@ impl Explorer {
         }
     }
 
-    fn enter(&mut self, path: PathBuf, target: OpenTarget) {
+    fn enter(&mut self, location: impl Into<Location>, target: OpenTarget) {
         match target {
-            OpenTarget::ThisTab => self.navigate(path),
-            OpenTarget::NewTab => self.new_tab(path),
+            OpenTarget::ThisTab => self.navigate(location),
+            OpenTarget::NewTab => self.new_tab(location),
         }
     }
 

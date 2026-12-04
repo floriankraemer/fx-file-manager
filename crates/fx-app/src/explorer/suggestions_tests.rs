@@ -75,7 +75,7 @@ fn visits_are_recorded_newest_first_and_survive_a_restart() {
     assert_eq!(explorer.state.recent[0], b);
     explorer.up();
     settle(&mut explorer);
-    assert_eq!(explorer.state.recent[0], root);
+    assert_eq!(explorer.state.recent[0], root.to_path_buf());
     explorer.new_tab(a.clone());
     settle(&mut explorer);
     assert_eq!(explorer.state.recent[0], a);
@@ -126,7 +126,7 @@ fn failed_loads_and_reloads_are_not_recorded() {
     assert_eq!(explorer.state.recent, std::slice::from_ref(&root));
 
     go(&mut explorer, &root.join("a"));
-    explorer.state.recent = vec![root.clone()];
+    explorer.state.recent = vec![root.clone().into()];
     explorer.refresh();
     settle(&mut explorer);
     explorer.revalidate();

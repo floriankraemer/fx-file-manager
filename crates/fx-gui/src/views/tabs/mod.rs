@@ -1,7 +1,7 @@
 //! The tab strip with its tab groups. Tabs shrink to fit, and scroll once they are at their narrowest.
 
 mod chip;
-mod editor;
+pub(in crate::views) mod editor;
 mod intent;
 mod layout;
 mod list;

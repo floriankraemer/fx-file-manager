@@ -13,6 +13,8 @@ const RIGHT_PADDING: f32 = 6.0;
 const SPACING: f32 = 6.0;
 const CLOSE_PADDING: egui::Vec2 = egui::vec2(4.0, 2.0);
 const CLOSE: &str = "×";
+/// Diameter of the dot that shows the colour of the server behind a tab.
+const DOT: f32 = 8.0;
 
 fn text_width(ui: &Ui, style: TextStyle, text: &str) -> f32 {
     let font = style.resolve(ui.style());
@@ -23,14 +25,17 @@ fn text_width(ui: &Ui, style: TextStyle, text: &str) -> f32 {
 }
 
 /// The width at which a tab shows its whole title.
-pub fn natural_width(ui: &Ui, title: &str) -> f32 {
+pub fn natural_width(ui: &Ui, title: &str, dot: bool) -> f32 {
     let close = text_width(ui, TextStyle::Button, CLOSE) + 2.0 * CLOSE_PADDING.x;
-    LEFT_PADDING + text_width(ui, TextStyle::Body, title) + SPACING + close + RIGHT_PADDING
+    let dot = if dot { DOT + SPACING } else { 0.0 };
+    LEFT_PADDING + dot + text_width(ui, TextStyle::Body, title) + SPACING + close + RIGHT_PADDING
 }
 
 pub struct Look<'a> {
     pub title: &'a str,
     pub selected: bool,
+    /// The colour of the server a remote tab is on.
+    pub dot: Option<Color32>,
     /// Shown on hover when the title is cut off.
     pub full_path: Option<String>,
 }
@@ -85,6 +90,9 @@ fn contents(ui: &mut Ui, rect: Rect, look: &Look<'_>) -> bool {
         theme::text()
     };
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        if let Some(dot) = look.dot {
+            paint_dot(ui, dot);
+        }
         // Not selectable: a selectable label senses clicks and would swallow the tab's own click.
         let label = Label::new(RichText::new(look.title).color(color))
             .selectable(false)
@@ -93,6 +101,11 @@ fn contents(ui: &mut Ui, rect: Rect, look: &Look<'_>) -> bool {
         ui.add(label);
     });
     close
+}
+
+fn paint_dot(ui: &mut Ui, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(DOT, DOT), Sense::hover());
+    ui.painter().circle_filled(rect.center(), DOT / 2.0, color);
 }
 
 fn close_button(ui: &mut Ui) -> bool {

@@ -3,7 +3,7 @@
 
 use super::{Explorer, WindowId, absolute};
 use crate::tab::Tab;
-use std::path::{Path, PathBuf};
+use fx_core::Location;
 
 impl Explorer {
     pub fn tabs(&self) -> &[Tab] {
@@ -50,28 +50,28 @@ impl Explorer {
     pub(super) fn ensure_loaded(&mut self, w: usize) {
         let window = &self.windows[w];
         if window.tabs[window.active].generation() == 0 {
-            self.start_load(w, window.active);
+            self.start_passive_load(w, window.active);
         }
     }
 
     /// Opens a tab at `path`, makes it active and starts loading it.
-    pub fn new_tab(&mut self, path: PathBuf) {
-        self.push_tab(self.current, path);
+    pub fn new_tab(&mut self, location: impl Into<Location>) {
+        self.push_tab(self.current, location.into());
     }
 
     /// Appends an active tab to window `w` and starts loading it.
-    pub(super) fn push_tab(&mut self, w: usize, path: PathBuf) {
-        let index = self.add_tab(w, path);
+    pub(super) fn push_tab(&mut self, w: usize, location: Location) {
+        let index = self.add_tab(w, location);
         self.start_visit(w, index);
     }
 
     /// Appends an active tab to window `w` without loading it. Its generation stays 0 until the first load.
-    pub(super) fn add_tab(&mut self, w: usize, path: PathBuf) -> usize {
+    pub(super) fn add_tab(&mut self, w: usize, location: impl Into<Location>) -> usize {
         let id = self.next_tab_id;
         self.next_tab_id += 1;
         let tab = Tab::new(
             id,
-            absolute(path),
+            absolute_location(location.into()),
             self.settings.show_hidden,
             self.settings.folder_order,
             self.settings.default_view,
@@ -160,9 +160,9 @@ impl Explorer {
     }
 
     /// Navigates the active tab, recording history.
-    pub fn navigate(&mut self, path: PathBuf) {
+    pub fn navigate(&mut self, location: impl Into<Location>) {
         let index = self.win().active;
-        self.win_mut().tabs[index].navigate_to(absolute(path));
+        self.win_mut().tabs[index].navigate_to(absolute_location(location.into()));
         self.start_visit(self.current, index);
     }
 
@@ -181,7 +181,7 @@ impl Explorer {
     }
 
     pub fn up(&mut self) {
-        let Some(parent) = self.active().path().parent().map(Path::to_path_buf) else {
+        let Some(parent) = self.active().location().parent() else {
             return;
         };
         self.navigate(parent);
@@ -189,6 +189,13 @@ impl Explorer {
 
     pub fn refresh(&mut self) {
         let index = self.win().active;
-        self.start_load(self.current, index);
+        self.start_passive_load(self.current, index);
+    }
+}
+
+fn absolute_location(location: Location) -> Location {
+    match location {
+        Location::Local(path) => Location::Local(absolute(path)),
+        remote @ Location::Remote(_) => remote,
     }
 }

@@ -1,6 +1,7 @@
 //! `fx`: presentation layer over fx-core.
 
 mod find;
+mod remote;
 
 use clap::{Parser, ValueEnum};
 use fx_core::{
@@ -232,6 +233,9 @@ fn is_broken_pipe(e: &(dyn std::error::Error + 'static)) -> bool {
 }
 
 fn run_list(args: &ListArgs) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(location) = remote::parse(&args.path)? {
+        return remote::list(&location, !args.names, args.quiet);
+    }
     let opts = ListOptions {
         metadata: !args.names,
         sort: !args.no_sort,
@@ -257,6 +261,9 @@ fn run_list(args: &ListArgs) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn run_walk(args: &WalkArgs) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(location) = remote::parse(&args.path)? {
+        return remote::walk(&location, args.print && !args.quiet);
+    }
     let opts = WalkOptions {
         backend: args.backend.into(),
         storage: args.storage.map(Into::into),
@@ -327,6 +334,8 @@ fn transfer_items(paths: &[PathBuf]) -> Result<Vec<Item>, String> {
 }
 
 fn run_transfer(args: &TransferArgs, op: Op) -> Result<(), Box<dyn std::error::Error>> {
+    let paths: Vec<&std::path::Path> = args.paths.iter().map(PathBuf::as_path).collect();
+    remote::reject(if op == Op::Copy { "cp" } else { "mv" }, &paths)?;
     let req = Request {
         items: transfer_items(&args.paths)?,
         op,

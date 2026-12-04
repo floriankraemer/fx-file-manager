@@ -28,6 +28,15 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
                 actions.push(Action::OpenCommandPalette);
                 ui.close();
             }
+            if menu::item(
+                ui,
+                t("connect.menu_item"),
+                &hint(Command::ConnectToServer),
+                true,
+            ) {
+                actions.push(Action::ConnectToServer);
+                ui.close();
+            }
             if menu::item(ui, t("cmd.settings"), &hint(Command::OpenSettings), true) {
                 actions.push(Action::OpenSettings);
                 ui.close();

@@ -2,15 +2,19 @@
 //! leaves behind when it ends.
 
 use crate::ops::{Notice, Outcome, display_name};
+use crate::remote_paths::path_of;
 use crate::temp;
 use fx_core::{
-    CreateRequest, ErrorOp, ExtractRequest, Request, Summary, Transfer, compress, extract,
+    CreateRequest, ErrorOp, ExtractRequest, RemoteRequest, Request, Summary, Transfer, compress,
+    extract,
 };
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 pub(crate) enum Work {
     Copy(Request),
+    /// A copy or move in which a side is on a server.
+    Remote(RemoteRequest),
     Extract(ExtractRequest),
     Compress(CreateRequest),
     /// Extracts one file into a private folder and then opens it.
@@ -41,6 +45,12 @@ impl Work {
                 .flat_map(|i| [parent(&i.src), parent(&i.dst)])
                 .flatten()
                 .collect(),
+            Self::Remote(req) => req
+                .items
+                .iter()
+                .flat_map(|i| [i.src.location(), i.dst.location()])
+                .filter_map(|location| parent(&path_of(location)))
+                .collect(),
             Self::Extract(req) | Self::Open(req) => parent(&req.archive)
                 .into_iter()
                 .chain([req.dest.clone()])
@@ -56,7 +66,7 @@ impl Work {
 
     pub(crate) fn then(&self) -> Then {
         match self {
-            Self::Copy(_) => Then::Report,
+            Self::Copy(_) | Self::Remote(_) => Then::Report,
             Self::Extract(req) => Then::Extracted {
                 archive: req.archive.clone(),
             },
@@ -73,6 +83,7 @@ impl Work {
     pub(crate) fn start(self, notify: impl Fn() + Send + Sync + 'static) -> Transfer {
         match self {
             Self::Copy(req) => Transfer::start(req, notify),
+            Self::Remote(req) => Transfer::start_remote(req, notify),
             Self::Extract(req) | Self::Open(req) => extract(req, notify),
             Self::Compress(req) => compress(req, notify),
         }

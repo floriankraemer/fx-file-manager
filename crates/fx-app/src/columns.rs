@@ -11,6 +11,8 @@ pub enum ListColumn {
     Modified,
     Created,
     Age,
+    /// Cloud sync state. Not a saved column: it appears on its own in folders that hold placeholders, see [`crate::Settings::visible_columns`].
+    Status,
 }
 
 impl ListColumn {
@@ -32,6 +34,7 @@ impl ListColumn {
             Self::Modified => "col.modified",
             Self::Created => "col.created",
             Self::Age => "col.age",
+            Self::Status => "cloud.status",
         })
     }
 
@@ -55,6 +58,7 @@ impl ListColumn {
             Self::Size => 80.0,
             Self::Modified | Self::Created => 140.0,
             Self::Age => 56.0,
+            Self::Status => 120.0,
         }
     }
 
@@ -65,6 +69,17 @@ impl ListColumn {
             Self::Size => 50.0,
             Self::Modified | Self::Created => 80.0,
             Self::Age => 40.0,
+            Self::Status => 80.0,
         }
     }
+}
+
+/// The text of a cloud status, in the current UI language.
+pub fn cloud_status_label(status: fx_core::CloudStatus) -> &'static str {
+    use fx_core::CloudStatus;
+    crate::t(match status {
+        CloudStatus::OnlineOnly => "cloud.online_only",
+        CloudStatus::Local => "cloud.local",
+        CloudStatus::AlwaysKeep => "cloud.always_keep",
+    })
 }

@@ -6,6 +6,7 @@ mod choices;
 mod columns;
 mod paths;
 mod search;
+mod servers;
 mod sidebar;
 
 use crate::columns::ListColumn;
@@ -28,6 +29,7 @@ pub(crate) use paths::{
     config_dir, home_dir, quarantine_corrupt, warn_no_config_dir, write_atomic,
 };
 pub use search::SearchSettings;
+pub use servers::{ReopenFolder, ServerSettings, TabTitle};
 
 pub const MIN_FONT_SIZE: f32 = 8.0;
 pub const MAX_FONT_SIZE: f32 = 32.0;
@@ -72,6 +74,8 @@ pub struct Settings {
     pub preload_subfolders: bool,
     /// Show the network share next to a mapped drive letter in the sidebar (Windows).
     pub show_share_names: bool,
+    /// Show the capacity bar and free space of local and removable drives in the sidebar. When off, no drive is measured.
+    pub show_free_space: bool,
     /// Top-to-bottom order of the sidebar groups; see [`Settings::sidebar_groups`].
     pub sidebar_order: Vec<PlaceGroup>,
     pub hidden_sidebar_groups: Vec<PlaceGroup>,
@@ -110,6 +114,8 @@ pub struct Settings {
     pub archive: ArchiveSettings,
     /// The bulk rename dialog.
     pub bulk_rename: BulkRenameSettings,
+    /// Remote servers: connections, tab titles and transfers.
+    pub servers: ServerSettings,
 }
 
 impl Default for Settings {
@@ -131,6 +137,7 @@ impl Default for Settings {
             list_single_click: false,
             preload_subfolders: true,
             show_share_names: true,
+            show_free_space: true,
             sidebar_order: PlaceGroup::ALL.to_vec(),
             hidden_sidebar_groups: Vec::new(),
             font_family: None,
@@ -149,6 +156,7 @@ impl Default for Settings {
             search: SearchSettings::default(),
             archive: ArchiveSettings::default(),
             bulk_rename: BulkRenameSettings::default(),
+            servers: ServerSettings::default(),
         }
     }
 }
@@ -182,6 +190,7 @@ impl Settings {
         settings.clamp_font_sizes();
         settings.normalize_columns();
         settings.search.normalize();
+        settings.servers.normalize();
         settings
     }
 
@@ -269,24 +278,32 @@ mod tests {
     #[test]
     fn sidebar_groups_follow_order_and_hide() {
         let mut s = Settings::default();
-        s.move_sidebar_group(PlaceGroup::Places, PlaceGroup::Drives);
+        s.move_sidebar_group(PlaceGroup::Places, PlaceGroup::Devices);
         assert_eq!(
             s.sidebar_groups(),
             [
                 PlaceGroup::Bookmarks,
-                PlaceGroup::Drives,
+                PlaceGroup::Servers,
+                PlaceGroup::Devices,
                 PlaceGroup::Places,
+                PlaceGroup::Network,
                 PlaceGroup::Wsl
             ]
         );
         s.move_sidebar_group(PlaceGroup::Wsl, PlaceGroup::Bookmarks);
-        s.set_sidebar_group_shown(PlaceGroup::Drives, false);
+        s.set_sidebar_group_shown(PlaceGroup::Devices, false);
         assert_eq!(
             s.sidebar_groups(),
-            [PlaceGroup::Wsl, PlaceGroup::Bookmarks, PlaceGroup::Places]
+            [
+                PlaceGroup::Wsl,
+                PlaceGroup::Bookmarks,
+                PlaceGroup::Servers,
+                PlaceGroup::Places,
+                PlaceGroup::Network
+            ]
         );
         s.sidebar_order = vec![PlaceGroup::Wsl];
-        assert_eq!(s.sidebar_groups().len(), 3);
+        assert_eq!(s.sidebar_groups().len(), 5);
     }
 
     #[test]
@@ -325,6 +342,7 @@ mod tests {
             list_single_click: true,
             preload_subfolders: false,
             show_share_names: false,
+            show_free_space: false,
             sidebar_order: vec![PlaceGroup::Wsl, PlaceGroup::Places],
             hidden_sidebar_groups: vec![PlaceGroup::Bookmarks],
             font_family: Some("Inter".to_string()),
@@ -358,10 +376,46 @@ mod tests {
             ]),
             list_column_widths: BTreeMap::from([(ListColumn::Size, 120.0)]),
             bulk_rename: BulkRenameSettings::default(),
+            servers: ServerSettings {
+                tab_title: TabTitle::Server,
+                reopen: ReopenFolder::StartingFolder,
+                keepalive_secs: 0,
+                ..ServerSettings::default()
+            },
         };
         settings.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path), settings);
         assert!(!path.with_extension("toml.tmp").exists());
+    }
+
+    #[test]
+    fn server_settings_default_and_never_fall_below_one() {
+        let defaults = ServerSettings::default();
+        assert!(defaults.show_ssh_config_hosts && defaults.restore_remote_tabs);
+        assert!(!defaults.remote_thumbnails);
+        assert_eq!(defaults.parallel_transfers, 4);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        write(
+            &path,
+            "[servers]\nconnect_timeout_secs = 0\nparallel_transfers = 0\n",
+        );
+        let loaded = Settings::load_from(&path).servers;
+        assert_eq!(
+            (loaded.connect_timeout_secs, loaded.parallel_transfers),
+            (1, 1)
+        );
+        assert_eq!(loaded.keepalive_secs, defaults.keepalive_secs);
+    }
+
+    #[test]
+    fn the_old_drives_group_name_reads_as_devices() {
+        #[derive(serde::Deserialize)]
+        struct Holder {
+            order: Vec<PlaceGroup>,
+        }
+        let holder: Holder = toml::from_str("order = [\"drives\", \"servers\"]").unwrap();
+        assert_eq!(holder.order, [PlaceGroup::Devices, PlaceGroup::Servers]);
     }
 
     #[test]

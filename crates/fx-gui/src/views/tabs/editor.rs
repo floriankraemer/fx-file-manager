@@ -144,7 +144,7 @@ fn name_field(ui: &mut Ui, explorer: &mut Explorer, group: &TabGroup, fresh: boo
     entered(ui, &response)
 }
 
-fn color_key(color: GroupColor) -> &'static str {
+pub(in crate::views) fn color_key(color: GroupColor) -> &'static str {
     match color {
         GroupColor::Blue => "group_color.blue",
         GroupColor::Purple => "group_color.purple",
@@ -177,7 +177,7 @@ fn color_row(ui: &mut Ui, current: GroupColor) -> Option<GroupColor> {
     .inner
 }
 
-fn swatch(ui: &mut Ui, color: GroupColor, selected: bool) -> bool {
+pub(in crate::views) fn swatch(ui: &mut Ui, color: GroupColor, selected: bool) -> bool {
     let (rect, response) = ui.allocate_exact_size(vec2(SWATCH, SWATCH), Sense::click());
     let label = t(color_key(color));
     response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, selected, label));

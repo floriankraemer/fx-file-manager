@@ -1,9 +1,11 @@
 //! One explorer tab: location, history, load state, the visible row order, and the selection.
 
+use crate::remote_paths::path_of;
 use crate::search::{SearchSlot, SearchView};
 use crate::settings::{FolderOrder, ViewMode};
 use crate::type_ahead::TypeAhead;
 use crate::view::{DirView, SortColumn, SortSpec, build_order};
+use fx_core::Location;
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::mem;
@@ -24,7 +26,9 @@ const MAX_HISTORY: usize = 500;
 pub struct Tab {
     id: u64,
     group: Option<u64>,
-    path: PathBuf,
+    location: Location,
+    /// `location` as a path, URL form for a remote folder: what file operations on this folder take.
+    folder: PathBuf,
     state: LoadState,
     /// Bumped per load; results carrying an older value are stale and dropped.
     generation: u64,
@@ -41,18 +45,18 @@ pub struct Tab {
     folder_order: FolderOrder,
     view_mode: ViewMode,
     filter: String,
-    back: Vec<PathBuf>,
-    forward: Vec<PathBuf>,
+    back: Vec<Location>,
+    forward: Vec<Location>,
     search: SearchSlot,
     type_ahead: TypeAhead,
     /// The folder the user asked for, until its listing arrives.
-    visit: Option<PathBuf>,
+    visit: Option<Location>,
 }
 
 impl Tab {
     pub(crate) fn new(
         id: u64,
-        path: PathBuf,
+        location: Location,
         show_hidden: bool,
         folder_order: FolderOrder,
         view_mode: ViewMode,
@@ -60,7 +64,8 @@ impl Tab {
         Self {
             id,
             group: None,
-            path,
+            folder: path_of(&location),
+            location,
             state: LoadState::Loading,
             generation: 0,
             order: Vec::new(),
@@ -94,16 +99,28 @@ impl Tab {
         self.group = group;
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
+    pub fn location(&self) -> &Location {
+        &self.location
     }
 
-    /// Last path component, or the full path for a root such as `/` or `C:\`.
+    /// The folder on this machine, or `None` for a remote tab.
+    pub fn local_path(&self) -> Option<&Path> {
+        self.location.as_local()
+    }
+
+    /// Like [`Tab::local_path`], but empty for a remote tab. Local operations on it fail instead of reaching a wrong folder.
+    pub fn path(&self) -> &Path {
+        self.local_path().unwrap_or(Path::new(""))
+    }
+
+    /// The folder as a path for file operations: like [`Tab::path`] for a local tab, the URL for a remote one.
+    pub fn folder_path(&self) -> &Path {
+        &self.folder
+    }
+
+    /// Last path component, or the full location for a root such as `/` or `C:\`.
     pub fn title(&self) -> String {
-        self.path.file_name().map_or_else(
-            || self.path.display().to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        )
+        self.location.title()
     }
 
     pub fn state(&self) -> &LoadState {
@@ -284,15 +301,17 @@ impl Tab {
     }
 
     pub fn can_up(&self) -> bool {
-        self.path.parent().is_some()
+        self.location.parent().is_some()
     }
 
     /// Pushes the current path onto history and clears forward history.
-    pub(crate) fn navigate_to(&mut self, path: PathBuf) {
-        if path == self.path {
+    pub(crate) fn navigate_to(&mut self, location: impl Into<Location>) {
+        let location = location.into();
+        if location == self.location {
             return;
         }
-        let previous = mem::replace(&mut self.path, path);
+        let previous = mem::replace(&mut self.location, location);
+        self.sync_folder();
         self.push_back(previous);
         self.forward.clear();
         self.clear_selection();
@@ -302,7 +321,8 @@ impl Tab {
         let Some(previous) = self.back.pop() else {
             return false;
         };
-        let current = mem::replace(&mut self.path, previous);
+        let current = mem::replace(&mut self.location, previous);
+        self.sync_folder();
         self.forward.push(current);
         self.clear_selection();
         true
@@ -312,30 +332,35 @@ impl Tab {
         let Some(next) = self.forward.pop() else {
             return false;
         };
-        let current = mem::replace(&mut self.path, next);
+        let current = mem::replace(&mut self.location, next);
+        self.sync_folder();
         self.push_back(current);
         self.clear_selection();
         true
     }
 
+    fn sync_folder(&mut self) {
+        self.folder = path_of(&self.location);
+    }
+
     /// Drops the oldest entry beyond `MAX_HISTORY`, so a long-lived tab does not grow without bound.
-    fn push_back(&mut self, path: PathBuf) {
+    fn push_back(&mut self, location: Location) {
         if self.back.len() >= MAX_HISTORY {
             self.back.remove(0);
         }
-        self.back.push(path);
+        self.back.push(location);
     }
 
     /// Marks the coming load of the current folder as one the user asked for.
     pub(crate) fn expect_visit(&mut self) {
-        self.visit = Some(self.path.clone());
+        self.visit = Some(self.location.clone());
     }
 
     /// Ends the pending visit; the folder if it was `shown` and the tab is still on it.
-    pub(crate) fn take_visit(&mut self, shown: bool) -> Option<PathBuf> {
+    pub(crate) fn take_visit(&mut self, shown: bool) -> Option<Location> {
         self.visit
             .take()
-            .filter(|folder| shown && *folder == self.path)
+            .filter(|folder| shown && *folder == self.location)
     }
 
     pub(crate) fn generation(&self) -> u64 {
@@ -358,6 +383,16 @@ impl Tab {
         self.order.clear();
         self.rows.clear();
         self.focus = None;
+        self.generation
+    }
+
+    /// Like [`Tab::begin_load`] for a reload of the folder already shown: a loaded listing stays on screen
+    /// until the result replaces it, so a connection lost meanwhile can still show it as stale.
+    pub(crate) fn begin_reload(&mut self) -> u64 {
+        if !matches!(self.state, LoadState::Loaded(_)) {
+            return self.begin_load();
+        }
+        self.generation += 1;
         self.generation
     }
 

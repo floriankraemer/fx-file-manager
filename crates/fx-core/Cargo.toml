@@ -11,6 +11,8 @@ uring = ["dep:io-uring"]
 
 [dependencies]
 log = "0.4"
+# Serde impls of Location, so state files keep their format.
+serde = { version = "1.0.229", default-features = false, features = ["std"] }
 rayon = "1"
 # Content hash for verified copies: streaming XXH3 only, no further dependencies.
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
@@ -26,18 +28,22 @@ id3 = { version = "1.17.4", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"
+toml = "1.1.8"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
 rustix = { version = "1", features = ["fs", "std", "process"] }
 io-uring = { version = "0.7", optional = true }
+# Unmount and eject through UDisks2 (same version fx-app uses).
+zbus = "5"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 rustix = { version = "1", features = ["fs", "std", "process"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_WNet", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_SystemInformation", "Win32_Security", "Win32_Security_Authorization"] }
+windows = { version = "0.62", default-features = false, features = ["Win32_Foundation", "Win32_Storage_EnhancedStorage", "Win32_System_Com", "Win32_System_SystemServices", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem"] }
+windows-sys = { version = "0.61", features = ["Win32_Devices_DeviceAndDriverInstallation", "Win32_Foundation", "Win32_NetworkManagement_WNet", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_SystemInformation", "Win32_Security", "Win32_Security_Authorization"] }
 
 [lints]
 workspace = true

@@ -11,9 +11,10 @@ use eframe::egui::{
     self, Context, DragAndDrop, Pos2, ViewportBuilder, ViewportCommand, ViewportId,
 };
 use fx_app::{
-    Explorer, Language, Notice, NoticeKind, Place, Settings, State, ViewMode, WindowId, i18n,
-    relabel_places,
+    Explorer, Language, LoadState, Notice, NoticeKind, Place, ServerAction, ServerFollowUp,
+    ServerId, Settings, State, ViewMode, WindowId, i18n, relabel_places,
 };
+use fx_core::Location;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use views::dnd::{self, Dragged, DropArea};
@@ -21,6 +22,8 @@ use views::tab_drag::{self, Dragged as DraggedPart, DraggedItem, Landing, Placed
 
 /// Where the pointer sits in a window torn off a tab: over the first tab of its strip.
 const TEAR_OFF_GRIP: egui::Vec2 = egui::vec2(100.0, 40.0);
+/// Rows of a listing that no connection backs any more.
+const STALE_OPACITY: f32 = 0.55;
 const TRANSFER_REFRESH: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// UI state of one explorer window; the first one lives in the root viewport.
@@ -84,6 +87,8 @@ pub struct App {
     instance: Option<fx_app::Primary>,
     /// A window to focus once its viewport exists, one frame after it was opened.
     focus_next: Option<WindowId>,
+    /// Connection tests started from a server menu, with the name of the server, until their result is shown.
+    server_tests: Vec<(u64, String)>,
 }
 
 /// What `theme::apply` and the translated texts depend on; a change re-applies them.
@@ -144,6 +149,7 @@ impl App {
             applied_keymap: BTreeMap::new(),
             instance,
             focus_next: None,
+            server_tests: Vec::new(),
         };
         if let Some(instance) = &app.instance {
             let ctx = cc.egui_ctx.clone();
@@ -168,6 +174,62 @@ impl App {
         }
     }
 
+    /// Runs an entry of a server menu and opens the dialog it leads to.
+    fn run_server_action(&mut self, index: usize, id: &ServerId, action: ServerAction) {
+        let name = self.explorer.server(id).map(|profile| profile.name.clone());
+        match (self.explorer.run_server_action(id, action), name) {
+            (Some(ServerFollowUp::Edit(id)), _) => {
+                self.open_dialog(index, Dialog::edit_server(&self.explorer, &id));
+            }
+            (Some(ServerFollowUp::ConfirmDisconnect(id, _)), _) => {
+                self.open_dialog(index, Some(Dialog::disconnect(id)));
+            }
+            (Some(ServerFollowUp::TestStarted(token)), Some(name)) => {
+                self.server_tests.push((token, name));
+            }
+            _ => {}
+        }
+    }
+
+    /// The strips above the listing; a lost connection also dims the rows below.
+    fn banners(&mut self, ui: &mut egui::Ui) {
+        if self.explorer.search().is_some() {
+            return;
+        }
+        views::banner::device_unavailable(ui, &mut self.explorer, &self.places);
+        if views::banner::connection_lost(ui, &mut self.explorer) {
+            ui.multiply_opacity(STALE_OPACITY);
+        }
+    }
+
+    /// Opens the saved servers when the settings asked for them.
+    fn open_requested_server_list(&mut self) {
+        let asked = self
+            .settings
+            .as_mut()
+            .is_some_and(|s| s.take_manage_servers());
+        let window = self.windows.iter().position(|w| w.id == self.focused);
+        if let (true, Some(index)) = (asked, window) {
+            self.open_dialog(index, Some(Dialog::servers()));
+        }
+    }
+
+    /// Shows the result of each connection test that has finished.
+    fn show_server_tests(&mut self) {
+        let explorer = &mut self.explorer;
+        let mut shown = None;
+        self.server_tests.retain(|(token, name)| {
+            let Some(result) = explorer.take_test_result(*token) else {
+                return true;
+            };
+            shown = Some(test_notice(name, result));
+            false
+        });
+        if let Some(notice) = shown {
+            self.toast = Some(Toast::new(notice));
+        }
+    }
+
     fn open_properties(&mut self, ctx: &Context) {
         let paths = selected_paths(&self.explorer);
         self.properties.open(ctx, &mut self.explorer, paths);
@@ -176,7 +238,8 @@ impl App {
     /// Asks first when the settings or `permanent` require it, otherwise deletes right away.
     fn delete(&mut self, index: usize, paths: Vec<PathBuf>, permanent: bool) {
         let settings = self.explorer.settings();
-        let permanent = permanent || !settings.use_trash;
+        let permanent =
+            permanent || !settings.use_trash || self.explorer.must_delete_permanently(&paths);
         if permanent || settings.confirm_delete {
             let dialog = Dialog::delete_paths(paths, permanent);
             self.open_dialog(index, dialog);
@@ -195,10 +258,16 @@ impl App {
             Action::Delete { permanent } => self.delete_selection(index, permanent),
             Action::DeletePaths(paths) => self.delete(index, paths, false),
             Action::RenamePath(path) => self.open_dialog(index, Some(Dialog::rename_path(path))),
+            Action::CloudPin(pin) => self.explorer.set_cloud_pin(pin),
             Action::Properties => self.open_properties(ctx),
             Action::PropertiesOf(paths) => self.properties.open(ctx, &mut self.explorer, paths),
             Action::CompressPath(path) => self.open_dialog(index, Dialog::compress_path(&path)),
             Action::Compress => self.open_dialog(index, Dialog::compress(&self.explorer)),
+            #[cfg(windows)]
+            Action::ConnectNetworkFolder => self.open_dialog(index, Some(Dialog::network_folder())),
+            Action::ConnectToServer => self.open_dialog(index, Some(Dialog::connect())),
+            Action::ManageServers => self.open_dialog(index, Some(Dialog::servers())),
+            Action::ServerMenu(id, action) => self.run_server_action(index, &id, action),
             Action::OpenSettings => self.open_settings(ctx, index),
             Action::NewWindow => self.new_window(ctx),
             Action::MoveGroupToNewWindow(group) => self.move_group_to_new_window(group),
@@ -276,18 +345,18 @@ impl App {
 
     /// Opens the active folder in a new window.
     fn new_window(&mut self, ctx: &Context) {
-        let path = self.explorer.active().path().to_path_buf();
-        self.open_window_at(ctx, path);
+        let location = self.explorer.active().location().clone();
+        self.open_window_at(ctx, location);
     }
 
     /// Opens `path` in a new window and returns its id; without native windows it opens a tab and returns `None`.
-    fn open_window_at(&mut self, ctx: &Context, path: PathBuf) -> Option<WindowId> {
+    fn open_window_at(&mut self, ctx: &Context, location: Location) -> Option<WindowId> {
         if ctx.embed_viewports() {
             // No native multi-window support: a tab is the closest thing.
-            self.explorer.new_tab(path);
+            self.explorer.new_tab(location);
             return None;
         }
-        let id = self.explorer.open_window(path);
+        let id = self.explorer.open_window(location);
         self.windows.push(WindowUi::new(id, false));
         Some(id)
     }
@@ -300,7 +369,7 @@ impl App {
         for request in instance.drain() {
             let start = fx_app::start_dir(request.folder, self.explorer.settings());
             log::info!("single instance: opening {}", start.display());
-            self.focus_next = self.open_window_at(ctx, start);
+            self.focus_next = self.open_window_at(ctx, start.into());
             ctx.send_viewport_cmd_to(
                 ViewportId::ROOT,
                 ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational),
@@ -443,6 +512,8 @@ fn command_action(command: Command) -> Option<Action> {
         Command::NewWindow => Action::NewWindow,
         Command::AddTabToNewGroup => Action::NewTabGroup,
         Command::OpenSettings => Action::OpenSettings,
+        Command::ConnectToServer => Action::ConnectToServer,
+        Command::ManageServers => Action::ManageServers,
         Command::Palette => Action::OpenCommandPalette,
         Command::About => Action::OpenAbout,
         Command::Exit => Action::Exit,
@@ -477,7 +548,7 @@ fn run_on_explorer(ex: &mut Explorer, command: Command, row: usize) -> bool {
     let icons = ex.active().view_mode() == ViewMode::Icons;
     let step = if icons { row.max(1) as isize } else { 1 };
     match command {
-        Command::NewTab => ex.new_tab(ex.active().path().to_path_buf()),
+        Command::NewTab => ex.new_tab(ex.active().location().clone()),
         Command::CloseTab => ex.close_tab(ex.active_index()),
         Command::NextTab => ex.cycle_tab(1),
         Command::PrevTab => ex.cycle_tab(-1),
@@ -499,6 +570,22 @@ fn run_on_explorer(ex: &mut Explorer, command: Command, row: usize) -> bool {
 }
 
 /// Executes the actions that only touch the explorer.
+fn test_notice(name: &str, result: fx_app::TestResult) -> Notice {
+    match result {
+        Ok(took) => Notice {
+            kind: NoticeKind::Info,
+            text: fx_app::tr(
+                "servers.test_ok",
+                &[("name", name), ("time", &fx_app::format_millis(took))],
+            ),
+        },
+        Err(error) => Notice {
+            kind: NoticeKind::Error,
+            text: fx_app::tr("servers.test_failed", &[("name", name), ("error", &error)]),
+        },
+    }
+}
+
 fn dispatch_explorer(ctx: &Context, ex: &mut Explorer, action: Action) {
     match action {
         Action::NewTabGroup => views::tabs::new_group(ctx, ex, ex.active().id()),
@@ -612,6 +699,15 @@ fn viewport_of(id: WindowId) -> ViewportId {
 }
 
 impl App {
+    /// A fresh device probe is when a vanished device may be back, so a failed listing on one is tried again.
+    fn retry_failed_listing(&mut self) {
+        let tab = self.explorer.active();
+        let failed = matches!(tab.state(), LoadState::Failed(_));
+        if failed && Place::device_holding(&self.places, tab.path()).is_some() {
+            self.explorer.refresh();
+        }
+    }
+
     /// The root window is being closed, not quit, while another window can take its place.
     fn root_close_hands_over(&self, ctx: &Context) -> bool {
         self.windows.len() > 1 && !self.quitting && ctx.input(|i| i.viewport().close_requested())
@@ -667,7 +763,7 @@ impl App {
     }
 
     fn update_title(&mut self, ctx: &Context, index: usize) {
-        let title = format!("fx — {}", self.explorer.active().path().display());
+        let title = format!("fx — {}", self.explorer.active().location());
         if self.windows[index].title == title {
             return;
         }
@@ -794,6 +890,7 @@ impl App {
                 let viewport = self.viewport_at(i);
                 let rect = dnd::content_rect(ctx, viewport)?;
                 let folder = self.explorer.window_folder(self.windows[i].id)?;
+                let folder = folder.as_local()?.to_path_buf();
                 Some(DropArea {
                     viewport,
                     folder,
@@ -844,7 +941,11 @@ impl App {
         let Some(dragged) = DragAndDrop::payload::<Dragged>(ctx) else {
             return;
         };
-        if dragged.from != self.windows[index].id || dragged.in_archive {
+        let on_server = dragged
+            .paths
+            .iter()
+            .any(|path| fx_app::is_remote_path(path));
+        if dragged.from != self.windows[index].id || dragged.in_archive || on_server {
             return;
         }
         let Some(pointer) = dnd::screen_pointer(ctx) else {
@@ -885,6 +986,7 @@ impl App {
             self.explorer.revalidate();
             self.explorer.check_bookmarks();
             self.explorer.refresh_clipboard();
+            self.explorer.refresh_free_space();
             self.focused = self.windows[index].id;
         }
         self.windows[index].was_focused = focused;
@@ -901,7 +1003,12 @@ impl App {
             views::tabs::show(ui, &mut self.explorer, actions);
         });
         egui::Panel::top("toolbar").show(ui, |ui| {
-            views::toolbar::show(ui, &mut self.explorer, &mut self.windows[index].path_edit);
+            views::toolbar::show(
+                ui,
+                &mut self.explorer,
+                &mut self.windows[index].path_edit,
+                actions,
+            );
         });
         views::search::bar(ui, &self.explorer, &mut self.windows[index].search, actions);
         egui::Panel::top("commands").show(ui, |ui| {
@@ -925,6 +1032,7 @@ impl App {
         let listing = egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::bg()).inner_margin(4))
             .show(ui, |ui| {
+                self.banners(ui);
                 if self.explorer.search().is_some() {
                     let state = &mut self.windows[index].search;
                     views::search::results(ui, &mut self.explorer, state, actions);
@@ -947,7 +1055,8 @@ impl App {
         {
             self.windows[index].dialog = None;
         }
-        if self.settings.as_ref().is_some_and(|s| !s.embedded()) && block_input(ctx) {
+        let no_dialog = self.windows[index].dialog.is_none();
+        if self.settings.as_ref().is_some_and(|s| !s.embedded()) && no_dialog && block_input(ctx) {
             views::settings::focus(ctx);
         }
         if self.focused == self.windows[index].id
@@ -1038,6 +1147,7 @@ impl eframe::App for App {
         if let Some(mut places) = self.explorer.take_places() {
             relabel_places(&mut places);
             self.places = places;
+            self.retry_failed_listing();
         }
         // Keep polling while idle so background revalidation results show up.
         ctx.request_repaint_after(fx_app::REVALIDATE_INTERVAL);
@@ -1054,6 +1164,7 @@ impl eframe::App for App {
         self.explorer.set_window(self.focused);
         self.offer_conflict();
         self.apply_settings(ctx);
+        self.show_server_tests();
         if self.toast.is_none() {
             self.toast = self.explorer.take_notice().map(Toast::new);
         }
@@ -1077,6 +1188,7 @@ impl eframe::App for App {
         {
             self.settings = None;
         }
+        self.open_requested_server_list();
         if self.about && views::about::show(&ctx) {
             self.about = false;
         }

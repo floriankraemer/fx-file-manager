@@ -8,17 +8,24 @@ pub enum PlaceGroup {
     Places,
     /// Folders the user pinned; they stay listed when the folder is missing.
     Bookmarks,
-    /// Filesystem roots and mounts.
-    Drives,
+    /// Saved servers and the remote servers connected right now.
+    Servers,
+    /// Filesystem roots, local and removable volumes, optical drives and phones.
+    #[serde(alias = "drives")]
+    Devices,
+    /// Mapped network drives.
+    Network,
     /// Installed WSL distributions.
     Wsl,
 }
 
 impl PlaceGroup {
-    pub const ALL: [PlaceGroup; 4] = [
+    pub const ALL: [PlaceGroup; 6] = [
         PlaceGroup::Places,
         PlaceGroup::Bookmarks,
-        PlaceGroup::Drives,
+        PlaceGroup::Servers,
+        PlaceGroup::Devices,
+        PlaceGroup::Network,
         PlaceGroup::Wsl,
     ];
 
@@ -26,7 +33,9 @@ impl PlaceGroup {
         match self {
             Self::Places => crate::t("places.places"),
             Self::Bookmarks => crate::t("places.bookmarks"),
-            Self::Drives => crate::t("places.drives"),
+            Self::Servers => crate::t("places.servers"),
+            Self::Devices => crate::t("places.devices"),
+            Self::Network => crate::t("places.network"),
             Self::Wsl => crate::t("places.wsl"),
         }
     }

@@ -105,7 +105,7 @@ impl Explorer {
             .flat_map(|w| {
                 w.tabs
                     .iter()
-                    .map(|tab| tab.path())
+                    .filter_map(|tab| tab.local_path())
                     .chain(w.tree.expanded.iter().map(PathBuf::as_path))
             })
             .collect();
@@ -170,6 +170,9 @@ impl Explorer {
         else {
             return;
         };
+        if tab.location().is_remote() {
+            return;
+        }
         match tab.state() {
             LoadState::Loading => self.watches.tabs.defer(tab_id),
             LoadState::Loaded(_) if self.watches.tabs.start(tab_id) => {

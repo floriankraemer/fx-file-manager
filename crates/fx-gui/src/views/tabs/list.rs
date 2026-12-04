@@ -53,7 +53,7 @@ fn open_tabs(ui: &mut Ui, explorer: &Explorer, intents: &mut Vec<Intent>) {
 
 /// Returns true when the tab was clicked.
 fn tab_entry(ui: &mut Ui, explorer: &Explorer, index: usize, group: Option<&TabGroup>) -> bool {
-    let title = explorer.tabs()[index].title();
+    let title = explorer.tab_title(&explorer.tabs()[index]);
     let active = index == explorer.active_index();
     let hint = if active { t("tabs.active") } else { "" };
     let response = match group {

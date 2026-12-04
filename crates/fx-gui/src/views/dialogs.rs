@@ -2,11 +2,19 @@
 
 use super::bulk_rename;
 use super::compress;
+use super::connect;
+use super::disconnect;
+use super::icons::{self, Glyph};
 use super::modal::{button_row, default_focus, modal, name_field};
+#[cfg(windows)]
+use super::network_folder;
 use super::search;
+use super::servers_list;
 use crate::theme;
 use eframe::egui::{self, Button, Context, RichText, Ui};
-use fx_app::{Explorer, format_size, format_time, stem_chars, t, tn, tr, validate_name};
+use fx_app::{
+    Explorer, RemoteDeletePrompt, format_size, format_time, stem_chars, t, tn, tr, validate_name,
+};
 use fx_core::{Conflict, Resolution};
 use std::path::{Path, PathBuf};
 
@@ -38,6 +46,15 @@ pub enum Dialog {
     BulkRename(Box<bulk_rename::State>),
     /// How to compress the selection into a new archive.
     Compress(compress::State),
+    /// The address and options of a network folder to connect.
+    #[cfg(windows)]
+    NetworkFolder(network_folder::State),
+    /// Connect to a server, or edit a saved one.
+    Connect(connect::State),
+    /// The saved servers.
+    Servers(servers_list::State),
+    /// Disconnecting this server stops transfers or closes the connection of other tabs.
+    Disconnect(fx_core::ServerId),
     /// Searching from a filesystem root; the explorer holds the query that waits for the answer.
     SearchRoot,
     /// A paste found an existing item; only that item waits, the rest of the transfer goes on.
@@ -78,7 +95,7 @@ impl Dialog {
         let bookmark = explorer.bookmarks().get(index)?;
         Some(Self::RenameBookmark {
             index,
-            path: bookmark.path.clone(),
+            path: bookmark.path.as_local()?.to_path_buf(),
             text: bookmark.label.clone(),
             fresh: true,
         })
@@ -97,6 +114,29 @@ impl Dialog {
 
     pub fn compress_path(path: &Path) -> Option<Self> {
         compress::State::for_path(path).map(Self::Compress)
+    }
+
+    #[cfg(windows)]
+    pub fn network_folder() -> Self {
+        Self::NetworkFolder(network_folder::State::new())
+    }
+
+    pub fn connect() -> Self {
+        Self::Connect(connect::State::new())
+    }
+
+    pub fn servers() -> Self {
+        Self::Servers(servers_list::State::new())
+    }
+
+    pub fn disconnect(id: fx_core::ServerId) -> Self {
+        Self::Disconnect(id)
+    }
+
+    pub fn edit_server(explorer: &Explorer, id: &fx_app::ServerId) -> Option<Self> {
+        explorer
+            .server(id)
+            .map(|profile| Self::Connect(connect::State::edit(profile)))
     }
 
     /// The oldest unanswered conflict of any transfer.
@@ -125,6 +165,17 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, explorer: &mut Explorer) -> bool
         } => rename_bookmark(ctx, explorer, *index, path, text, fresh),
         Dialog::BulkRename(state) => bulk_rename::show(ctx, state, explorer),
         Dialog::Compress(state) => compress::show(ctx, explorer, state),
+        #[cfg(windows)]
+        Dialog::NetworkFolder(state) => network_folder::show(ctx, explorer, state),
+        Dialog::Connect(state) => {
+            let outcome = connect::show(ctx, explorer, state);
+            follow_connect(dialog, outcome)
+        }
+        Dialog::Servers(state) => {
+            let outcome = servers_list::show(ctx, explorer, state);
+            follow_connect(dialog, outcome)
+        }
+        Dialog::Disconnect(id) => disconnect::show(ctx, explorer, id),
         Dialog::SearchRoot => search::root_notice(ctx, explorer),
         Dialog::Conflict {
             transfer,
@@ -133,6 +184,26 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, explorer: &mut Explorer) -> bool
         } => conflict_dialog(ctx, explorer, *transfer, conflict, apply_to_all),
     }
 }
+
+/// Whether the dialog is done. An SMB share carries on in the network folder dialog (Windows).
+fn follow_connect(dialog: &mut Dialog, outcome: connect::Outcome) -> bool {
+    match outcome {
+        connect::Outcome::Open => false,
+        connect::Outcome::Close => true,
+        connect::Outcome::NetworkFolder(address) => {
+            show_network_folder(dialog, address);
+            cfg!(not(windows))
+        }
+    }
+}
+
+#[cfg(windows)]
+fn show_network_folder(dialog: &mut Dialog, address: Option<String>) {
+    *dialog = Dialog::NetworkFolder(network_folder::State::with_address(address));
+}
+
+#[cfg(not(windows))]
+fn show_network_folder(_dialog: &mut Dialog, _address: Option<String>) {}
 
 fn conflict_dialog(
     ctx: &Context,
@@ -150,7 +221,8 @@ fn conflict_dialog(
         ui.add_space(6.0);
         ui.checkbox(apply_to_all, t("conflict.apply_all"));
         let mut answer = ConflictAnswer::Pending;
-        button_row(ui, |ui| answer = conflict_buttons(ui, c));
+        let can_replace = explorer.can_replace_at(&c.dst);
+        button_row(ui, |ui| answer = conflict_buttons(ui, c, can_replace));
         apply_answer(explorer, transfer, c.id, *apply_to_all, answer)
     })
 }
@@ -216,9 +288,9 @@ fn describe_side(is_dir: bool, size: u64, modified: Option<std::time::SystemTime
     )
 }
 
-fn conflict_buttons(ui: &mut Ui, c: &Conflict) -> ConflictAnswer {
+fn conflict_buttons(ui: &mut Ui, c: &Conflict, can_replace: bool) -> ConflictAnswer {
     // A file cannot replace a folder (or the reverse): only skip or keep both.
-    let replaceable = !c.src_is_dir && !c.dst_is_dir;
+    let replaceable = can_replace && !c.src_is_dir && !c.dst_is_dir;
     let keep = ui.button(t("conflict.keep_both"));
     let replace = ui.add_enabled(replaceable, Button::new(t("conflict.replace")));
     let skip = ui.button(t("conflict.skip"));
@@ -260,21 +332,75 @@ fn apply_answer(
     }
 }
 
+/// What the delete dialog says and how its confirm button looks.
+struct DeleteLook {
+    title: String,
+    /// Shown in an error box; only when the items cannot be recovered.
+    warning: Option<String>,
+    confirm: &'static str,
+    permanent: bool,
+}
+
+fn delete_look(
+    paths: &[PathBuf],
+    permanent: bool,
+    remote: Option<RemoteDeletePrompt>,
+) -> DeleteLook {
+    if let Some(prompt) = remote {
+        return DeleteLook {
+            title: prompt.title,
+            warning: prompt.warning,
+            confirm: prompt.confirm,
+            permanent: prompt.permanent,
+        };
+    }
+    let confirm = if permanent {
+        t("button.delete_permanently")
+    } else {
+        t("button.move_to_trash")
+    };
+    DeleteLook {
+        title: delete_title(paths, permanent),
+        warning: None,
+        confirm,
+        permanent,
+    }
+}
+
 fn delete(ctx: &Context, explorer: &mut Explorer, paths: &[PathBuf], permanent: bool) -> bool {
+    let look = delete_look(paths, permanent, explorer.remote_delete_prompt(paths));
     modal(ctx, "delete-dialog", |ui| {
-        let title = delete_title(paths, permanent);
-        if permanent {
-            ui.label(RichText::new(title).heading().color(theme::error()));
+        if look.permanent {
+            ui.label(RichText::new(&look.title).heading().color(theme::error()));
         } else {
-            ui.heading(title);
+            ui.heading(&look.title);
+        }
+        if let Some(warning) = &look.warning {
+            warning_box(ui, warning);
         }
         list_names(ui, paths);
         let mut close = false;
         button_row(ui, |ui| {
-            close = delete_buttons(ui, explorer, paths, permanent)
+            close = delete_buttons(ui, explorer, paths, &look, permanent)
         });
         close
     })
+}
+
+fn warning_box(ui: &mut Ui, text: &str) {
+    ui.add_space(6.0);
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, theme::error()))
+        .corner_radius(6)
+        .inner_margin(8)
+        .show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                let (icon, _) =
+                    ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                icons::glyph(ui, icon, Glyph::Warning, theme::error());
+                ui.add(egui::Label::new(text).wrap());
+            });
+        });
 }
 
 fn delete_title(paths: &[PathBuf], permanent: bool) -> String {
@@ -310,16 +436,17 @@ fn delete_buttons(
     ui: &mut Ui,
     explorer: &mut Explorer,
     paths: &[PathBuf],
+    look: &DeleteLook,
     permanent: bool,
 ) -> bool {
-    let (label, color) = if permanent {
-        (t("button.delete_permanently"), theme::error())
+    let color = if look.permanent {
+        theme::error()
     } else {
-        (t("button.move_to_trash"), theme::accent())
+        theme::accent()
     };
-    let confirm = ui.add(Button::new(RichText::new(label).color(color)));
+    let confirm = ui.add(Button::new(RichText::new(look.confirm).color(color)));
     let cancel = ui.add(Button::new(t("button.cancel")));
-    default_focus(ui, if permanent { &cancel } else { &confirm });
+    default_focus(ui, if look.permanent { &cancel } else { &confirm });
     if confirm.clicked() {
         explorer.delete_paths(paths.to_vec(), permanent);
     }
@@ -414,7 +541,7 @@ fn rename_bookmark(
     ctx: &Context,
     explorer: &mut Explorer,
     index: usize,
-    path: &PathBuf,
+    path: &Path,
     text: &mut String,
     fresh: &mut bool,
 ) -> bool {
@@ -426,7 +553,11 @@ fn rename_bookmark(
         validate: blank_label,
     };
     let outcome = name_dialog(ctx, &form, text, fresh);
-    let same_bookmark = explorer.bookmarks().get(index).map(|b| &b.path) == Some(path);
+    let same_bookmark = explorer
+        .bookmarks()
+        .get(index)
+        .and_then(|b| b.path.as_local())
+        == Some(path);
     if outcome == NameOutcome::Confirmed && same_bookmark {
         explorer.rename_bookmark(index, text);
     }
@@ -453,10 +584,7 @@ fn dim_label(ui: &mut Ui, text: impl Into<String>) {
 }
 
 fn file_name(path: &std::path::Path) -> String {
-    path.file_name()
-        .unwrap_or(path.as_os_str())
-        .to_string_lossy()
-        .into_owned()
+    fx_app::display_name(path)
 }
 
 #[cfg(test)]

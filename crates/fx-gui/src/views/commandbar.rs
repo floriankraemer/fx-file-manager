@@ -11,8 +11,10 @@ const HEIGHT: f32 = 28.0;
 
 pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
     let selected = explorer.active().selection_len();
-    let writable = explorer.active_archive().is_none();
+    let caps = explorer.active_caps();
+    let writable = explorer.active_archive().is_none() && caps.writable;
     let has_selection = writable && selected > 0;
+    let can_rename = writable && explorer.can_rename(selected);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         if command(ui, Glyph::NewFolder, t("cmd.new_folder"), writable, false)
@@ -21,17 +23,23 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
         {
             actions.push(Action::NewFolder);
         }
-        if command(ui, Glyph::Rename, t("cmd.rename"), has_selection, false)
+        if command(ui, Glyph::Rename, t("cmd.rename"), can_rename, false)
             .on_hover_text(tip("tip.rename", Command::Rename))
             .clicked()
         {
             actions.push(Action::Rename);
         }
-        if command(ui, Glyph::Delete, t("cmd.delete"), has_selection, false)
+        let permanent = !caps.trash;
+        let delete_label = if permanent {
+            t("button.delete_permanently")
+        } else {
+            t("cmd.delete")
+        };
+        if command(ui, Glyph::Delete, delete_label, has_selection, false)
             .on_hover_text(tip("tip.delete", Command::Delete))
             .clicked()
         {
-            actions.push(Action::Delete { permanent: false });
+            actions.push(Action::Delete { permanent });
         }
         ui.add_space(4.0);
         ui.separator();

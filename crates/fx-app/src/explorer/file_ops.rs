@@ -2,6 +2,7 @@
 
 use super::Explorer;
 use crate::ops::{Job, NoticeKind, Outcome, unique_name, validate_name};
+use crate::remote_paths::{is_remote_path, location_of};
 use crate::tab::LoadState;
 use std::collections::{BTreeSet, HashSet};
 use std::ffi::OsString;
@@ -29,6 +30,9 @@ impl Explorer {
         if paths.is_empty() {
             return self.notify(NoticeKind::Error, crate::t("notice.nothing_to_delete"));
         }
+        if paths.iter().any(|path| is_remote_path(path)) {
+            return self.delete_remote(paths);
+        }
         if self.refuse_read_only(!self.archive_parents(&paths).is_empty()) {
             return;
         }
@@ -47,6 +51,9 @@ impl Explorer {
     pub fn rename_path(&mut self, from: PathBuf, new_name: &str) {
         if let Err(err) = validate_name(new_name) {
             return self.notify(NoticeKind::Error, err.to_string());
+        }
+        if is_remote_path(&from) {
+            return self.rename_remote(from, new_name);
         }
         if self.refuse_read_only(self.inside_archive(&from)) {
             return;
@@ -71,7 +78,7 @@ impl Explorer {
 
     fn check_bulk_rename(&self, renames: &[(PathBuf, PathBuf)]) -> Result<(), String> {
         for (from, to) in renames {
-            if from.parent() != to.parent() || from.parent().is_none() {
+            if is_remote_path(from) || from.parent() != to.parent() || from.parent().is_none() {
                 return Err(crate::t("notice.rename_impossible").to_owned());
             }
             let name = to.file_name().unwrap_or_default().to_string_lossy();
@@ -91,6 +98,9 @@ impl Explorer {
     pub fn create_folder(&mut self, name: &str) {
         if let Err(err) = validate_name(name) {
             return self.notify(NoticeKind::Error, err.to_string());
+        }
+        if self.active().location().is_remote() {
+            return self.create_folder_remote(name);
         }
         if self.refuse_read_only(self.is_archive_location(self.active().path())) {
             return;
@@ -139,7 +149,7 @@ impl Explorer {
         self.job_in_flight || self.transfers.active()
     }
 
-    fn submit(&mut self, job: Job) {
+    pub(super) fn submit(&mut self, job: Job) {
         if self.job_in_flight {
             return self.notify(NoticeKind::Error, crate::t("notice.busy"));
         }
@@ -168,6 +178,7 @@ impl Explorer {
     /// Shows the notice and reloads every listing the operation touched, in all windows.
     pub(super) fn apply_outcome(&mut self, outcome: Outcome) {
         self.drop_touched_preloads(&outcome);
+        self.refresh_free_space_of(&outcome.touched);
         self.reload_touched_trees(&outcome);
         for w in 0..self.windows.len() {
             for index in 0..self.windows[w].tabs.len() {
@@ -204,9 +215,9 @@ impl Explorer {
     /// Moves tab `index` of window `w` out of a removed folder, or reloads it if the operation touched its folder.
     fn reload_tab_after(&mut self, w: usize, index: usize, outcome: &Outcome) {
         let tab = &mut self.windows[w].tabs[index];
-        let path = tab.path().to_path_buf();
+        let path = tab.folder_path().to_path_buf();
         if let Some(parent) = surviving_parent(&path, &outcome.removed) {
-            tab.navigate_to(parent);
+            tab.navigate_to(location_of(&parent));
             return self.start_load(w, index);
         }
         if !outcome.touched.contains(&path) {

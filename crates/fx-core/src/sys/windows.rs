@@ -39,7 +39,7 @@ const REPARSE_TAG_NAME_SURROGATE: u32 = 0x2000_0000;
 /// 100 ns ticks between 1601-01-01 and 1970-01-01.
 const TICKS_TO_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
 
-struct Handle(HANDLE);
+pub(crate) struct Handle(pub(crate) HANDLE);
 
 impl Drop for Handle {
     fn drop(&mut self) {
@@ -76,7 +76,7 @@ pub(crate) fn wide_path(path: &Path) -> Vec<u16> {
     w
 }
 
-fn open(path: &[u16], access: u32) -> io::Result<Handle> {
+pub(crate) fn open(path: &[u16], access: u32) -> io::Result<Handle> {
     // SAFETY: `path` is NUL-terminated; other pointers are null as documented.
     let h = unsafe {
         CreateFileW(
@@ -137,8 +137,10 @@ fn push_entry(
         attrs & FILE_ATTRIBUTE_HIDDEN != 0,
         info.FileId as u64,
     )?;
+    let e = out.entries.last_mut().expect("just pushed");
+    e.cloud = crate::cloud::status_from_attributes(attrs, kind == EntryKind::File);
+    out.has_cloud |= e.cloud.is_some();
     if metadata {
-        let e = out.entries.last_mut().expect("just pushed");
         e.size = u64::try_from(info.EndOfFile).ok();
         e.modified = system_time(info.LastWriteTime);
         e.created = system_time(info.CreationTime).and_then(known_birth_time);
