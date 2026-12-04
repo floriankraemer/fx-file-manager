@@ -5,6 +5,7 @@ mod choices;
 mod columns;
 mod paths;
 mod search;
+mod servers;
 mod sidebar;
 
 use crate::columns::ListColumn;
@@ -26,6 +27,7 @@ pub(crate) use paths::{
     config_dir, home_dir, quarantine_corrupt, warn_no_config_dir, write_atomic,
 };
 pub use search::SearchSettings;
+pub use servers::{ReopenFolder, ServerSettings, TabTitle};
 
 pub const MIN_FONT_SIZE: f32 = 8.0;
 pub const MAX_FONT_SIZE: f32 = 32.0;
@@ -108,6 +110,8 @@ pub struct Settings {
     pub search: SearchSettings,
     /// Extraction limits.
     pub archive: ArchiveSettings,
+    /// Remote servers: connections, tab titles and transfers.
+    pub servers: ServerSettings,
 }
 
 impl Default for Settings {
@@ -147,6 +151,7 @@ impl Default for Settings {
             list_column_widths: BTreeMap::new(),
             search: SearchSettings::default(),
             archive: ArchiveSettings::default(),
+            servers: ServerSettings::default(),
         }
     }
 }
@@ -180,6 +185,7 @@ impl Settings {
         settings.clamp_font_sizes();
         settings.normalize_columns();
         settings.search.normalize();
+        settings.servers.normalize();
         settings
     }
 
@@ -356,6 +362,12 @@ mod tests {
                 ("open_settings".to_owned(), vec![]),
             ]),
             list_column_widths: BTreeMap::from([(ListColumn::Size, 120.0)]),
+            servers: ServerSettings {
+                tab_title: TabTitle::Server,
+                reopen: ReopenFolder::StartingFolder,
+                keepalive_secs: 0,
+                ..ServerSettings::default()
+            },
         };
         settings.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path), settings);
