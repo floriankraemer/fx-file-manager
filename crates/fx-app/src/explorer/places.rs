@@ -1,7 +1,7 @@
 //! Sidebar locations, probed in the background: checking which folders and drives exist can block on a dead mount.
 
 use super::Explorer;
-use crate::places::{Place, places};
+use crate::places::{Place, places, portable_places};
 use crate::probe::timed;
 use fx_core::{Device, DeviceAction, run_device_action};
 use std::sync::Arc;
@@ -20,6 +20,22 @@ impl Explorer {
         let wake = Arc::clone(&self.wake);
         thread::spawn(move || {
             let found = timed("places probe", "sidebar", places);
+            let _ = tx.send(found);
+            wake();
+        });
+        self.refresh_portable_places();
+    }
+
+    /// Phones and cameras come from the shell namespace, which can hang: they arrive on their own and join the sidebar when ready.
+    fn refresh_portable_places(&mut self) {
+        if cfg!(not(windows)) || self.portable_probing {
+            return;
+        }
+        self.portable_probing = true;
+        let tx = self.portable_tx.clone();
+        let wake = Arc::clone(&self.wake);
+        thread::spawn(move || {
+            let found = timed("portable devices probe", "sidebar", portable_places);
             let _ = tx.send(found);
             wake();
         });
@@ -100,11 +116,25 @@ impl Explorer {
         let mut changed = self.open_connected();
         while let Ok(found) = self.places_rx.try_recv() {
             self.places_probing = false;
-            self.set_drives(&found);
-            self.fresh_places = Some(found);
+            self.base_places = found;
             changed = true;
         }
+        while let Ok(found) = self.portable_rx.try_recv() {
+            self.portable_probing = false;
+            self.portable_places = found;
+            changed = true;
+        }
+        if changed {
+            self.publish_places();
+        }
         changed
+    }
+
+    fn publish_places(&mut self) {
+        let mut all = self.base_places.clone();
+        all.extend(self.portable_places.iter().cloned());
+        self.set_drives(&all);
+        self.fresh_places = Some(all);
     }
 }
 

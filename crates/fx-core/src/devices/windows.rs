@@ -41,15 +41,14 @@ fn wide(text: &str) -> Vec<u16> {
 pub(super) fn discover() -> Vec<Device> {
     // SAFETY: plain query without arguments.
     let present = unsafe { GetLogicalDrives() };
-    let mut found: Vec<Device> = (0..DRIVE_LETTERS)
+    (0..DRIVE_LETTERS)
         .filter(|bit| present & (1 << bit) != 0)
         .filter_map(|bit| device_of(char::from(b'A' + bit)))
-        .collect();
-    found.extend(portable_devices());
-    found
+        .collect()
 }
 
-fn portable_devices() -> impl Iterator<Item = Device> {
+/// Phones and cameras. The shell namespace can stall on a broken extension, so [`discover`] leaves them out.
+pub(super) fn portable_devices() -> Vec<Device> {
     crate::portable::list_devices()
         .into_iter()
         .map(|(id, label)| Device {
@@ -59,6 +58,7 @@ fn portable_devices() -> impl Iterator<Item = Device> {
             source: id,
             offline: false,
         })
+        .collect()
 }
 
 fn device_of(letter: char) -> Option<Device> {

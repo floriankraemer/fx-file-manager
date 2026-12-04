@@ -154,6 +154,12 @@ pub struct Explorer {
     fresh_places: Option<Vec<Place>>,
     places_tx: Sender<Vec<Place>>,
     places_rx: Receiver<Vec<Place>>,
+    portable_probing: bool,
+    portable_tx: Sender<Vec<Place>>,
+    portable_rx: Receiver<Vec<Place>>,
+    /// The two probes finish apart; the sidebar shows both.
+    base_places: Vec<Place>,
+    portable_places: Vec<Place>,
     /// Folders of network connections made in the background, which the UI opens once connected.
     #[cfg(windows)]
     connected_tx: Sender<PathBuf>,
@@ -251,6 +257,7 @@ impl Explorer {
         let (open_tx, open_rx) = mpsc::channel();
         let (tab_check_tx, tab_check_rx) = mpsc::channel();
         let (places_tx, places_rx) = mpsc::channel();
+        let (portable_tx, portable_rx) = mpsc::channel();
         #[cfg(windows)]
         let (connected_tx, connected_rx) = mpsc::channel();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
@@ -306,6 +313,11 @@ impl Explorer {
             fresh_places: None,
             places_tx,
             places_rx,
+            portable_probing: false,
+            portable_tx,
+            portable_rx,
+            base_places: Vec::new(),
+            portable_places: Vec::new(),
             #[cfg(windows)]
             connected_tx,
             #[cfg(windows)]

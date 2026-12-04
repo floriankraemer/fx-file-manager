@@ -3,7 +3,7 @@
 use crate::place_group::PlaceGroup;
 use crate::settings::home_dir;
 use crate::state::Bookmark;
-use fx_core::{Device, DeviceKind, discover_devices};
+use fx_core::{Device, DeviceKind, discover_devices, discover_portable_devices};
 use std::path::{Component, Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +70,14 @@ pub(crate) fn places() -> Vec<Place> {
     #[cfg(windows)]
     out.extend(distro_places(crate::wsl::distro_names()));
     out
+}
+
+/// Phones and cameras. Enumerating them goes through the shell and can block, so it is separate from [`places`].
+pub(crate) fn portable_places() -> Vec<Place> {
+    discover_portable_devices()
+        .into_iter()
+        .map(device_place)
+        .collect()
 }
 
 /// Network mounts get their own group; everything else a device offers lives under Devices.

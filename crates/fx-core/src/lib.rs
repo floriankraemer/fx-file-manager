@@ -36,7 +36,7 @@ pub use copy::{
 };
 pub use devices::{
     Device, DeviceAction, DeviceError, DeviceKind, ShareError, discover as discover_devices,
-    normalize_share, run as run_device_action,
+    discover_portable as discover_portable_devices, normalize_share, run as run_device_action,
 };
 #[cfg(windows)]
 pub use devices::{NetworkFolder, connect_network_folder, free_drive_letters};

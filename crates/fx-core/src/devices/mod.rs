@@ -178,6 +178,14 @@ pub fn discover() -> Vec<Device> {
     found
 }
 
+/// Phones and cameras of the Windows shell namespace, which can block for long: list them apart from [`discover`].
+pub fn discover_portable() -> Vec<Device> {
+    #[cfg(windows)]
+    return windows::portable_devices();
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
 /// Runs `action` on `device`. Blocks until the OS answers, so call it off the UI thread.
 pub fn run(device: &Device, action: DeviceAction) -> Result<(), DeviceError> {
     platform::run(device, action)
