@@ -22,6 +22,8 @@ mod webdav;
 
 pub use connector::Connector;
 pub use endpoints::{ftp_default_port, nextcloud_webdav_address, s3_endpoint};
+#[cfg(feature = "gdrive")]
+pub use gdrive::{SignedIn, cancel_sign_in, revoke_sign_in, sign_in};
 pub use paste::{Pasted, ServerDraft, parse_pasted, parse_user_at_host};
 pub use profile::{FtpSecurity, S3Preset, ServerConfig, ServerProfile, WebDavPreset, secret_names};
 pub use provider::{ConnectReport, connect, connector, test_connection};
