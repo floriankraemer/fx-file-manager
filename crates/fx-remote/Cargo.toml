@@ -7,18 +7,43 @@ rust-version.workspace = true
 
 [features]
 default = ["sftp", "ftp", "webdav", "s3", "gdrive"]
-sftp = []
-ftp = []
-webdav = []
-s3 = []
-gdrive = []
+sftp = ["dep:openssh", "dep:openssh-sftp-client", "dep:bytes", "dep:futures-core"]
+ftp = ["dep:suppaftp", "dep:webpki-roots"]
+webdav = ["dep:reqwest", "dep:tempfile", "dep:httpdate", "dep:quick-xml", "dep:percent-encoding", "dep:bytes"]
+s3 = ["dep:rusty-s3", "dep:reqwest", "dep:futures-util", "dep:tempfile", "dep:httpdate", "dep:url", "dep:bytes"]
+gdrive = ["dep:oauth2", "dep:open", "dep:serde_json", "dep:reqwest", "dep:tempfile", "dep:url", "tokio/net", "tokio/io-util", "tokio/macros"]
 
 [dependencies]
 fx-core = { path = "../fx-core" }
 log = "0.4"
 serde = { version = "1.0.229", features = ["derive"] }
-tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "sync", "time", "io-util"] }
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
+
+# s3 provider
+rusty-s3 = { version = "0.12", optional = true }
+reqwest = { version = "0.13", optional = true, default-features = false, features = ["rustls", "stream"] }
+futures-util = { version = "0.3", optional = true, default-features = false }
+tempfile = { version = "3", optional = true }
+httpdate = { version = "1", optional = true }
+url = { version = "2", optional = true }
+# ftp provider
+suppaftp = { version = "13.1", default-features = false, features = ["rustls-ring", "deprecated"], optional = true }
+webpki-roots = { version = "1", optional = true }
+# gdrive provider
+oauth2 = { version = "5", optional = true, default-features = false }
+open = { version = "5", optional = true }
+serde_json = { version = "1", optional = true }
+# webdav provider
+quick-xml = { version = "0.42", optional = true }
+percent-encoding = { version = "2", optional = true }
+bytes = { version = "1", optional = true }
+
+# sftp provider: the openssh crate only builds on unix
+[target.'cfg(unix)'.dependencies]
+openssh = { version = "0.11", default-features = false, features = ["native-mux"], optional = true }
+openssh-sftp-client = { version = "0.15", features = ["openssh"], optional = true }
+futures-core = { version = "0.3", optional = true, default-features = false }
 
 [lints]
 workspace = true
