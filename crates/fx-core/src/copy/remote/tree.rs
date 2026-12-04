@@ -42,7 +42,10 @@ impl Ctx<'_> {
     }
 
     fn work(&self, queue: &Mutex<Receiver<FileJob>>) {
-        while let Ok(job) = lock(queue).recv() {
+        loop {
+            // The guard must drop before the copy, or the workers take turns instead of running together.
+            let next = lock(queue).recv();
+            let Ok(job) = next else { return };
             self.copy_file(&job);
         }
     }
