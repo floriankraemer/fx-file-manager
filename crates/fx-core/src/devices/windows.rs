@@ -10,7 +10,7 @@ use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
     SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
     SetupDiGetDeviceInterfaceDetailW,
 };
-use windows_sys::Win32::Foundation::{ERROR_CONNECTION_UNAVAIL, NO_ERROR};
+use windows_sys::Win32::Foundation::{ERROR_CONNECTION_UNAVAIL, ERROR_NO_MORE_ITEMS, NO_ERROR};
 use windows_sys::Win32::NetworkManagement::WNet::{
     CONNECT_INTERACTIVE, CONNECT_PROMPT, CONNECT_UPDATE_PROFILE, NETRESOURCEW, RESOURCETYPE_DISK,
     WNetAddConnection2W, WNetCancelConnection2W, WNetGetConnectionW,
@@ -28,6 +28,8 @@ const DRIVE_CDROM: u32 = 5;
 const GENERIC_READ: u32 = 0x8000_0000;
 /// `winioctl.h`: the device type of disks in `STORAGE_DEVICE_NUMBER`.
 const FILE_DEVICE_DISK: u32 = 7;
+/// A bound for the enumeration, so a failure that repeats for every index cannot loop for ever.
+const MAX_DISK_INTERFACES: u32 = 4096;
 const DRIVE_LETTERS: u8 = 26;
 /// A and B stay with floppy drives.
 const FIRST_FREE_LETTER: u8 = 2;
@@ -202,8 +204,15 @@ fn disk_set() -> Result<DiskSet, DeviceError> {
     Ok(DiskSet(set))
 }
 
-/// Device path and device node of the disk interface number `index`; `None` past the last one.
-fn disk_interface(set: &DiskSet, index: u32) -> Option<(Vec<u16>, u32)> {
+enum Probe {
+    Disk(Vec<u16>, u32),
+    /// This interface failed; the next one may be fine.
+    Skip,
+    End,
+}
+
+/// Device path and device node of the disk interface number `index`.
+fn disk_interface(set: &DiskSet, index: u32) -> Probe {
     // SAFETY: all-zero is valid for these plain structs; `cbSize` is set before use as the API requires.
     let mut interface: SP_DEVICE_INTERFACE_DATA = unsafe { mem::zeroed() };
     interface.cbSize = mem::size_of::<SP_DEVICE_INTERFACE_DATA>() as u32;
@@ -218,9 +227,19 @@ fn disk_interface(set: &DiskSet, index: u32) -> Option<(Vec<u16>, u32)> {
         )
     };
     if found == 0 {
-        return None;
+        return end_or_skip(io::Error::last_os_error());
     }
-    interface_detail(set, &interface)
+    match interface_detail(set, &interface) {
+        Some((path, node)) => Probe::Disk(path, node),
+        None => Probe::Skip,
+    }
+}
+
+fn end_or_skip(err: io::Error) -> Probe {
+    if err.raw_os_error() == Some(ERROR_NO_MORE_ITEMS as i32) {
+        return Probe::End;
+    }
+    Probe::Skip
 }
 
 fn interface_detail(
@@ -279,16 +298,21 @@ unsafe fn wide_until_nul(start: *const u16) -> Vec<u16> {
 
 fn disk_node(number: (u32, u32)) -> Result<u32, DeviceError> {
     let set = disk_set()?;
-    (0..)
-        .map_while(|index| disk_interface(&set, index))
-        .find(|(path, _)| {
-            open(path, 0)
-                .ok()
-                .and_then(|handle| disk_number(&handle))
-                .is_some_and(|found| found == number)
-        })
-        .map(|(_, node)| node)
-        .ok_or_else(|| DeviceError::new("the drive is not a removable disk"))
+    for index in 0..MAX_DISK_INTERFACES {
+        match disk_interface(&set, index) {
+            Probe::End => break,
+            Probe::Disk(path, node) if has_number(&path, number) => return Ok(node),
+            Probe::Disk(..) | Probe::Skip => {}
+        }
+    }
+    Err(DeviceError::new("the drive is not a removable disk"))
+}
+
+fn has_number(path: &[u16], number: (u32, u32)) -> bool {
+    open(path, 0)
+        .ok()
+        .and_then(|handle| disk_number(&handle))
+        .is_some_and(|found| found == number)
 }
 
 /// Asks the plug and play manager to stop the USB device that carries the drive, like the tray icon does.
