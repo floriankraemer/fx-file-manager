@@ -8,6 +8,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
+mod tests;
+
 /// A drive is probed at most this often; focus changes and finished transfers would otherwise probe in bursts.
 pub(crate) const MIN_PROBE_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -147,7 +150,7 @@ impl FreeSpace {
         changed
     }
 
-    fn store(&mut self, drive: PathBuf, space: Option<SpaceInfo>) -> bool {
+    pub(crate) fn store(&mut self, drive: PathBuf, space: Option<SpaceInfo>) -> bool {
         let before = match space {
             Some(space) => self.known.insert(drive, space),
             None => self.known.remove(&drive),

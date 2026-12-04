@@ -114,7 +114,7 @@ fn wait_bookmarks(explorer: &mut Explorer) {
     }
 }
 
-fn with_state_in(
+pub(super) fn with_state_in(
     dir: &Path,
     start: Option<PathBuf>,
     fallback: &Path,

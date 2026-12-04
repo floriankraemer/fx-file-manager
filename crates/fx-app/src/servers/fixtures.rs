@@ -66,10 +66,6 @@ impl FakeFs {
     pub(crate) fn fail_listing(&self, error: FsError) {
         *self.list_error.lock().unwrap() = Some(error);
     }
-
-    pub(crate) fn heal(&self) {
-        *self.list_error.lock().unwrap() = None;
-    }
 }
 
 impl FileSystem for FakeFs {

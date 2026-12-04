@@ -38,6 +38,8 @@ mod watch;
 mod windows;
 
 #[cfg(test)]
+mod remote_tests;
+#[cfg(test)]
 mod search_tests;
 #[cfg(test)]
 mod tab_groups_tests;

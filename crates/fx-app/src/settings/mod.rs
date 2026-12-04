@@ -383,6 +383,36 @@ mod tests {
     }
 
     #[test]
+    fn server_settings_default_and_never_fall_below_one() {
+        let defaults = ServerSettings::default();
+        assert!(defaults.show_ssh_config_hosts && defaults.restore_remote_tabs);
+        assert!(!defaults.remote_thumbnails);
+        assert_eq!(defaults.parallel_transfers, 4);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        write(
+            &path,
+            "[servers]\nconnect_timeout_secs = 0\nparallel_transfers = 0\n",
+        );
+        let loaded = Settings::load_from(&path).servers;
+        assert_eq!(
+            (loaded.connect_timeout_secs, loaded.parallel_transfers),
+            (1, 1)
+        );
+        assert_eq!(loaded.keepalive_secs, defaults.keepalive_secs);
+    }
+
+    #[test]
+    fn the_old_drives_group_name_reads_as_devices() {
+        #[derive(serde::Deserialize)]
+        struct Holder {
+            order: Vec<PlaceGroup>,
+        }
+        let holder: Holder = toml::from_str("order = [\"drives\", \"servers\"]").unwrap();
+        assert_eq!(holder.order, [PlaceGroup::Devices, PlaceGroup::Servers]);
+    }
+
+    #[test]
     fn columns_hide_show_and_move_but_name_stays() {
         let mut s = Settings::default();
         s.set_column_shown(ListColumn::Name, false);

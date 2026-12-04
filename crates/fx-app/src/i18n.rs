@@ -318,6 +318,85 @@ mod tests {
         }
     }
 
+    fn source_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                source_files(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// The keys of `t("…")`, `tr("…")` and `tn("…")` calls with a literal key.
+    fn literal_keys(source: &str) -> Vec<String> {
+        let calls = ["t(\"", "tr(\"", "tn(\""];
+        let at_call = |call: &str| {
+            source
+                .match_indices(call.to_owned().as_str())
+                .map(|(at, _)| at)
+                .collect::<Vec<_>>()
+        };
+        let starts: Vec<(usize, usize)> = calls
+            .iter()
+            .flat_map(|call| at_call(call).into_iter().map(move |at| (at, call.len())))
+            .collect();
+        starts
+            .into_iter()
+            .filter_map(|(at, len)| key_at(source, at, len))
+            .collect()
+    }
+
+    /// The literal key of a call whose `name("` starts at `at`; `None` for another function or a non-key string.
+    fn key_at(source: &str, at: usize, len: usize) -> Option<String> {
+        let before = source[..at].chars().next_back();
+        if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+            return None;
+        }
+        let rest = &source[at + len..];
+        let key = &rest[..rest.find('"')?];
+        let is_key = !key.is_empty()
+            && key
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "._-".contains(c));
+        is_key.then(|| key.to_owned())
+    }
+
+    #[test]
+    fn every_literal_key_used_in_the_sources_exists_in_english() {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files = Vec::new();
+        for krate in ["fx-gui", "fx-app"] {
+            source_files(&crates.join(krate).join("src"), &mut files);
+        }
+        let known = groups(Language::En);
+        let used = files
+            .iter()
+            .filter(|f| f.file_name().is_some_and(|n| n != "i18n.rs"))
+            .flat_map(|file| {
+                let text = std::fs::read_to_string(file).unwrap();
+                literal_keys(&text)
+                    .into_iter()
+                    .map(move |key| (key, file.clone()))
+            });
+        let missing: Vec<String> = used
+            .filter(|(key, _)| !known.contains_key(key))
+            .map(|(key, file)| format!("{key} in {}", file.display()))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "keys missing from en.toml: {missing:#?}"
+        );
+    }
+
+    #[test]
+    fn literal_keys_skip_other_calls_and_dynamic_keys() {
+        let source =
+            r#"t("a.b"); crate::tr("c", &[]); format("x.y"); tn("d.e", 1, &[]); t(key); x.t("f");"#;
+        assert_eq!(literal_keys(source), ["a.b", "c", "d.e"]);
+    }
+
     /// A key English does not pluralize must stay unpluralized; a plural key needs every CLDR form of `lang`.
     fn expected_forms(
         lang: Language,
