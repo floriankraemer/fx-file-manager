@@ -123,7 +123,7 @@ impl Session {
         let dir = dir_prefix(&self.root, path);
         let collected = self.block(self.collect(&dir))?;
         let (listing, marker) = build_listing(&dir, &collected)?;
-        if listing.is_empty() && !marker && !dir.is_empty() {
+        if listing.is_empty() && !marker && !path.is_root() {
             return Err(FsError::NotFound);
         }
         Ok(listing)
@@ -179,13 +179,28 @@ fn push_entry(
     Ok(())
 }
 
+/// One key a bucket allows but a file system cannot show must not hide the rest of the folder.
+/// The key is not logged: it can hold anything.
+fn shown_name<'a>(dir: &str, key: &'a str) -> Option<&'a str> {
+    let name = child_name(dir, key);
+    if name.is_err() {
+        log::warn!(
+            "s3: skipping a key of {} bytes that cannot be shown as a name",
+            key.len()
+        );
+    }
+    name.ok()
+}
+
 /// Folders first, then objects; an object named like a folder gets the alias. The flag says whether
 /// the folder's own zero-byte marker was among the keys.
 fn build_listing(dir: &str, collected: &Collected) -> FsResult<(Listing, bool)> {
     let mut listing = Listing::default();
     let mut folders = HashSet::new();
     for prefix in &collected.prefixes {
-        let name = child_name(dir, prefix)?;
+        let Some(name) = shown_name(dir, prefix) else {
+            continue;
+        };
         push_entry(&mut listing, name, EntryKind::Dir, None)?;
         folders.insert(name);
     }
@@ -195,7 +210,9 @@ fn build_listing(dir: &str, collected: &Collected) -> FsResult<(Listing, bool)> 
             marker = true;
             continue;
         }
-        let name = child_name(dir, &object.key)?;
+        let Some(name) = shown_name(dir, &object.key) else {
+            continue;
+        };
         let shown = if folders.contains(name) {
             format!("{name}{OBJECT_SUFFIX}")
         } else {
