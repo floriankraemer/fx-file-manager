@@ -621,13 +621,13 @@ pub fn enabled(command: Command, explorer: &Explorer) -> bool {
         Command::Back => tab.can_back(),
         Command::Forward => tab.can_forward(),
         Command::Up => tab.can_up(),
-        Command::Rename => selected == 1,
         Command::OpenSelected => tab.selected().is_some(),
         Command::Delete
         | Command::DeletePermanent
         | Command::Copy
         | Command::Cut
         | Command::Properties
+        | Command::Rename
         | Command::CompressZip
         | Command::Compress => selected > 0,
         Command::ExtractHere | Command::ExtractToFolder => can_extract(explorer),

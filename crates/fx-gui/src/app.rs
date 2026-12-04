@@ -189,7 +189,9 @@ impl App {
         match action {
             Action::OpenCommandPalette => self.open_palette(index),
             Action::NewFolder => self.open_dialog(index, Some(Dialog::new_folder(&self.explorer))),
-            Action::Rename => self.open_dialog(index, Dialog::rename(&self.explorer)),
+            Action::Rename => {
+                self.open_dialog(index, Dialog::rename_selection(ctx, &self.explorer));
+            }
             Action::Delete { permanent } => self.delete_selection(index, permanent),
             Action::DeletePaths(paths) => self.delete(index, paths, false),
             Action::RenamePath(path) => self.open_dialog(index, Some(Dialog::rename_path(path))),

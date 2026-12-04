@@ -1,5 +1,6 @@
 //! Modal dialogs: delete confirmation, rename, new folder, paste conflicts.
 
+use super::bulk_rename;
 use super::compress;
 use super::modal::{button_row, default_focus, modal, name_field};
 use super::search;
@@ -33,6 +34,8 @@ pub enum Dialog {
         text: String,
         fresh: bool,
     },
+    /// Renames the whole selection with a chain of rules; boxed because the session is large.
+    BulkRename(Box<bulk_rename::State>),
     /// How to compress the selection into a new archive.
     Compress(compress::State),
     /// Searching from a filesystem root; the explorer holds the query that waits for the answer.
@@ -53,6 +56,14 @@ impl Dialog {
     pub fn rename(explorer: &Explorer) -> Option<Self> {
         let row = explorer.active().selected()?;
         Some(Self::rename_path(explorer.entry_path(row)?))
+    }
+
+    /// The bulk dialog for two or more selected items, the single-name dialog for one.
+    pub fn rename_selection(ctx: &Context, explorer: &Explorer) -> Option<Self> {
+        if explorer.active().selection_len() < 2 {
+            return Self::rename(explorer);
+        }
+        bulk_rename::State::open(ctx, explorer).map(|state| Self::BulkRename(Box::new(state)))
     }
 
     pub fn rename_path(path: PathBuf) -> Self {
@@ -112,6 +123,7 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, explorer: &mut Explorer) -> bool
             text,
             fresh,
         } => rename_bookmark(ctx, explorer, *index, path, text, fresh),
+        Dialog::BulkRename(state) => bulk_rename::show(ctx, state, explorer),
         Dialog::Compress(state) => compress::show(ctx, explorer, state),
         Dialog::SearchRoot => search::root_notice(ctx, explorer),
         Dialog::Conflict {

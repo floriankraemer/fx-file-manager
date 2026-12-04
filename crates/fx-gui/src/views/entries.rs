@@ -228,7 +228,7 @@ fn change_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
         ui,
         t("cmd.rename"),
         &hint(Command::Rename),
-        menu.selected == 1,
+        menu.selected > 0,
     ) {
         actions.push(Action::Rename);
     }

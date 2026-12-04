@@ -2,14 +2,33 @@
 //! the result before anything touches the disk. Pure logic; metadata and the recursive scope are read
 //! on worker threads by `meta` and `scope`.
 
+mod diff;
 mod meta;
 mod plan;
 mod rule;
 mod scope;
+mod session;
 mod template;
 
+#[cfg(test)]
+mod chain_tests;
+#[cfg(test)]
+mod meta_tests;
+#[cfg(test)]
+mod perf_tests;
+#[cfg(test)]
+mod plan_tests;
+#[cfg(test)]
+mod scope_tests;
+#[cfg(test)]
+mod template_tests;
+#[cfg(test)]
+mod test_support;
+
+pub use diff::changed_ranges;
 pub use meta::MetaLoader;
 pub use scope::{KindFilter, ScopeWalker};
+pub use session::{PreviewTab, Scope, Session};
 
 pub use plan::{Counts, Order, Plan, PlanItem, PlanOptions, Status, plan};
 pub use rule::{

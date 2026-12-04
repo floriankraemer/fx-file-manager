@@ -4,6 +4,7 @@
 pub const CONTENT_PADDING: i8 = 12;
 
 pub mod about;
+pub mod bulk_rename;
 pub mod commandbar;
 pub mod compress;
 pub mod dialogs;

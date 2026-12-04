@@ -3,6 +3,7 @@
 use super::Explorer;
 use super::chooser::open_with_chooser;
 use super::open::OpenTarget;
+use crate::bulk_rename::Item;
 use crate::tab::LoadState;
 use fx_core::EntryKind;
 use std::path::PathBuf;
@@ -62,6 +63,22 @@ impl Explorer {
     pub fn entry_path(&self, row: usize) -> Option<PathBuf> {
         let tab = self.active();
         Some(tab.path().join(tab.name_at(row)?))
+    }
+
+    /// The selected rows of the active tab as bulk rename items, in listing order.
+    pub fn selection_items(&self) -> Vec<Item> {
+        let tab = self.active();
+        let mut rows = tab.selection();
+        rows.sort_unstable();
+        rows.into_iter()
+            .filter_map(|row| {
+                let is_dir = self.entry_kind(row)? == EntryKind::Dir;
+                Some(Item {
+                    path: self.entry_path(row)?,
+                    is_dir,
+                })
+            })
+            .collect()
     }
 
     pub(super) fn entry_kind(&self, row: usize) -> Option<EntryKind> {
