@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 log = { version = "0.4", features = ["std"] }
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
 fx-core = { path = "../fx-core" }
 fx-thumbs = { path = "../fx-thumbs" }
 serde = { version = "1.0.229", features = ["derive"] }

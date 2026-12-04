@@ -124,6 +124,7 @@ impl Entry {
             notice,
             touched: self.touched.clone(),
             created,
+            selected: Vec::new(),
             removed: Vec::new(),
         })
     }

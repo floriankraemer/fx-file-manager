@@ -186,6 +186,7 @@ pub(crate) fn opened(s: &Summary, label: &str, folder: &Path, file: PathBuf) -> 
         notice,
         touched: Vec::new(),
         created: None,
+        selected: Vec::new(),
         removed: Vec::new(),
     })
 }

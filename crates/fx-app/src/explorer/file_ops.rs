@@ -3,8 +3,8 @@
 use super::Explorer;
 use crate::ops::{Job, NoticeKind, Outcome, unique_name, validate_name};
 use crate::tab::LoadState;
-use std::collections::HashSet;
-use std::ffi::{OsStr, OsString};
+use std::collections::{BTreeSet, HashSet};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
@@ -55,6 +55,36 @@ impl Explorer {
             return self.notify(NoticeKind::Error, crate::t("notice.rename_impossible"));
         };
         self.submit(Job::Rename { from, to });
+    }
+
+    /// Renames many entries in one background job. Each pair is (from, to) in the same folder.
+    /// Targets that are not sources must not exist; that is checked by the job right before it renames.
+    pub fn bulk_rename(&mut self, renames: Vec<(PathBuf, PathBuf)>) {
+        if renames.is_empty() {
+            return;
+        }
+        if let Err(message) = self.check_bulk_rename(&renames) {
+            return self.notify(NoticeKind::Error, message);
+        }
+        self.submit(Job::BulkRename { items: renames });
+    }
+
+    fn check_bulk_rename(&self, renames: &[(PathBuf, PathBuf)]) -> Result<(), String> {
+        for (from, to) in renames {
+            if from.parent() != to.parent() || from.parent().is_none() {
+                return Err(crate::t("notice.rename_impossible").to_owned());
+            }
+            let name = to.file_name().unwrap_or_default().to_string_lossy();
+            validate_name(&name).map_err(|err| err.to_string())?;
+        }
+        let parents: HashSet<&Path> = renames
+            .iter()
+            .filter_map(|(from, _)| from.parent())
+            .collect();
+        if parents.into_iter().any(|dir| self.is_archive_location(dir)) {
+            return Err(crate::t("notice.archive_read_only").to_owned());
+        }
+        Ok(())
     }
 
     /// Creates a folder in the active tab's directory and selects it once the listing reloads.
@@ -169,8 +199,9 @@ impl Explorer {
         if !outcome.touched.contains(&path) {
             return;
         }
-        if let Some(name) = created_name_in(outcome, &path) {
-            tab.select_after_load(name);
+        let names = names_to_select_in(outcome, &path);
+        if !names.is_empty() {
+            tab.select_names_after_load(names);
         }
         self.start_load(w, index);
     }
@@ -199,11 +230,13 @@ pub(super) fn surviving_parent(path: &Path, removed: &[PathBuf]) -> Option<PathB
     Some(outermost.parent().unwrap_or(path).to_path_buf())
 }
 
-/// The name of the entry the operation created directly inside `dir`.
-fn created_name_in(outcome: &Outcome, dir: &Path) -> Option<OsString> {
-    let created = outcome.created.as_ref()?;
-    if created.parent() != Some(dir) {
-        return None;
-    }
-    created.file_name().map(OsStr::to_os_string)
+/// The names of the entries the operation created or renamed directly inside `dir`.
+fn names_to_select_in(outcome: &Outcome, dir: &Path) -> BTreeSet<OsString> {
+    outcome
+        .created
+        .iter()
+        .chain(&outcome.selected)
+        .filter(|path| path.parent() == Some(dir))
+        .filter_map(|path| path.file_name().map(OsString::from))
+        .collect()
 }

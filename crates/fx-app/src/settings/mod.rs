@@ -1,6 +1,7 @@
 //! User settings as plain data, persisted as TOML in the platform config directory.
 
 mod archive;
+mod bulk_rename;
 mod choices;
 mod columns;
 mod paths;
@@ -18,6 +19,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub use archive::ArchiveSettings;
+pub use bulk_rename::{BulkRenameSettings, Preset};
 pub use choices::{
     ConflictChoice, DateFormat, Density, DragModifier, FolderOrder, GlobScopeChoice, ViewMode,
 };
@@ -106,6 +108,8 @@ pub struct Settings {
     pub search: SearchSettings,
     /// Extraction limits.
     pub archive: ArchiveSettings,
+    /// The bulk rename dialog.
+    pub bulk_rename: BulkRenameSettings,
 }
 
 impl Default for Settings {
@@ -144,6 +148,7 @@ impl Default for Settings {
             list_column_widths: BTreeMap::new(),
             search: SearchSettings::default(),
             archive: ArchiveSettings::default(),
+            bulk_rename: BulkRenameSettings::default(),
         }
     }
 }
@@ -352,6 +357,7 @@ mod tests {
                 ("open_settings".to_owned(), vec![]),
             ]),
             list_column_widths: BTreeMap::from([(ListColumn::Size, 120.0)]),
+            bulk_rename: BulkRenameSettings::default(),
         };
         settings.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path), settings);
