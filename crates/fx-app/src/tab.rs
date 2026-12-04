@@ -380,6 +380,16 @@ impl Tab {
         self.generation
     }
 
+    /// Like [`Tab::begin_load`] for a reload of the folder already shown: a loaded listing stays on screen
+    /// until the result replaces it, so a connection lost meanwhile can still show it as stale.
+    pub(crate) fn begin_reload(&mut self) -> u64 {
+        if !matches!(self.state, LoadState::Loaded(_)) {
+            return self.begin_load();
+        }
+        self.generation += 1;
+        self.generation
+    }
+
     /// Applies a finished load. Returns false (and changes nothing) for a stale generation.
     pub(crate) fn apply_load(&mut self, generation: u64, result: Result<DirView, String>) -> bool {
         if generation != self.generation {

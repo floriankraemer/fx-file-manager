@@ -212,6 +212,21 @@ fn a_listing_that_hits_a_dropped_connection_marks_the_server_lost() {
 }
 
 #[test]
+fn refreshing_into_a_dropped_connection_keeps_the_stale_listing() {
+    let mut rig = rig(Caps::LOCAL);
+    rig.open();
+    rig.fs.fail_listing(FsError::Connection("reset".to_owned()));
+    rig.ex.refresh();
+    assert!(listed_names(&rig.ex).contains(&"a.txt".to_owned()));
+    wait_until(&mut rig.ex, "the lost state", |ex| {
+        matches!(ex.connection_state(&sid("srv")), ConnectionState::Lost(_))
+    });
+    assert_eq!(failure(&rig.ex), None);
+    assert!(listed_names(&rig.ex).contains(&"a.txt".to_owned()));
+    assert_eq!(rig.ex.active_caps(), Caps::NONE);
+}
+
+#[test]
 fn navigating_to_a_lost_server_dials_again() {
     let mut rig = rig(Caps::LOCAL);
     rig.open();

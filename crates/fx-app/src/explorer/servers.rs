@@ -329,7 +329,10 @@ impl Explorer {
             return self.show_disconnected(w, index);
         }
         let tab = &mut self.windows[w].tabs[index];
-        let generation = tab.begin_load();
+        let generation = match intent {
+            Intent::Passive => tab.begin_reload(),
+            Intent::Navigate => tab.begin_load(),
+        };
         if self.server(&remote.server).is_none() {
             let message = crate::t("error.unknown_server").to_owned();
             self.windows[w].tabs[index].apply_load(generation, Err(message));
