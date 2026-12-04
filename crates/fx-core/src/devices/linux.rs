@@ -1,4 +1,6 @@
-use super::{Device, DeviceAction, DeviceError, DeviceKind, gvfs, mountinfo, root_device, udisks};
+use super::{
+    Device, DeviceAction, DeviceError, DeviceKind, gvfs, mountinfo, root_device, run_tool, udisks,
+};
 use std::fs;
 use std::path::Path;
 
@@ -10,6 +12,16 @@ pub(super) fn discover() -> Vec<Device> {
     }
     found.extend(gvfs::discover(&gvfs::root()));
     found
+}
+
+/// Network and WSL mounts have no disk behind them for the disk service to resolve.
+fn is_block_node(source: &str) -> bool {
+    source.starts_with("/dev/")
+}
+
+fn unmount_mount_point(device: &Device) -> Result<(), DeviceError> {
+    let mount_point = device.path.to_string_lossy();
+    run_tool("umount", &[&mount_point])
 }
 
 /// USB sticks and cards mounted by hand are flagged by the kernel, whatever their mount point.
@@ -28,7 +40,10 @@ pub(super) fn run(device: &Device, action: DeviceAction) -> Result<(), DeviceErr
     match (device.kind, action) {
         (DeviceKind::Gvfs, DeviceAction::Unmount) => gvfs::unmount(device),
         (DeviceKind::Gvfs, DeviceAction::Reconnect) => gvfs::reconnect(device),
-        (_, DeviceAction::Unmount) => udisks::unmount(&device.source),
+        (_, DeviceAction::Unmount) if is_block_node(&device.source) => {
+            udisks::unmount(&device.source)
+        }
+        (_, DeviceAction::Unmount) => unmount_mount_point(device),
         (_, DeviceAction::Eject) => udisks::eject(&device.source),
         _ => Err(DeviceError::new("this device does not offer that")),
     }

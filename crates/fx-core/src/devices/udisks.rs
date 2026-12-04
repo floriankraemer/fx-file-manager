@@ -7,6 +7,7 @@ use zbus::zvariant::{OwnedObjectPath, Value};
 
 const SERVICE: &str = "org.freedesktop.UDisks2";
 const NO_DRIVE: &str = "/";
+const NOT_MOUNTED: &str = "org.freedesktop.UDisks2.Error.NotMounted";
 
 type Options<'a> = HashMap<&'a str, Value<'a>>;
 
@@ -20,7 +21,10 @@ pub(super) fn unmount(device_node: &str) -> Result<(), DeviceError> {
 pub(super) fn eject(device_node: &str) -> Result<(), DeviceError> {
     let connection = Connection::system().map_err(reason)?;
     let block = resolve(&connection, device_node)?;
-    unmount_block(&connection, &block)?;
+    match unmount_call(&connection, &block) {
+        Err(e) if !is_not_mounted(&e) => return Err(reason(e)),
+        _ => {}
+    }
     let drive: OwnedObjectPath = proxy(&connection, &block, "Block")?
         .get_property("Drive")
         .map_err(reason)?;
@@ -43,10 +47,16 @@ fn property(drive: &Proxy<'_>, name: &str) -> Result<bool, DeviceError> {
 }
 
 fn unmount_block(connection: &Connection, block: &OwnedObjectPath) -> Result<(), DeviceError> {
-    let filesystem = proxy(connection, block, "Filesystem")?;
-    filesystem
-        .call("Unmount", &(Options::new(),))
-        .map_err(reason)
+    unmount_call(connection, block).map_err(reason)
+}
+
+fn unmount_call(connection: &Connection, block: &OwnedObjectPath) -> zbus::Result<()> {
+    raw_proxy(connection, block, "Filesystem")?.call("Unmount", &(Options::new(),))
+}
+
+/// A stick that is already unmounted still has to be ejected.
+fn is_not_mounted(err: &zbus::Error) -> bool {
+    matches!(err, zbus::Error::MethodError(name, _, _) if name.as_str() == NOT_MOUNTED)
 }
 
 fn resolve(connection: &Connection, device_node: &str) -> Result<OwnedObjectPath, DeviceError> {
@@ -72,13 +82,20 @@ fn proxy<'a>(
     path: &'a OwnedObjectPath,
     interface: &str,
 ) -> Result<Proxy<'a>, DeviceError> {
+    raw_proxy(connection, path, interface).map_err(reason)
+}
+
+fn raw_proxy<'a>(
+    connection: &Connection,
+    path: &'a OwnedObjectPath,
+    interface: &str,
+) -> zbus::Result<Proxy<'a>> {
     Proxy::new(
         connection,
         SERVICE,
         path.as_ref(),
         format!("org.freedesktop.UDisks2.{interface}"),
     )
-    .map_err(reason)
 }
 
 /// D-Bus errors carry the disk service's own sentence ("target is busy"); that is what the user needs.
