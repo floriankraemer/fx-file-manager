@@ -1,6 +1,8 @@
 //! FTP and FTPS, with the blocking suppaftp client.
 //!
-//! One control connection serves every call; a second call waits for the first (see [`gate`]).
+//! Two control connections serve every call, one call each at a time (see [`gate`]).
+//! A streaming reader or writer keeps its connection for the whole transfer, so a copy within one
+//! server uses both; opening a third stream waits, and gives up with an error after [`STREAM_WAIT`].
 //! The client is blocking, so no call goes through the Tokio runtime and none can deadlock on it.
 
 mod connect;
@@ -24,10 +26,16 @@ use fx_core::{
 use crate::profile::ServerProfile;
 use crate::runtime::RemoteRuntime;
 use crate::secrets::Secrets;
+use std::time::Duration;
+
 use connect::{Dialer, Session};
 use gate::{Gate, Lease};
 use listing::{Meta, to_listing};
 use paths::server_path;
+
+/// Longest an upload or download waits for a free connection. Streams that each hold one while
+/// waiting for another (parallel copies) would otherwise wait on each other forever.
+const STREAM_WAIT: Duration = Duration::from_secs(30);
 
 pub(crate) fn connect(
     profile: &ServerProfile,
@@ -38,7 +46,7 @@ pub(crate) fn connect(
     let first = dialer.open()?;
     let ranged_read = first.rest;
     Ok(Arc::new(FtpFs {
-        dialer,
+        dialer: Arc::new(dialer),
         gate: Gate::new(first),
         no_rename: Arc::new(AtomicBool::new(false)),
         ranged_read,
@@ -46,7 +54,7 @@ pub(crate) fn connect(
 }
 
 struct FtpFs {
-    dialer: Dialer,
+    dialer: Arc<Dialer>,
     gate: Arc<Gate<Session>>,
     no_rename: Arc<AtomicBool>,
     ranged_read: bool,
@@ -57,10 +65,21 @@ impl FtpFs {
         self.gate.acquire(|| self.dialer.open())
     }
 
+    fn stream_lease(&self) -> FsResult<Lease<Session>> {
+        self.gate.acquire_within(STREAM_WAIT, || self.dialer.open())
+    }
+
     fn with_session<T>(&self, op: impl FnOnce(&mut Session) -> FsResult<T>) -> FsResult<T> {
         let mut lease = self.lease()?;
         let result = op(&mut lease);
         lease.track(result)
+    }
+
+    fn busy_or_lost(&self) -> FsResult<()> {
+        if self.gate.in_use() {
+            return Ok(());
+        }
+        Err(FsError::Connection("not connected".to_owned()))
     }
 
     fn require_rename(&self) -> FsResult<()> {
@@ -114,16 +133,21 @@ impl FileSystem for FtpFs {
     }
 
     fn open_read(&self, path: &RemotePath, range: ByteRange) -> FsResult<Box<dyn Read + Send>> {
-        let lease = self.lease()?;
+        let lease = self.stream_lease()?;
         let remote = server_path(&lease.base, path);
         Ok(Box::new(read::open(lease, &remote, range)?))
     }
 
     fn create_new(&self, path: &RemotePath, _len_hint: Option<u64>) -> FsResult<Box<dyn FsWriter>> {
         self.require_rename()?;
-        let lease = self.lease()?;
+        let lease = self.stream_lease()?;
         let remote = server_path(&lease.base, path);
-        write::create(lease, remote, Arc::clone(&self.no_rename))
+        write::create(
+            lease,
+            remote,
+            Arc::clone(&self.no_rename),
+            Arc::clone(&self.dialer),
+        )
     }
 
     fn mkdir(&self, path: &RemotePath) -> FsResult<()> {
@@ -147,11 +171,13 @@ impl FileSystem for FtpFs {
 
     /// An operation in flight is activity enough, so a busy connection counts as alive.
     fn keep_alive(&self) -> FsResult<()> {
-        let lost = || Err(FsError::Connection("not connected".to_owned()));
-        let Some(mut lease) = self.gate.try_acquire(lost)? else {
-            return Ok(());
-        };
-        let result = lease.ftp.noop().map_err(error::from_ftp);
-        lease.track(result)
+        let idle = self.gate.take_idle();
+        if idle.is_empty() {
+            return self.busy_or_lost();
+        }
+        idle.into_iter().try_for_each(|mut lease| {
+            let result = lease.ftp.noop().map_err(error::from_ftp);
+            lease.track(result)
+        })
     }
 }

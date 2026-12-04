@@ -1,30 +1,46 @@
-//! One shared connection, handed out to one user at a time.
+//! A small pool of control connections, each handed out to one user at a time.
 
+use std::io;
 use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
-use fx_core::FsResult;
+use fx_core::{FsError, FsResult};
+
+/// One reader and one writer must be able to run side by side (a copy within one server streams
+/// from a download into an upload), so a single connection is not enough; more would only
+/// trip servers' per-user connection limits.
+const SESSIONS: usize = 2;
 
 struct State<T> {
-    busy: bool,
-    item: Option<T>,
+    leased: usize,
+    idle: Vec<T>,
 }
 
-/// Holds the single item (a control connection) that every operation needs exclusively.
-/// A second user waits until the lease of the first is dropped.
+impl<T> State<T> {
+    fn exhausted(&self) -> bool {
+        self.idle.is_empty() && self.leased >= SESSIONS
+    }
+}
+
+/// Holds up to [`SESSIONS`] items (control connections); a further user waits until a lease is dropped.
+///
+/// A [`Lease`] is exclusive and lives as long as its holder: a streaming reader or writer keeps
+/// one for the whole transfer. A holder that needs a second lease while holding one therefore
+/// must not wait without a bound, or two such holders deadlock; use [`acquire_within`](Self::acquire_within).
 pub(super) struct Gate<T> {
     state: Mutex<State<T>>,
-    idle: Condvar,
+    released: Condvar,
 }
 
 impl<T> Gate<T> {
     pub(super) fn new(item: T) -> Arc<Self> {
         Arc::new(Self {
             state: Mutex::new(State {
-                busy: false,
-                item: Some(item),
+                leased: 0,
+                idle: vec![item],
             }),
-            idle: Condvar::new(),
+            released: Condvar::new(),
         })
     }
 
@@ -32,54 +48,74 @@ impl<T> Gate<T> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Waits for the item. Opens a new one when a lost connection discarded the old one.
+    /// Waits for an item. Opens a new one while fewer than [`SESSIONS`] exist.
     pub(super) fn acquire(
         self: &Arc<Self>,
         open: impl FnOnce() -> FsResult<T>,
     ) -> FsResult<Lease<T>> {
         let mut state = self.lock();
-        while state.busy {
+        while state.exhausted() {
             state = self
-                .idle
+                .released
                 .wait(state)
                 .unwrap_or_else(PoisonError::into_inner);
         }
-        state.busy = true;
-        let item = state.item.take();
-        drop(state);
-        self.lease_of(item, open)
+        self.lease_from(state, open)
     }
 
-    /// Like [`acquire`](Self::acquire), but `None` while somebody else holds the item.
-    pub(super) fn try_acquire(
+    /// Like [`acquire`](Self::acquire), but fails with a timeout error after `limit`.
+    pub(super) fn acquire_within(
         self: &Arc<Self>,
-        open: impl FnOnce() -> FsResult<T>,
-    ) -> FsResult<Option<Lease<T>>> {
-        let mut state = self.lock();
-        if state.busy {
-            return Ok(None);
-        }
-        state.busy = true;
-        let item = state.item.take();
-        drop(state);
-        self.lease_of(item, open).map(Some)
-    }
-
-    fn lease_of(
-        self: &Arc<Self>,
-        item: Option<T>,
+        limit: Duration,
         open: impl FnOnce() -> FsResult<T>,
     ) -> FsResult<Lease<T>> {
+        let deadline = Instant::now() + limit;
+        let mut state = self.lock();
+        while state.exhausted() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(FsError::Io(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "every connection to the server is busy with another transfer",
+                )));
+            }
+            state = self
+                .released
+                .wait_timeout(state, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        self.lease_from(state, open)
+    }
+
+    /// Leases every idle item, so each can be kept alive. Empty while all of them are in use or lost.
+    pub(super) fn take_idle(self: &Arc<Self>) -> Vec<Lease<T>> {
+        let mut state = self.lock();
+        let items = std::mem::take(&mut state.idle);
+        state.leased += items.len();
+        drop(state);
+        items.into_iter().map(|item| self.lease_of(item)).collect()
+    }
+
+    /// True while any item is leased out.
+    pub(super) fn in_use(&self) -> bool {
+        self.lock().leased > 0
+    }
+
+    fn lease_from(
+        self: &Arc<Self>,
+        mut state: MutexGuard<'_, State<T>>,
+        open: impl FnOnce() -> FsResult<T>,
+    ) -> FsResult<Lease<T>> {
+        state.leased += 1;
+        let item = state.idle.pop();
+        drop(state);
         let item = match item {
             Some(item) => Ok(item),
             None => open(),
         };
         match item {
-            Ok(item) => Ok(Lease {
-                gate: Arc::clone(self),
-                item: Some(item),
-                healthy: true,
-            }),
+            Ok(item) => Ok(self.lease_of(item)),
             Err(e) => {
                 self.release(None);
                 Err(e)
@@ -87,16 +123,24 @@ impl<T> Gate<T> {
         }
     }
 
+    fn lease_of(self: &Arc<Self>, item: T) -> Lease<T> {
+        Lease {
+            gate: Arc::clone(self),
+            item: Some(item),
+            healthy: true,
+        }
+    }
+
     fn release(&self, item: Option<T>) {
         let mut state = self.lock();
-        state.item = item;
-        state.busy = false;
+        state.leased -= 1;
+        state.idle.extend(item);
         drop(state);
-        self.idle.notify_one();
+        self.released.notify_one();
     }
 }
 
-/// Exclusive use of the item. Dropping it hands the item back, unless it was marked broken.
+/// Exclusive use of one item. Dropping it hands the item back, unless it was marked broken.
 pub(super) struct Lease<T> {
     gate: Arc<Gate<T>>,
     item: Option<T>,
@@ -104,6 +148,10 @@ pub(super) struct Lease<T> {
 }
 
 impl<T> Lease<T> {
+    pub(super) fn is_healthy(&self) -> bool {
+        self.healthy
+    }
+
     /// The next user opens a fresh connection instead of reusing this one.
     pub(super) fn discard(&mut self) {
         self.healthy = false;
