@@ -1,10 +1,9 @@
 //! The walk: folders are created here in order, files go to the workers.
 
 use super::endpoint::{Endpoint, io_error};
-use super::file::FileJob;
 use super::place::meta_of;
 use super::route::{Route, route};
-use super::{Ctx, Fate, RemoteItem, lock};
+use super::{Ctx, Fate, FileJob, RemoteItem, lock};
 use crate::copy::plan::Op;
 use crate::copy::progress::{ErrorOp, Progress};
 use crate::fs::Stat;

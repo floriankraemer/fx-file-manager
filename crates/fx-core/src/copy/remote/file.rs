@@ -1,25 +1,15 @@
 //! Copying one file's bytes.
 
-use super::Ctx;
-use super::endpoint::{Endpoint, io_error};
+use super::endpoint::io_error;
 use super::place::Placed;
 use super::route::{Route, route};
-use crate::copy::Meta;
+use super::{Ctx, FileJob};
 use crate::copy::plan::Op;
 use crate::copy::progress::{ErrorOp, Progress};
 use crate::fs::RemoveMode;
 use crate::{ByteRange, FsError};
 use std::io::{self, Read, Write};
 use std::sync::atomic::Ordering;
-
-pub(super) struct FileJob {
-    pub(super) item: usize,
-    pub(super) src: Endpoint,
-    pub(super) dst: Endpoint,
-    pub(super) meta: Meta,
-    /// The listing gave a size, so it is already in the byte total.
-    pub(super) sized: bool,
-}
 
 enum Done {
     Copied,

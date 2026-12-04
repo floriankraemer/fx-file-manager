@@ -35,6 +35,10 @@ impl Endpoint {
         }
     }
 
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     pub(super) fn fs(&self) -> &dyn FileSystem {
         self.fs.as_ref()
     }

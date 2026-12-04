@@ -1,8 +1,7 @@
 //! Exclusive creates and what happens on a name clash.
 
-use super::Ctx;
 use super::endpoint::{Endpoint, io_error};
-use super::file::FileJob;
+use super::{Ctx, FileJob};
 use crate::copy::Meta;
 use crate::copy::Time;
 use crate::copy::conflict::{self, Conflict, Resolution, keep_both_name, temp_name};

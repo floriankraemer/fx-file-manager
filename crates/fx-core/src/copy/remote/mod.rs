@@ -18,7 +18,7 @@ use crate::EntryKind;
 use crate::copy::conflict::ConflictPolicy;
 use crate::copy::plan::Op;
 use crate::copy::progress::{ErrorOp, Shared, is_cancelled};
-use crate::copy::{Item, Summary, Transfer};
+use crate::copy::{Item, Meta, Summary, Transfer};
 use crate::fs::RemoveMode;
 use crate::storage::{StorageKind, Strategy};
 use endpoint::io_error;
@@ -81,6 +81,16 @@ impl Transfer {
             run(&req, handle.shared())
         })
     }
+}
+
+/// One file for a worker: copy `src` to exactly `dst`.
+struct FileJob {
+    item: usize,
+    src: Endpoint,
+    dst: Endpoint,
+    meta: Meta,
+    /// The listing gave a size, so it is already in the byte total.
+    sized: bool,
 }
 
 /// Per top-level item: a move deletes its source only if both stay zero.
