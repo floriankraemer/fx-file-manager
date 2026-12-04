@@ -3,7 +3,7 @@
 use super::target::Destination;
 use fx_core::RemotePath;
 
-/// `ssh -t <destination> [-p port] 'cd <dir> && exec $SHELL -l'`, program first.
+/// `ssh -t [-p port] -- <destination> 'cd <dir> && exec $SHELL -l'`, program first.
 /// `None` when `host_or_alias` is not something safe to hand to `ssh`.
 /// A leading `~` component of `dir` expands on the server, as in the provider's own paths.
 pub fn ssh_terminal_command(
@@ -12,14 +12,11 @@ pub fn ssh_terminal_command(
     dir: &RemotePath,
 ) -> Option<Vec<String>> {
     let destination = Destination::parse(host_or_alias, port)?;
-    let mut command = vec![
-        "ssh".to_owned(),
-        "-t".to_owned(),
-        destination.ssh_argument(),
-    ];
+    let mut command = vec!["ssh".to_owned(), "-t".to_owned()];
     if let Some(port) = destination.port {
         command.extend(["-p".to_owned(), port.to_string()]);
     }
+    command.extend(["--".to_owned(), destination.ssh_argument()]);
     command.push(format!("cd {} && exec $SHELL -l", shell_path(dir)));
     Some(command)
 }
