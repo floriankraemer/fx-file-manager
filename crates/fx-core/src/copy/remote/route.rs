@@ -10,6 +10,9 @@ pub(super) enum Route {
     Stream,
 }
 
+#[cfg(test)]
+mod tests;
+
 /// Pure choice for one source and destination pair. `caps` are those of the shared server, if any.
 pub(super) fn route(op: Op, same_server: bool, caps: Caps) -> Route {
     let server_side = match op {

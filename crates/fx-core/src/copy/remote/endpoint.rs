@@ -121,6 +121,9 @@ impl Endpoint {
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 fn inside(path: &RemotePath, ancestor: &RemotePath) -> bool {
     let (path, ancestor) = (path.as_str(), ancestor.as_str());
     path == ancestor
