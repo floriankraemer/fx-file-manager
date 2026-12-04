@@ -278,8 +278,10 @@ mod tests {
             s.sidebar_groups(),
             [
                 PlaceGroup::Bookmarks,
+                PlaceGroup::Servers,
                 PlaceGroup::Devices,
                 PlaceGroup::Places,
+                PlaceGroup::Network,
                 PlaceGroup::Wsl
             ]
         );
@@ -287,10 +289,16 @@ mod tests {
         s.set_sidebar_group_shown(PlaceGroup::Devices, false);
         assert_eq!(
             s.sidebar_groups(),
-            [PlaceGroup::Wsl, PlaceGroup::Bookmarks, PlaceGroup::Places]
+            [
+                PlaceGroup::Wsl,
+                PlaceGroup::Bookmarks,
+                PlaceGroup::Servers,
+                PlaceGroup::Places,
+                PlaceGroup::Network
+            ]
         );
         s.sidebar_order = vec![PlaceGroup::Wsl];
-        assert_eq!(s.sidebar_groups().len(), 3);
+        assert_eq!(s.sidebar_groups().len(), 5);
     }
 
     #[test]

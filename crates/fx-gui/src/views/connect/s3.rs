@@ -18,7 +18,7 @@ fn preset_label(preset: S3Preset) -> &'static str {
         S3Preset::R2 => t("connect.s3.r2"),
         S3Preset::B2 => t("connect.s3.b2"),
         S3Preset::MinIO => t("connect.s3.minio"),
-        S3Preset::Other => t("connect.s3.other"),
+        S3Preset::Other => t("connect.s3.custom"),
     }
 }
 
