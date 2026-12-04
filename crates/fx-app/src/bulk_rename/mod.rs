@@ -27,7 +27,7 @@ mod test_support;
 
 pub use diff::changed_ranges;
 pub use meta::MetaLoader;
-pub use scope::{KindFilter, ScopeWalker};
+pub use scope::{DirNames, KindFilter, ScopeWalker};
 pub use session::{PreviewTab, Scope, Session};
 
 pub use plan::{Counts, Order, Plan, PlanItem, PlanOptions, Status, plan};

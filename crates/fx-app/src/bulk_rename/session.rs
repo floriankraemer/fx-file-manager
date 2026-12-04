@@ -4,21 +4,17 @@
 
 use super::template::union;
 use super::{
-    Chain, ChainError, CompiledChain, Counts, Item, KindFilter, Meta, MetaCache, MetaLoader,
-    MetaNeeds, Order, Plan, PlanOptions, ScopeWalker, Status, plan,
+    Chain, ChainError, CompiledChain, Counts, DirNames, Item, KindFilter, Meta, MetaCache,
+    MetaLoader, MetaNeeds, Order, Plan, PlanOptions, ScopeWalker, Status, plan,
 };
 use crate::Explorer;
 use crate::settings::{BulkRenameSettings, Preset};
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::mem;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 type Wake = Arc<dyn Fn() + Send + Sync>;
-
-/// Existence answers are kept while the dialog is open; the job checks again right before renaming.
-const MAX_CACHED_TARGETS: usize = 200_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Scope {
@@ -53,7 +49,7 @@ pub struct Session {
     loaded: MetaNeeds,
     cache: MetaCache,
     compiled: Result<CompiledChain, ChainError>,
-    exists: RefCell<HashMap<PathBuf, bool>>,
+    names: DirNames,
     plan: Plan,
     counts: Counts,
     renamable: usize,
@@ -80,6 +76,8 @@ impl Session {
         let mut session = Self::new(selection, scope, settings.last.clone(), wake);
         session.base = explorer.active().path().to_path_buf();
         session.show_hidden = explorer.active().show_hidden();
+        let base = session.base.clone();
+        session.names.insert(base, explorer.listed_entry_names());
         session.restart_walk();
         session.poll();
         Some(session)
@@ -104,7 +102,7 @@ impl Session {
             loaded: MetaNeeds::default(),
             cache: MetaCache::new(),
             compiled,
-            exists: RefCell::new(HashMap::new()),
+            names: DirNames::new(),
             plan: Plan::default(),
             counts: Counts::default(),
             renamable: 0,
@@ -137,6 +135,7 @@ impl Session {
             return false;
         };
         self.truncated = walker.truncated();
+        self.names.extend(walker.take_names());
         self.walker = None;
         self.items = items;
         self.generation += 1;
@@ -215,15 +214,10 @@ impl Session {
             restart_per_folder: self.scope.restart_per_folder,
             skipped: mem::take(&mut self.skipped),
         };
-        let exists = &self.exists;
-        let mut cached = exists.borrow_mut();
-        if cached.len() > MAX_CACHED_TARGETS {
-            cached.clear();
-        }
-        drop(cached);
+        let names = &self.names;
         self.plan = match &self.compiled {
             Ok(chain) => plan(&self.items, chain, &opts, &self.cache, |path| {
-                target_exists(exists, path)
+                target_exists(names, path)
             }),
             Err(_) => Plan::bad_pattern(&self.items, &opts),
         };
@@ -403,11 +397,16 @@ fn covers(have: MetaNeeds, need: MetaNeeds) -> bool {
     (have.dates || !need.dates) && (have.exif || !need.exif) && (have.id3 || !need.id3)
 }
 
-fn target_exists(cache: &RefCell<HashMap<PathBuf, bool>>, path: &Path) -> bool {
-    if let Some(&known) = cache.borrow().get(path) {
-        return known;
-    }
-    let found = path.exists();
-    cache.borrow_mut().insert(path.to_path_buf(), found);
-    found
+/// Looks the name up in a listing that was already read; only a folder nobody listed costs a stat.
+/// The job checks again right before renaming, so a stale listing is safe.
+fn target_exists(names: &DirNames, path: &Path) -> bool {
+    let known = path
+        .parent()
+        .zip(path.file_name())
+        .and_then(|(dir, name)| names.get(dir).map(|set| set.contains(name)));
+    known.unwrap_or_else(|| path.exists())
 }
+
+#[cfg(test)]
+#[path = "session_tests.rs"]
+mod tests;

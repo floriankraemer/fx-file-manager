@@ -135,3 +135,29 @@ fn an_empty_selected_folder_yields_just_itself() {
     );
     assert_eq!(rel(dir.path(), &items), ["e"]);
 }
+
+#[test]
+fn the_walk_reports_every_name_per_folder_including_hidden_ones() {
+    let dir = tree();
+    let root = dir.path();
+    let mut walker = ScopeWalker::start(
+        selection(root),
+        true,
+        KindFilter::Both,
+        false,
+        Arc::new(|| {}),
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while walker.poll().is_none() {
+        assert!(Instant::now() < deadline, "the walk did not finish in time");
+        thread::sleep(Duration::from_millis(1));
+    }
+    let names = walker.take_names();
+    let in_a = &names[&root.join("A")];
+    assert!(
+        [".hid", "b.txt", "c"]
+            .iter()
+            .all(|n| in_a.contains(std::ffi::OsStr::new(n)))
+    );
+    assert!(names[&root.join("A/c")].contains(std::ffi::OsStr::new("d.txt")));
+}

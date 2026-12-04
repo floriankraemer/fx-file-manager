@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::io;
+use std::mem;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{self, Receiver};
@@ -36,8 +37,16 @@ impl KindFilter {
     }
 }
 
-/// Entries of one folder as the walk read them: name and whether it is a folder.
-type Children = Vec<(OsString, bool)>;
+/// Every name found in each walked folder, hidden ones included: they still block a target name.
+pub type DirNames = HashMap<PathBuf, HashSet<OsString>>;
+
+struct Child {
+    name: OsString,
+    is_dir: bool,
+    hidden: bool,
+}
+
+type Children = Vec<Child>;
 
 #[derive(Default)]
 struct Collector {
@@ -52,15 +61,17 @@ impl WalkVisitor for Collector {
         let children: Children = listing
             .entries
             .iter()
-            .filter(|e| self.show_hidden || !e.hidden)
-            .map(|e| {
-                (
-                    listing.name(e).to_owned(),
-                    e.kind == fx_core::EntryKind::Dir,
-                )
+            .map(|e| Child {
+                name: listing.name(e).to_owned(),
+                is_dir: e.kind == fx_core::EntryKind::Dir,
+                hidden: e.hidden,
             })
             .collect();
-        let found = self.found.fetch_add(children.len(), Relaxed) + children.len();
+        let shown = children
+            .iter()
+            .filter(|c| self.show_hidden || !c.hidden)
+            .count();
+        let found = self.found.fetch_add(shown, Relaxed) + shown;
         if found >= MAX_ITEMS {
             self.control.cancel();
         }
@@ -76,8 +87,9 @@ impl WalkVisitor for Collector {
 /// Resolves the item list, on a worker thread when folder contents are included.
 /// Dropping the walker cancels the walk.
 pub struct ScopeWalker {
-    result: Receiver<Vec<Item>>,
+    result: Receiver<(Vec<Item>, DirNames)>,
     ready: Option<Vec<Item>>,
+    names: DirNames,
     control: Arc<WalkControl>,
     found: Arc<AtomicUsize>,
     truncated: Arc<AtomicBool>,
@@ -98,6 +110,7 @@ impl ScopeWalker {
         let mut walker = Self {
             result,
             ready: None,
+            names: DirNames::new(),
             control: control.clone(),
             found: found.clone(),
             truncated: truncated.clone(),
@@ -118,8 +131,8 @@ impl ScopeWalker {
             ..Collector::default()
         };
         thread::spawn(move || {
-            let items = resolve(selection, filter, &collector, &truncated);
-            if tx.send(items).is_ok() {
+            let walked = resolve(selection, filter, &collector, &truncated);
+            if tx.send(walked).is_ok() {
                 wake();
             }
         });
@@ -128,7 +141,17 @@ impl ScopeWalker {
 
     /// The complete item list, once, as soon as it is ready.
     pub fn poll(&mut self) -> Option<Vec<Item>> {
-        self.ready.take().or_else(|| self.result.try_recv().ok())
+        if let Some(ready) = self.ready.take() {
+            return Some(ready);
+        }
+        let (items, names) = self.result.try_recv().ok()?;
+        self.names = names;
+        Some(items)
+    }
+
+    /// Names per walked folder; filled once `poll` has returned the items.
+    pub fn take_names(&mut self) -> DirNames {
+        mem::take(&mut self.names)
     }
 
     /// Entries found below the selected folders so far.
@@ -153,7 +176,7 @@ fn resolve(
     filter: KindFilter,
     collector: &Collector,
     truncated: &AtomicBool,
-) -> Vec<Item> {
+) -> (Vec<Item>, DirNames) {
     for item in selection.iter().filter(|i| i.is_dir) {
         let _ = fx_core::walk_cancellable(
             &item.path,
@@ -166,48 +189,64 @@ fn resolve(
         truncated.store(collector.found.load(Relaxed) >= MAX_ITEMS, Relaxed);
     }
     let selected: HashSet<&Path> = selection.iter().map(|i| i.path.as_path()).collect();
-    let dirs = collector.dirs.lock().unwrap_or_else(|p| p.into_inner());
+    let dirs = mem::take(&mut *collector.dirs.lock().unwrap_or_else(|p| p.into_inner()));
     let mut out = Vec::new();
     for item in &selection {
         if filter.keeps(item.is_dir) {
             out.push(item.clone());
         }
         if item.is_dir {
-            emit_children(&item.path, &dirs, &selected, filter, &mut out);
+            let visible = Visible {
+                dirs: &dirs,
+                selected: &selected,
+                filter,
+                show_hidden: collector.show_hidden,
+            };
+            emit_children(&item.path, &visible, &mut out);
         }
     }
     out.truncate(MAX_ITEMS.max(selection.len()));
-    out
+    (out, into_names(dirs))
 }
 
-fn emit_children(
-    dir: &Path,
-    dirs: &HashMap<PathBuf, Children>,
-    selected: &HashSet<&Path>,
+fn into_names(dirs: HashMap<PathBuf, Children>) -> DirNames {
+    dirs.into_iter()
+        .map(|(dir, children)| (dir, children.into_iter().map(|c| c.name).collect()))
+        .collect()
+}
+
+struct Visible<'a> {
+    dirs: &'a HashMap<PathBuf, Children>,
+    selected: &'a HashSet<&'a Path>,
     filter: KindFilter,
-    out: &mut Vec<Item>,
-) {
-    let Some(children) = dirs.get(dir) else {
+    show_hidden: bool,
+}
+
+fn emit_children(dir: &Path, visible: &Visible, out: &mut Vec<Item>) {
+    let Some(children) = visible.dirs.get(dir) else {
         return;
     };
-    let mut order: Vec<&(OsString, bool)> = children.iter().collect();
-    order.sort_by(|a, b| natural_cmp(a.0.as_encoded_bytes(), b.0.as_encoded_bytes()));
-    for (name, is_dir) in order {
-        let path = dir.join(name);
-        if selected.contains(path.as_path()) {
+    let mut order: Vec<&Child> = children
+        .iter()
+        .filter(|c| visible.show_hidden || !c.hidden)
+        .collect();
+    order.sort_by(|a, b| natural_cmp(a.name.as_encoded_bytes(), b.name.as_encoded_bytes()));
+    for child in order {
+        let path = dir.join(&child.name);
+        if visible.selected.contains(path.as_path()) {
             continue;
         }
         if out.len() >= MAX_ITEMS {
             return;
         }
-        if filter.keeps(*is_dir) {
+        if visible.filter.keeps(child.is_dir) {
             out.push(Item {
                 path: path.clone(),
-                is_dir: *is_dir,
+                is_dir: child.is_dir,
             });
         }
-        if *is_dir {
-            emit_children(&path, dirs, selected, filter, out);
+        if child.is_dir {
+            emit_children(&path, visible, out);
         }
     }
 }

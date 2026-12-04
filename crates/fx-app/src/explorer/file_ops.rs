@@ -109,6 +109,19 @@ impl Explorer {
         })
     }
 
+    /// Exact names of every entry of the shown listing, hidden ones included.
+    pub fn listed_entry_names(&self) -> HashSet<OsString> {
+        let LoadState::Loaded(view) = self.active().state() else {
+            return HashSet::new();
+        };
+        let listing = &view.listing;
+        listing
+            .entries
+            .iter()
+            .map(|entry| listing.name(entry).to_owned())
+            .collect()
+    }
+
     fn listed_names(&self) -> HashSet<String> {
         let LoadState::Loaded(view) = self.active().state() else {
             return HashSet::new();
