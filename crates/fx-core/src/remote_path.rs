@@ -109,6 +109,9 @@ impl<'de> Deserialize<'de> for RemotePath {
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 impl fmt::Display for RemotePath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)

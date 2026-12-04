@@ -178,6 +178,9 @@ impl Location {
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 impl PartialEq<PathBuf> for Location {
     fn eq(&self, other: &PathBuf) -> bool {
         self.as_local() == Some(other.as_path())
