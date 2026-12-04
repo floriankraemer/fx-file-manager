@@ -10,6 +10,11 @@ help = "帮助"
 about = "关于 fx"
 
 [cmd]
+eject = "弹出"
+unmount = "卸载"
+safely_remove = "安全删除"
+disconnect_drive = "断开网络驱动器"
+reconnect = "重新连接"
 extract_here = "解压到此处"
 extract_to = "解压到“{name}/”"
 open_system = "用系统默认程序打开"
@@ -78,6 +83,8 @@ compact = "紧凑"
 comfortable = "舒适"
 
 [places]
+unavailable = "{name} 不可用"
+unavailable_note = "设备已被移除或处于离线状态。"
 bookmarks = "书签"
 places = "位置"
 devices = "设备"
@@ -524,6 +531,11 @@ remote_unsupported = "暂不支持复制或移动远程文件"
 invalid_name = "名称无效"
 
 [notice]
+eject_failed = "无法弹出 {name}：{reason}"
+unmount_failed = "无法卸载 {name}：{reason}"
+remove_failed = "无法安全删除 {name}：{reason}"
+disconnect_failed = "无法断开 {name}：{reason}"
+reconnect_failed = "无法重新连接 {name}：{reason}"
 archive_read_only = "压缩包为只读"
 archive_unavailable = "在压缩包内不可用"
 open_failed = "无法打开 {name}：{error}"

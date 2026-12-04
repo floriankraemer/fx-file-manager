@@ -10,6 +10,11 @@ help = "Hilfe"
 about = "Über fx"
 
 [cmd]
+eject = "Auswerfen"
+unmount = "Aushängen"
+safely_remove = "Sicher entfernen"
+disconnect_drive = "Netzlaufwerk trennen"
+reconnect = "Erneut verbinden"
 extract_here = "Hier entpacken"
 extract_to = "Nach „{name}/“ entpacken"
 open_system = "Mit Systemanwendung öffnen"
@@ -78,6 +83,8 @@ compact = "Kompakt"
 comfortable = "Komfortabel"
 
 [places]
+unavailable = "{name} ist nicht verfügbar"
+unavailable_note = "Das Gerät wurde entfernt oder ist offline."
 bookmarks = "Lesezeichen"
 places = "Orte"
 devices = "Geräte"
@@ -542,6 +549,11 @@ remote_unsupported = "Entfernte Dateien können noch nicht kopiert oder verschob
 invalid_name = "ungültiger Name"
 
 [notice]
+eject_failed = "{name} konnte nicht ausgeworfen werden: {reason}"
+unmount_failed = "{name} konnte nicht ausgehängt werden: {reason}"
+remove_failed = "{name} konnte nicht sicher entfernt werden: {reason}"
+disconnect_failed = "{name} konnte nicht getrennt werden: {reason}"
+reconnect_failed = "{name} konnte nicht erneut verbunden werden: {reason}"
 archive_read_only = "Archive sind schreibgeschützt"
 archive_unavailable = "In Archiven nicht verfügbar"
 open_failed = "{name} konnte nicht geöffnet werden: {error}"

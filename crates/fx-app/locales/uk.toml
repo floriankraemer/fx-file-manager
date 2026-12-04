@@ -10,6 +10,11 @@ help = "Довідка"
 about = "Про fx"
 
 [cmd]
+eject = "Витягти"
+unmount = "Відмонтувати"
+safely_remove = "Безпечно видалити"
+disconnect_drive = "Від’єднати мережевий диск"
+reconnect = "Підключити знову"
 extract_here = "Видобути сюди"
 extract_to = "Видобути в «{name}/»"
 open_system = "Відкрити системною програмою"
@@ -78,6 +83,8 @@ compact = "Компактна"
 comfortable = "Зручна"
 
 [places]
+unavailable = "{name} недоступний"
+unavailable_note = "Пристрій вилучено або він не в мережі."
 bookmarks = "Закладки"
 places = "Місця"
 devices = "Пристрої"
@@ -578,6 +585,11 @@ remote_unsupported = "Віддалені файли поки що не можн�
 invalid_name = "недопустиме ім’я"
 
 [notice]
+eject_failed = "Не вдалося витягти {name}: {reason}"
+unmount_failed = "Не вдалося відмонтувати {name}: {reason}"
+remove_failed = "Не вдалося безпечно видалити {name}: {reason}"
+disconnect_failed = "Не вдалося від’єднати {name}: {reason}"
+reconnect_failed = "Не вдалося підключити {name} знову: {reason}"
 archive_read_only = "Архіви доступні лише для читання"
 archive_unavailable = "Недоступно всередині архівів"
 open_failed = "Не вдалося відкрити {name}: {error}"

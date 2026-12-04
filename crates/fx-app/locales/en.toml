@@ -11,6 +11,11 @@ help = "Help"
 about = "About fx"
 
 [cmd]
+eject = "Eject"
+unmount = "Unmount"
+safely_remove = "Safely remove"
+disconnect_drive = "Disconnect network drive"
+reconnect = "Reconnect"
 extract_here = "Extract here"
 extract_to = "Extract to \"{name}/\""
 open_system = "Open with system handler"
@@ -79,6 +84,8 @@ compact = "Compact"
 comfortable = "Comfortable"
 
 [places]
+unavailable = "{name} is not available"
+unavailable_note = "The device was removed or is offline."
 bookmarks = "Bookmarks"
 places = "Places"
 devices = "Devices"
@@ -543,6 +550,11 @@ remote_unsupported = "Remote files cannot be copied or moved yet"
 invalid_name = "invalid name"
 
 [notice]
+eject_failed = "Could not eject {name}: {reason}"
+unmount_failed = "Could not unmount {name}: {reason}"
+remove_failed = "Could not remove {name} safely: {reason}"
+disconnect_failed = "Could not disconnect {name}: {reason}"
+reconnect_failed = "Could not reconnect {name}: {reason}"
 archive_read_only = "Archives are read-only"
 archive_unavailable = "Not available inside archives"
 open_failed = "Could not open {name}: {error}"

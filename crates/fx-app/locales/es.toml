@@ -10,6 +10,11 @@ help = "Ayuda"
 about = "Acerca de fx"
 
 [cmd]
+eject = "Expulsar"
+unmount = "Desmontar"
+safely_remove = "Quitar de forma segura"
+disconnect_drive = "Desconectar unidad de red"
+reconnect = "Reconectar"
 extract_here = "Extraer aquí"
 extract_to = "Extraer en \"{name}/\""
 open_system = "Abrir con la aplicación del sistema"
@@ -78,6 +83,8 @@ compact = "Compacta"
 comfortable = "Cómoda"
 
 [places]
+unavailable = "{name} no está disponible"
+unavailable_note = "El dispositivo se quitó o está sin conexión."
 bookmarks = "Marcadores"
 places = "Lugares"
 devices = "Dispositivos"
@@ -542,6 +549,11 @@ remote_unsupported = "Los archivos remotos aún no se pueden copiar ni mover"
 invalid_name = "nombre no válido"
 
 [notice]
+eject_failed = "No se pudo expulsar {name}: {reason}"
+unmount_failed = "No se pudo desmontar {name}: {reason}"
+remove_failed = "No se pudo quitar {name} de forma segura: {reason}"
+disconnect_failed = "No se pudo desconectar {name}: {reason}"
+reconnect_failed = "No se pudo reconectar {name}: {reason}"
 archive_read_only = "Los archivos comprimidos son de solo lectura"
 archive_unavailable = "No disponible dentro de archivos comprimidos"
 open_failed = "No se pudo abrir {name}: {error}"
