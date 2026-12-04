@@ -187,6 +187,12 @@ impl Location {
     }
 }
 
+impl PartialEq<PathBuf> for Location {
+    fn eq(&self, other: &PathBuf) -> bool {
+        self.as_local() == Some(other.as_path())
+    }
+}
+
 impl From<PathBuf> for Location {
     fn from(path: PathBuf) -> Self {
         Self::Local(path)
