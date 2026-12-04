@@ -2,7 +2,9 @@
 
 use super::{Explorer, absolute};
 use crate::location::is_browsable;
+use crate::ops::NoticeKind;
 use crate::probe::timed;
+use crate::remote_paths::is_remote_path;
 use crate::state::Bookmark;
 use fx_core::Location;
 use std::path::{Path, PathBuf};
@@ -28,7 +30,11 @@ impl Explorer {
     }
 
     /// Bookmarks `path`, labelled with its folder name (the full path for a root). Already bookmarked is a no-op.
+    /// The sidebar lists only folders on this computer, so a folder on a server is refused.
     pub fn add_bookmark(&mut self, path: PathBuf) {
+        if self.refuse_remote_bookmark(&path) {
+            return;
+        }
         let path = absolute(path);
         if self.is_bookmarked(&path) {
             return;
@@ -82,16 +88,27 @@ impl Explorer {
 
     /// Bookmarks the active tab's folder, or removes that bookmark if it exists.
     pub fn toggle_bookmark_active(&mut self) {
-        self.toggle_bookmark(self.active().path().to_path_buf());
+        self.toggle_bookmark(self.active().folder_path().to_path_buf());
     }
 
     /// Bookmarks `path`, or removes that bookmark if it exists.
     pub fn toggle_bookmark(&mut self, path: PathBuf) {
+        if self.refuse_remote_bookmark(&path) {
+            return;
+        }
         let path = absolute(path);
         match self.state.bookmarks.iter().position(|b| b.path == path) {
             Some(index) => self.remove_bookmark(index),
             None => self.add_bookmark(path),
         }
+    }
+
+    fn refuse_remote_bookmark(&mut self, path: &Path) -> bool {
+        let remote = is_remote_path(path);
+        if remote {
+            self.notify(NoticeKind::Error, crate::t("notice.bookmark_remote"));
+        }
+        remote
     }
 
     /// `None` until the background check of that bookmark's folder has finished.

@@ -2,6 +2,7 @@
 
 use super::Explorer;
 use super::open::OpenTarget;
+use crate::ops::NoticeKind;
 use crate::search::{SearchRequest, SearchView};
 use crate::settings::Settings;
 use fx_core::{SearchOptions, SearchQuery};
@@ -25,7 +26,9 @@ impl Explorer {
             self.clear_search();
             return SearchStart::Started;
         }
-        if self.refuse_unavailable(self.is_archive_location(self.active().path())) {
+        if self.refuse_remote_search()
+            || self.refuse_unavailable(self.is_archive_location(self.active().path()))
+        {
             return SearchStart::Started;
         }
         if self.search().is_none() && self.root_notice_due() {
@@ -34,6 +37,15 @@ impl Explorer {
         }
         self.start_search(text);
         SearchStart::Started
+    }
+
+    /// The walk reads the folder from this machine's disk, so a tab on a server cannot be searched.
+    fn refuse_remote_search(&mut self) -> bool {
+        let remote = self.active().location().is_remote();
+        if remote {
+            self.notify(NoticeKind::Error, crate::t("notice.server_unsupported"));
+        }
+        remote
     }
 
     /// Closes the root notice and runs the search it held back in the active tab.

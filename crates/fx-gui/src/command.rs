@@ -632,6 +632,8 @@ pub fn blocked_by_caps(command: Command, caps: Caps) -> bool {
         | Command::NewFolder
         | Command::CompressZip
         | Command::Compress => !caps.writable,
+        // The search walks this machine's disk.
+        Command::Search => !caps.open_with,
         // Properties reads local metadata and permissions, so it needs the entries on this machine.
         Command::Properties => !caps.open_with,
         _ => false,

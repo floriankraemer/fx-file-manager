@@ -15,6 +15,9 @@ impl Explorer {
             return None;
         }
         let tab = self.active();
+        if tab.location().is_remote() {
+            return None;
+        }
         let LoadState::Loaded(view) = tab.state() else {
             return None;
         };
