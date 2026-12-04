@@ -3,6 +3,7 @@
 
 use crate::settings::{config_dir, quarantine_corrupt, warn_no_config_dir, write_atomic};
 use crate::tab_groups::{GroupColor, SavedGroup, or_default};
+use fx_core::Location;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::fs;
@@ -32,7 +33,7 @@ pub struct GroupState {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WindowState {
-    pub tabs: Vec<PathBuf>,
+    pub tabs: Vec<Location>,
     pub active_tab: usize,
     #[serde(deserialize_with = "valid_entries")]
     pub groups: Vec<GroupState>,
@@ -41,7 +42,7 @@ pub struct WindowState {
 impl WindowState {
     /// Removes the tabs that cannot be written, keeping the active tab and the group ranges on theirs.
     fn drop_unstorable(&mut self) {
-        let kept: Vec<bool> = self.tabs.iter().map(|path| is_storable(path)).collect();
+        let kept: Vec<bool> = self.tabs.iter().map(is_storable).collect();
         let kept_before = |end: usize| kept.iter().take(end).filter(|&&k| k).count();
         for group in &mut self.groups {
             let end = group.first.saturating_add(group.len);
@@ -51,13 +52,15 @@ impl WindowState {
         self.groups.retain(|g| g.len > 0);
         let last = kept_before(kept.len()).saturating_sub(1);
         self.active_tab = kept_before(self.active_tab).min(last);
-        self.tabs.retain(|path| is_storable(path));
+        self.tabs.retain(is_storable);
     }
 }
 
-/// Whether `path` can be written to the state file.
-pub(crate) fn is_storable(path: &Path) -> bool {
-    path.to_str().is_some()
+/// Whether `location` can be written to the state file.
+pub(crate) fn is_storable(location: &Location) -> bool {
+    location
+        .as_local()
+        .is_none_or(|path| path.to_str().is_some())
 }
 
 /// More than the suggestions show, so that leaving out the current folder still fills the list.
@@ -73,7 +76,7 @@ pub struct State {
     pub saved_groups: Vec<SavedGroup>,
     /// Folders the user visited, most recent first, without duplicates.
     #[serde(deserialize_with = "valid_entries")]
-    pub recent: Vec<PathBuf>,
+    pub recent: Vec<Location>,
 }
 
 /// Drops the list entries that do not parse; see [`or_default`].
@@ -123,30 +126,37 @@ impl State {
     }
 
     /// Moves `path` to the front of the recent folders. False if it already was there.
-    pub(crate) fn remember_folder(&mut self, path: PathBuf) -> bool {
-        if self.recent.first() == Some(&path) {
+    pub(crate) fn remember_folder(&mut self, location: impl Into<Location>) -> bool {
+        let location = location.into();
+        if self.recent.first() == Some(&location) {
             return false;
         }
-        self.recent.retain(|known| *known != path);
-        self.recent.insert(0, path);
+        self.recent.retain(|known| *known != location);
+        self.recent.insert(0, location);
         self.recent.truncate(RECENT_MAX);
         true
     }
 
     fn storable(&self) -> Self {
         let mut state = self.clone();
-        state.recent.retain(|path| is_storable(path));
-        state.bookmarks.retain(|b| is_storable(&b.path));
+        state.recent.retain(is_storable);
+        state.bookmarks.retain(|b| b.path.to_str().is_some());
         state
             .windows
             .iter_mut()
             .for_each(WindowState::drop_unstorable);
         state.windows.retain(|w| !w.tabs.is_empty());
         for group in &mut state.saved_groups {
-            group.tabs.retain(|path| is_storable(path));
+            group.tabs.retain(is_storable);
         }
         state.saved_groups.retain(|g| !g.tabs.is_empty());
         state
+    }
+
+    /// The recent folders on this machine, newest first.
+    pub(crate) fn recent_local(&self) -> Vec<PathBuf> {
+        let local = self.recent.iter().filter_map(Location::as_local);
+        local.map(Path::to_path_buf).collect()
     }
 
     /// `<config dir>/fx/state.toml`, or `None` when the platform has no config directory.
@@ -160,6 +170,10 @@ mod tests {
     use super::*;
     use std::time::{Duration, Instant};
 
+    fn local(path: &str) -> Location {
+        Location::Local(PathBuf::from(path))
+    }
+
     fn sample() -> State {
         State {
             bookmarks: vec![Bookmark {
@@ -168,7 +182,7 @@ mod tests {
             }],
             windows: vec![
                 WindowState {
-                    tabs: vec![PathBuf::from("/home/me/src"), PathBuf::from("/mnt/data")],
+                    tabs: vec![local("/home/me/src"), local("/mnt/data")],
                     active_tab: 1,
                     groups: vec![GroupState {
                         name: "Work".to_owned(),
@@ -179,7 +193,7 @@ mod tests {
                     }],
                 },
                 WindowState {
-                    tabs: vec![PathBuf::from("/tmp")],
+                    tabs: vec![local("/tmp")],
                     active_tab: 0,
                     groups: Vec::new(),
                 },
@@ -187,9 +201,9 @@ mod tests {
             saved_groups: vec![SavedGroup {
                 name: "Later".to_owned(),
                 color: GroupColor::Red,
-                tabs: vec![PathBuf::from("/srv")],
+                tabs: vec![local("/srv")],
             }],
-            recent: vec![PathBuf::from("/home/me/src"), PathBuf::from("/tmp")],
+            recent: vec![local("/home/me/src"), local("/tmp")],
         }
     }
 

@@ -14,6 +14,7 @@ use fx_app::{
     Explorer, Language, Notice, NoticeKind, Place, Settings, State, ViewMode, WindowId, i18n,
     relabel_places,
 };
+use fx_core::Location;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use views::dnd::{self, Dragged, DropArea};
@@ -274,18 +275,18 @@ impl App {
 
     /// Opens the active folder in a new window.
     fn new_window(&mut self, ctx: &Context) {
-        let path = self.explorer.active().path().to_path_buf();
-        self.open_window_at(ctx, path);
+        let location = self.explorer.active().location().clone();
+        self.open_window_at(ctx, location);
     }
 
     /// Opens `path` in a new window and returns its id; without native windows it opens a tab and returns `None`.
-    fn open_window_at(&mut self, ctx: &Context, path: PathBuf) -> Option<WindowId> {
+    fn open_window_at(&mut self, ctx: &Context, location: Location) -> Option<WindowId> {
         if ctx.embed_viewports() {
             // No native multi-window support: a tab is the closest thing.
-            self.explorer.new_tab(path);
+            self.explorer.new_tab(location);
             return None;
         }
-        let id = self.explorer.open_window(path);
+        let id = self.explorer.open_window(location);
         self.windows.push(WindowUi::new(id, false));
         Some(id)
     }
@@ -298,7 +299,7 @@ impl App {
         for request in instance.drain() {
             let start = fx_app::start_dir(request.folder, self.explorer.settings());
             log::info!("single instance: opening {}", start.display());
-            self.focus_next = self.open_window_at(ctx, start);
+            self.focus_next = self.open_window_at(ctx, start.into());
             ctx.send_viewport_cmd_to(
                 ViewportId::ROOT,
                 ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational),
@@ -475,7 +476,7 @@ fn run_on_explorer(ex: &mut Explorer, command: Command, row: usize) -> bool {
     let icons = ex.active().view_mode() == ViewMode::Icons;
     let step = if icons { row.max(1) as isize } else { 1 };
     match command {
-        Command::NewTab => ex.new_tab(ex.active().path().to_path_buf()),
+        Command::NewTab => ex.new_tab(ex.active().location().clone()),
         Command::CloseTab => ex.close_tab(ex.active_index()),
         Command::NextTab => ex.cycle_tab(1),
         Command::PrevTab => ex.cycle_tab(-1),
@@ -665,7 +666,7 @@ impl App {
     }
 
     fn update_title(&mut self, ctx: &Context, index: usize) {
-        let title = format!("fx — {}", self.explorer.active().path().display());
+        let title = format!("fx — {}", self.explorer.active().location());
         if self.windows[index].title == title {
             return;
         }
@@ -792,6 +793,7 @@ impl App {
                 let viewport = self.viewport_at(i);
                 let rect = dnd::content_rect(ctx, viewport)?;
                 let folder = self.explorer.window_folder(self.windows[i].id)?;
+                let folder = folder.as_local()?.to_path_buf();
                 Some(DropArea {
                     viewport,
                     folder,

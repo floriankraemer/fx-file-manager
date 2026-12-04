@@ -529,6 +529,8 @@ name_empty = "Der Name darf nicht leer sein"
 name_separator = "Der Name darf kein Pfadtrennzeichen enthalten"
 name_dot = "„.“ und „..“ sind keine gültigen Namen"
 paste_into_self = "ein Ordner kann nicht in sich selbst eingefügt werden"
+not_connected = "Nicht mit diesem Server verbunden"
+remote_unsupported = "Entfernte Dateien können noch nicht kopiert oder verschoben werden"
 invalid_name = "ungültiger Name"
 
 [notice]

@@ -530,6 +530,8 @@ name_empty = "The name must not be empty"
 name_separator = "The name must not contain a path separator"
 name_dot = "\".\" and \"..\" are not valid names"
 paste_into_self = "a folder cannot be pasted into itself"
+not_connected = "Not connected to this server"
+remote_unsupported = "Remote files cannot be copied or moved yet"
 invalid_name = "invalid name"
 
 [notice]

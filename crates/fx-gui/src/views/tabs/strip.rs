@@ -199,7 +199,7 @@ fn show_tab(ui: &mut Ui, explorer: &Explorer, index: usize, rect: Rect, intents:
     let look = tab::Look {
         title: &title,
         selected: index == explorer.active_index(),
-        full_path: truncated.then(|| current.path().display().to_string()),
+        full_path: truncated.then(|| current.location().to_string()),
     };
     let (response, close) = tab::show(ui, rect, current.id(), look);
     start_drag(ui, explorer, &response, Dragged::Tab(current.id()));

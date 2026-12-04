@@ -3,6 +3,7 @@ use crate::tab::Tab;
 use crate::tab_groups::TabGroup;
 use crate::tree::FolderTree;
 use crate::view::DirView;
+use fx_core::Location;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::PathBuf;
@@ -158,9 +159,9 @@ impl Explorer {
     }
 
     /// Opens a window with one tab at `path` and starts loading it. The current window does not change.
-    pub fn open_window(&mut self, path: PathBuf) -> WindowId {
+    pub fn open_window(&mut self, location: impl Into<Location>) -> WindowId {
         let index = self.push_window();
-        self.push_tab(index, path);
+        self.push_tab(index, location.into());
         self.windows[index].id
     }
 
@@ -193,9 +194,9 @@ impl Explorer {
     }
 
     /// The active folder of window `id`, if that window exists.
-    pub fn window_folder(&self, id: WindowId) -> Option<PathBuf> {
+    pub fn window_folder(&self, id: WindowId) -> Option<Location> {
         let w = self.windows.iter().find(|w| w.id == id)?;
-        Some(w.tabs[w.active].path().to_path_buf())
+        Some(w.tabs[w.active].location().clone())
     }
 
     /// The window the rest of the API acts on.

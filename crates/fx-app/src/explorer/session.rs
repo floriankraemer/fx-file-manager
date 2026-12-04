@@ -47,7 +47,7 @@ impl Explorer {
             self.windows
                 .iter()
                 .map(|w| WindowState {
-                    tabs: w.tabs.iter().map(|t| t.path().to_path_buf()).collect(),
+                    tabs: w.tabs.iter().map(|t| t.location().clone()).collect(),
                     active_tab: w.active,
                     groups: w.group_states(),
                 })

@@ -3,7 +3,7 @@
 use super::Explorer;
 use crate::tab::{LoadState, Tab};
 use crate::view::DirView;
-use fx_core::{ArchiveLimits, ListError, ListOptions, list_dir, split_archive_path};
+use fx_core::{ArchiveLimits, ListError, ListOptions, Location, list_dir, split_archive_path};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,7 +23,9 @@ impl Explorer {
         self.session_dirty = true;
         let window = &mut self.windows[w];
         let tab = &mut window.tabs[index];
-        let path = tab.path().to_path_buf();
+        let Some(path) = tab.local_path().map(Path::to_path_buf) else {
+            return show_not_connected(tab);
+        };
         tab.search_slot_mut().clear_if_moved(&path);
         let generation = tab.begin_load();
         let tab_id = tab.id();
@@ -150,6 +152,13 @@ fn log_listing(path: &Path, result: &Result<DirView, ListError>, started: Instan
     }
 }
 
+/// Remote locations have no connection yet, so their tab shows a failed listing instead of an empty folder.
+fn show_not_connected(tab: &mut Tab) {
+    let generation = tab.begin_load();
+    let message = crate::t("error.not_connected").to_owned();
+    tab.apply_load(generation, Err(message));
+}
+
 /// A transient error in a background revalidation must not replace a good listing with a failure page.
 fn keeps_loaded_view(tab: &Tab, done: &Completed) -> bool {
     let Err(err) = &done.result else {
@@ -173,7 +182,7 @@ struct Applied {
     /// The window whose active tab just finished loading and may need a preload.
     active_loaded: Option<usize>,
     /// A folder the user asked for that is now shown.
-    visited: Option<PathBuf>,
+    visited: Option<Location>,
 }
 
 /// Stats the folder before listing it, so a change made while listing leaves the recorded mtime older than the folder's.

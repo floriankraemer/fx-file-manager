@@ -2,7 +2,7 @@
 
 use super::Explorer;
 use crate::probe::timed;
-use fx_core::{ArchiveFormat, EntryKind};
+use fx_core::{ArchiveFormat, EntryKind, Location};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -51,10 +51,10 @@ impl Explorer {
         }
     }
 
-    fn enter(&mut self, path: PathBuf, target: OpenTarget) {
+    fn enter(&mut self, location: impl Into<Location>, target: OpenTarget) {
         match target {
-            OpenTarget::ThisTab => self.navigate(path),
-            OpenTarget::NewTab => self.new_tab(path),
+            OpenTarget::ThisTab => self.navigate(location),
+            OpenTarget::NewTab => self.new_tab(location),
         }
     }
 

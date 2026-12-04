@@ -53,7 +53,10 @@ impl Explorer {
         let Some(ClipboardFiles { paths, cut }) = self.clipboard.contents() else {
             return;
         };
-        let dest = folder.unwrap_or_else(|| self.active().path().to_path_buf());
+        let dest = folder.or_else(|| self.active().local_path().map(Path::to_path_buf));
+        let Some(dest) = dest else {
+            return self.notify(NoticeKind::Error, crate::t("error.remote_unsupported"));
+        };
         if self.refuse_read_only(self.is_archive_location(&dest)) {
             return;
         }

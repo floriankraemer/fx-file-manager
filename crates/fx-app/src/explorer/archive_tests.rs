@@ -336,7 +336,7 @@ fn session_and_bookmarks_accept_archive_locations() {
     let gone = dir.path().join("data.zip/nope");
     let state = State {
         windows: vec![WindowState {
-            tabs: vec![inside.clone(), gone.clone()],
+            tabs: vec![inside.clone().into(), gone.clone().into()],
             ..WindowState::default()
         }],
         bookmarks: [&inside, &gone]

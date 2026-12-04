@@ -146,7 +146,7 @@ pub(super) fn wait_tab_checks(explorer: &mut Explorer) {
 
 fn saved(tabs: &[&Path], active_tab: usize) -> WindowState {
     WindowState {
-        tabs: tabs.iter().map(|p| p.to_path_buf()).collect(),
+        tabs: tabs.iter().map(|p| p.to_path_buf().into()).collect(),
         active_tab,
         groups: Vec::new(),
     }

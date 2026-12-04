@@ -529,6 +529,8 @@ name_empty = "El nombre no puede estar vacío"
 name_separator = "El nombre no puede contener un separador de ruta"
 name_dot = "«.» y «..» no son nombres válidos"
 paste_into_self = "una carpeta no se puede pegar dentro de sí misma"
+not_connected = "No hay conexión con este servidor"
+remote_unsupported = "Los archivos remotos aún no se pueden copiar ni mover"
 invalid_name = "nombre no válido"
 
 [notice]

@@ -105,7 +105,7 @@ impl Explorer {
             .flat_map(|w| {
                 w.tabs
                     .iter()
-                    .map(|tab| tab.path())
+                    .filter_map(|tab| tab.local_path())
                     .chain(w.tree.expanded.iter().map(PathBuf::as_path))
             })
             .collect();
