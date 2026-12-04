@@ -10,6 +10,7 @@ help = "Aide"
 about = "À propos de fx"
 
 [cmd]
+connect_network_folder = "Connecter un dossier réseau…"
 eject = "Éjecter"
 unmount = "Démonter"
 safely_remove = "Retirer en toute sécurité"
@@ -119,6 +120,7 @@ months = "{n} mois"
 years = "{n} a"
 
 [button]
+connect = "Se connecter"
 compress = "Compresser"
 ok = "OK"
 cancel = "Annuler"
@@ -139,6 +141,20 @@ level_store = "Aucune"
 level_fast = "Rapide"
 level_normal = "Normale"
 level_best = "Maximale"
+
+[dialog.connect]
+title = "Connecter un dossier réseau"
+folder = "Dossier"
+folder_hint = "Chemin UNC ou smb://serveur/partage"
+drive = "Lettre de lecteur"
+drive_none = "Aucune"
+reconnect = "Se reconnecter à l’ouverture de session"
+credentials = "Se connecter avec d’autres identifiants"
+note = "Windows demande les identifiants si nécessaire."
+error_empty = "Saisissez l’adresse d’un dossier réseau."
+error_format = "Utilisez \\\\serveur\\partage ou smb://serveur/partage."
+error_share = "L’adresse indique un serveur mais pas de partage."
+error_control = "L’adresse contient un caractère de contrôle."
 
 [dialog.delete]
 permanent_single = "Supprimer définitivement « {name} » ? Cette action est irréversible."
@@ -549,6 +565,7 @@ remote_unsupported = "Les fichiers distants ne peuvent pas encore être copiés 
 invalid_name = "nom non valide"
 
 [notice]
+connect_failed = "Impossible de connecter {share} : {reason}"
 eject_failed = "Impossible d’éjecter {name} : {reason}"
 unmount_failed = "Impossible de démonter {name} : {reason}"
 remove_failed = "Impossible de retirer {name} en toute sécurité : {reason}"

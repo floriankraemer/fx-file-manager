@@ -10,6 +10,7 @@ help = "Hilfe"
 about = "Über fx"
 
 [cmd]
+connect_network_folder = "Netzwerkordner verbinden …"
 eject = "Auswerfen"
 unmount = "Aushängen"
 safely_remove = "Sicher entfernen"
@@ -119,6 +120,7 @@ months = "{n} Mon."
 years = "{n} J."
 
 [button]
+connect = "Verbinden"
 compress = "Komprimieren"
 ok = "OK"
 cancel = "Abbrechen"
@@ -139,6 +141,20 @@ level_store = "Keine"
 level_fast = "Schnell"
 level_normal = "Normal"
 level_best = "Maximal"
+
+[dialog.connect]
+title = "Netzwerkordner verbinden"
+folder = "Ordner"
+folder_hint = "UNC-Pfad oder smb://server/share"
+drive = "Laufwerksbuchstabe"
+drive_none = "Keiner"
+reconnect = "Bei Anmeldung wieder verbinden"
+credentials = "Mit anderen Anmeldedaten verbinden"
+note = "Windows fragt bei Bedarf nach den Anmeldedaten."
+error_empty = "Geben Sie die Adresse eines Netzwerkordners ein."
+error_format = "Verwenden Sie \\\\Server\\Freigabe oder smb://server/freigabe."
+error_share = "Die Adresse nennt einen Server, aber keine Freigabe."
+error_control = "Die Adresse enthält ein Steuerzeichen."
 
 [dialog.delete]
 permanent_single = "„{name}“ endgültig löschen? Dies kann nicht rückgängig gemacht werden."
@@ -549,6 +565,7 @@ remote_unsupported = "Entfernte Dateien können noch nicht kopiert oder verschob
 invalid_name = "ungültiger Name"
 
 [notice]
+connect_failed = "{share} konnte nicht verbunden werden: {reason}"
 eject_failed = "{name} konnte nicht ausgeworfen werden: {reason}"
 unmount_failed = "{name} konnte nicht ausgehängt werden: {reason}"
 remove_failed = "{name} konnte nicht sicher entfernt werden: {reason}"

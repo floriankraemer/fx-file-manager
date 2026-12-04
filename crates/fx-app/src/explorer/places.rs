@@ -47,13 +47,57 @@ impl Explorer {
         });
     }
 
+    /// Connects the network folder on a worker thread (Windows may ask for credentials and the server may be slow).
+    /// On success the sidebar locations are probed again and the connected folder opens in the active tab.
+    #[cfg(windows)]
+    pub fn connect_network_folder(&mut self, folder: fx_core::NetworkFolder) {
+        let places_tx = self.places_tx.clone();
+        let connected_tx = self.connected_tx.clone();
+        let error_tx = self.error_tx.clone();
+        let wake = Arc::clone(&self.wake);
+        thread::spawn(move || {
+            let done = timed("network connect", &folder.share, || {
+                fx_core::connect_network_folder(&folder)
+            });
+            match done {
+                Ok(path) => {
+                    let _ = places_tx.send(places());
+                    let _ = connected_tx.send(path);
+                }
+                Err(err) => {
+                    let text = crate::tr(
+                        "notice.connect_failed",
+                        &[("share", &folder.share), ("reason", err.reason())],
+                    );
+                    let _ = error_tx.send(text);
+                }
+            }
+            wake();
+        });
+    }
+
+    /// Opens the folders that finished connecting. Returns true if there was one.
+    #[cfg(windows)]
+    fn open_connected(&mut self) -> bool {
+        let Ok(path) = self.connected_rx.try_recv() else {
+            return false;
+        };
+        self.navigate(path);
+        true
+    }
+
+    #[cfg(not(windows))]
+    fn open_connected(&mut self) -> bool {
+        false
+    }
+
     /// The locations of the latest finished probe, once. `None` until a new one arrived.
     pub fn take_places(&mut self) -> Option<Vec<Place>> {
         self.fresh_places.take()
     }
 
     pub(super) fn apply_places(&mut self) -> bool {
-        let mut changed = false;
+        let mut changed = self.open_connected();
         while let Ok(found) = self.places_rx.try_recv() {
             self.places_probing = false;
             self.set_drives(&found);

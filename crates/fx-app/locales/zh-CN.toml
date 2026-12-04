@@ -10,6 +10,7 @@ help = "帮助"
 about = "关于 fx"
 
 [cmd]
+connect_network_folder = "连接网络文件夹…"
 eject = "弹出"
 unmount = "卸载"
 safely_remove = "安全删除"
@@ -114,6 +115,7 @@ months = "{n}月"
 years = "{n}年"
 
 [button]
+connect = "连接"
 compress = "压缩"
 ok = "确定"
 cancel = "取消"
@@ -134,6 +136,20 @@ level_store = "不压缩"
 level_fast = "快速"
 level_normal = "标准"
 level_best = "最佳"
+
+[dialog.connect]
+title = "连接网络文件夹"
+folder = "文件夹"
+folder_hint = "UNC 路径或 smb://服务器/共享"
+drive = "驱动器号"
+drive_none = "无"
+reconnect = "登录时重新连接"
+credentials = "使用其他凭据连接"
+note = "需要时 Windows 会询问凭据。"
+error_empty = "请输入网络文件夹的地址。"
+error_format = "请使用 \\\\服务器\\共享 或 smb://服务器/共享。"
+error_share = "地址指定了服务器，但没有指定共享。"
+error_control = "地址包含控制字符。"
 
 [dialog.delete]
 permanent_single = "永久删除“{name}”？此操作无法撤销。"
@@ -531,6 +547,7 @@ remote_unsupported = "暂不支持复制或移动远程文件"
 invalid_name = "名称无效"
 
 [notice]
+connect_failed = "无法连接 {share}：{reason}"
 eject_failed = "无法弹出 {name}：{reason}"
 unmount_failed = "无法卸载 {name}：{reason}"
 remove_failed = "无法安全删除 {name}：{reason}"

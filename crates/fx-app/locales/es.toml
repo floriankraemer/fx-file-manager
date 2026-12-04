@@ -10,6 +10,7 @@ help = "Ayuda"
 about = "Acerca de fx"
 
 [cmd]
+connect_network_folder = "Conectar carpeta de red…"
 eject = "Expulsar"
 unmount = "Desmontar"
 safely_remove = "Quitar de forma segura"
@@ -119,6 +120,7 @@ months = "{n} m"
 years = "{n} a"
 
 [button]
+connect = "Conectar"
 compress = "Comprimir"
 ok = "Aceptar"
 cancel = "Cancelar"
@@ -139,6 +141,20 @@ level_store = "Ninguna"
 level_fast = "Rápida"
 level_normal = "Normal"
 level_best = "Máxima"
+
+[dialog.connect]
+title = "Conectar carpeta de red"
+folder = "Carpeta"
+folder_hint = "Ruta UNC o smb://servidor/recurso"
+drive = "Letra de unidad"
+drive_none = "Ninguna"
+reconnect = "Volver a conectar al iniciar sesión"
+credentials = "Conectar con otras credenciales"
+note = "Windows pide las credenciales cuando hacen falta."
+error_empty = "Introduzca la dirección de una carpeta de red."
+error_format = "Use \\\\servidor\\recurso o smb://servidor/recurso."
+error_share = "La dirección indica un servidor pero no un recurso."
+error_control = "La dirección contiene un carácter de control."
 
 [dialog.delete]
 permanent_single = "¿Eliminar definitivamente «{name}»? Esta acción no se puede deshacer."
@@ -549,6 +565,7 @@ remote_unsupported = "Los archivos remotos aún no se pueden copiar ni mover"
 invalid_name = "nombre no válido"
 
 [notice]
+connect_failed = "No se pudo conectar {share}: {reason}"
 eject_failed = "No se pudo expulsar {name}: {reason}"
 unmount_failed = "No se pudo desmontar {name}: {reason}"
 remove_failed = "No se pudo quitar {name} de forma segura: {reason}"

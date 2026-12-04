@@ -146,6 +146,11 @@ pub struct Explorer {
     fresh_places: Option<Vec<Place>>,
     places_tx: Sender<Vec<Place>>,
     places_rx: Receiver<Vec<Place>>,
+    /// Folders of network connections made in the background, which the UI opens once connected.
+    #[cfg(windows)]
+    connected_tx: Sender<PathBuf>,
+    #[cfg(windows)]
+    connected_rx: Receiver<PathBuf>,
     watches: Watches,
     thumbnails: Thumbnails,
     suggest: SuggestSession,
@@ -238,6 +243,8 @@ impl Explorer {
         let (open_tx, open_rx) = mpsc::channel();
         let (tab_check_tx, tab_check_rx) = mpsc::channel();
         let (places_tx, places_rx) = mpsc::channel();
+        #[cfg(windows)]
+        let (connected_tx, connected_rx) = mpsc::channel();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         Self {
             windows: vec![Window::new(0)],
@@ -291,6 +298,10 @@ impl Explorer {
             fresh_places: None,
             places_tx,
             places_rx,
+            #[cfg(windows)]
+            connected_tx,
+            #[cfg(windows)]
+            connected_rx,
             suggest: SuggestSession::default(),
             thumbnails: Thumbnails::new(Arc::clone(&wake)),
             watches: Watches::new(wake),

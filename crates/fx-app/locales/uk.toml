@@ -10,6 +10,7 @@ help = "Довідка"
 about = "Про fx"
 
 [cmd]
+connect_network_folder = "Підключити мережеву теку…"
 eject = "Витягти"
 unmount = "Відмонтувати"
 safely_remove = "Безпечно видалити"
@@ -129,6 +130,7 @@ months = "{n} міс"
 years = "{n} р"
 
 [button]
+connect = "Підключити"
 compress = "Стиснути"
 ok = "OK"
 cancel = "Скасувати"
@@ -149,6 +151,20 @@ level_store = "Без стиснення"
 level_fast = "Швидке"
 level_normal = "Звичайне"
 level_best = "Максимальне"
+
+[dialog.connect]
+title = "Підключити мережеву теку"
+folder = "Тека"
+folder_hint = "UNC-шлях або smb://сервер/ресурс"
+drive = "Літера диска"
+drive_none = "Немає"
+reconnect = "Підключати знову під час входу"
+credentials = "Підключитися з іншими обліковими даними"
+note = "Windows запитає облікові дані, коли це потрібно."
+error_empty = "Введіть адресу мережевої теки."
+error_format = "Використовуйте \\\\сервер\\ресурс або smb://сервер/ресурс."
+error_share = "В адресі вказано сервер, але не вказано ресурс."
+error_control = "Адреса містить керівний символ."
 
 [dialog.delete]
 permanent_single = "Видалити «{name}» назавжди? Цю дію неможливо скасувати."
@@ -585,6 +601,7 @@ remote_unsupported = "Віддалені файли поки що не можн�
 invalid_name = "недопустиме ім’я"
 
 [notice]
+connect_failed = "Не вдалося підключити {share}: {reason}"
 eject_failed = "Не вдалося витягти {name}: {reason}"
 unmount_failed = "Не вдалося відмонтувати {name}: {reason}"
 remove_failed = "Не вдалося безпечно видалити {name}: {reason}"

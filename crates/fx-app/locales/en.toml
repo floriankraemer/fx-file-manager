@@ -11,6 +11,7 @@ help = "Help"
 about = "About fx"
 
 [cmd]
+connect_network_folder = "Connect network folder…"
 eject = "Eject"
 unmount = "Unmount"
 safely_remove = "Safely remove"
@@ -120,6 +121,7 @@ months = "{n}mo"
 years = "{n}y"
 
 [button]
+connect = "Connect"
 compress = "Compress"
 ok = "OK"
 cancel = "Cancel"
@@ -140,6 +142,20 @@ level_store = "None"
 level_fast = "Fast"
 level_normal = "Normal"
 level_best = "Best"
+
+[dialog.connect]
+title = "Connect network folder"
+folder = "Folder"
+folder_hint = "UNC path or smb://server/share"
+drive = "Drive letter"
+drive_none = "None"
+reconnect = "Reconnect at sign-in"
+credentials = "Connect using different credentials"
+note = "Windows asks for credentials when needed."
+error_empty = "Enter the address of a network folder."
+error_format = "Use \\\\server\\share or smb://server/share."
+error_share = "The address names a server but no share."
+error_control = "The address contains a control character."
 
 [dialog.delete]
 permanent_single = "Permanently delete \"{name}\"? This cannot be undone."
@@ -550,6 +566,7 @@ remote_unsupported = "Remote files cannot be copied or moved yet"
 invalid_name = "invalid name"
 
 [notice]
+connect_failed = "Could not connect {share}: {reason}"
 eject_failed = "Could not eject {name}: {reason}"
 unmount_failed = "Could not unmount {name}: {reason}"
 remove_failed = "Could not remove {name} safely: {reason}"
