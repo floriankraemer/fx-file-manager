@@ -402,7 +402,7 @@ fn rename_bookmark(
     ctx: &Context,
     explorer: &mut Explorer,
     index: usize,
-    path: &PathBuf,
+    path: &Path,
     text: &mut String,
     fresh: &mut bool,
 ) -> bool {
@@ -418,7 +418,7 @@ fn rename_bookmark(
         .bookmarks()
         .get(index)
         .and_then(|b| b.path.as_local())
-        == Some(path.as_path());
+        == Some(path);
     if outcome == NameOutcome::Confirmed && same_bookmark {
         explorer.rename_bookmark(index, text);
     }
