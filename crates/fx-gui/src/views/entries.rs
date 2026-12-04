@@ -7,7 +7,7 @@ use crate::command::{Command, hint};
 use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{self, Modifiers, Sense, Ui};
 use fx_app::{Caps, DirView, Explorer, Tab, archive_folder_name, t, tr};
-use fx_core::{CloudPin, EntryKind};
+use fx_core::EntryKind;
 use std::path::{Path, PathBuf};
 
 /// What the user did to the entries this frame; applied once rendering is done.
@@ -74,7 +74,6 @@ pub(super) fn respond(
             can_paste: ctx.can_paste,
             read_only,
             caps,
-            cloud: cfg!(windows) && ctx.explorer.rows_have_cloud(&rows),
         };
         row_menu(ui, &menu, actions);
     });
@@ -203,8 +202,6 @@ struct RowMenu {
     /// The folder "Extract to" would create; `None` when there is nothing to extract.
     extract_folder: Option<String>,
     zip_name: Option<String>,
-    /// Windows only: the selection holds a cloud placeholder.
-    cloud: bool,
 }
 
 fn folder_label(archive: &Path) -> String {
@@ -224,23 +221,9 @@ fn row_menu(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     if menu::item(ui, t("cmd.copy_path"), "", true) {
         actions.push(Action::CopyPath);
     }
-    if menu.cloud {
-        cloud_items(ui, actions);
-    }
     if !menu.read_only && menu.caps.open_with {
         properties_item(ui, actions);
     }
-}
-
-fn cloud_items(ui: &mut Ui, actions: &mut Vec<Action>) {
-    menu::submenu(ui, t("cloud.menu"), |ui| {
-        if menu::item(ui, t("cloud.keep"), "", true) {
-            actions.push(Action::CloudPin(CloudPin::Keep));
-        }
-        if menu::item(ui, t("cloud.free_up"), "", true) {
-            actions.push(Action::CloudPin(CloudPin::FreeUp));
-        }
-    });
 }
 
 fn change_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {

@@ -7,9 +7,9 @@ use eframe::egui::{Align, CursorIcon, Layout, RichText, Sense, Stroke, Ui, vec2}
 use egui_extras::{Column, TableBuilder, TableRow};
 use fx_app::{
     Density, DirView, Explorer, ListColumn, LoadState, Settings, SortColumn, SortSpec, age,
-    cloud_status_label, extension, format_size, format_time, tr,
+    extension, format_size, format_time, tr,
 };
-use fx_core::{CloudStatus, Entry, EntryKind};
+use fx_core::{Entry, EntryKind};
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -25,7 +25,7 @@ pub(super) fn row_height(density: Density) -> f32 {
 /// Read-only state every row needs, snapshotted before the table borrows the UI.
 struct RowContext<'a> {
     entries: EntryContext<'a>,
-    columns: &'a [ListColumn],
+    settings: &'a Settings,
     now: SystemTime,
 }
 
@@ -97,7 +97,6 @@ impl HeaderLayout {
 struct HeaderContext<'a> {
     sort: SortSpec,
     settings: &'a Settings,
-    columns: &'a [ListColumn],
     last: &'a HeaderLayout,
 }
 
@@ -116,7 +115,6 @@ pub fn show(
         return;
     };
 
-    let columns = settings.visible_columns(view.listing.has_cloud);
     let sort = tab.sort();
     let scroll_row = tab.selected().filter(|_| scroll_to_selection);
     let order_len = tab.order().len();
@@ -128,11 +126,11 @@ pub fn show(
             explorer,
             view: &view,
             tab,
-            folder: tab.folder_path(),
+            folder: tab.path(),
             single_click: settings.list_single_click,
             can_paste,
         },
-        columns: &columns,
+        settings,
         now: SystemTime::now(),
     };
     let mut out = Interaction::default();
@@ -142,11 +140,10 @@ pub fn show(
     let header = HeaderContext {
         sort,
         settings,
-        columns: &columns,
         last: &last,
     };
 
-    let scroll = table_builder(ui, settings, &columns, scroll_row)
+    let scroll = table_builder(ui, settings, scroll_row)
         .header(22.0, |row| header_row(row, &header, &mut spans, &mut out))
         .body(|body| {
             body.rows(
@@ -156,9 +153,9 @@ pub fn show(
             );
         });
     if let Some(drag) = &out.column_drag {
-        paint_column_drag(ui, drag, &spans, &columns);
+        paint_column_drag(ui, drag, &spans, &settings.list_columns);
     }
-    out.column_widths = store_header_layout(ui, layout_key, &last, &columns, spans);
+    out.column_widths = store_header_layout(ui, layout_key, &last, settings, spans);
     let empty = entries::below_content(&scroll);
     let menu = entries::BackgroundMenu {
         show_hidden: settings.show_hidden,
@@ -195,11 +192,11 @@ fn store_header_layout(
     ui: &Ui,
     key: egui::Id,
     last: &HeaderLayout,
-    columns: &[ListColumn],
+    settings: &Settings,
     spans: Vec<(f32, f32)>,
 ) -> Option<Vec<(ListColumn, f32)>> {
     let pointer_down = ui.input(|i| i.pointer.any_down());
-    let (layout, widths) = last.advance(columns, spans, pointer_down);
+    let (layout, widths) = last.advance(&settings.list_columns, spans, pointer_down);
     ui.data_mut(|d| d.insert_temp(key, layout));
     widths
 }
@@ -221,9 +218,9 @@ fn load_error(ui: &mut Ui, path: &Path, message: &str) {
 fn table_builder<'a>(
     ui: &'a mut Ui,
     settings: &Settings,
-    columns: &[ListColumn],
     scroll_row: Option<usize>,
 ) -> TableBuilder<'a> {
+    let columns = &settings.list_columns;
     // Column widths are kept by position, so a new order must start from the saved widths again.
     let mut builder = TableBuilder::new(ui)
         .id_salt(("list-columns", columns))
@@ -252,7 +249,7 @@ fn sort_column(column: ListColumn) -> Option<SortColumn> {
         ListColumn::Size => Some(SortColumn::Size),
         ListColumn::Modified => Some(SortColumn::Modified),
         ListColumn::Created => Some(SortColumn::Created),
-        ListColumn::Age | ListColumn::Status => None,
+        ListColumn::Age => None,
     }
 }
 
@@ -263,7 +260,7 @@ fn header_row(
     spans: &mut Vec<(f32, f32)>,
     out: &mut Interaction,
 ) {
-    for (i, column) in ctx.columns.iter().enumerate() {
+    for (i, column) in ctx.settings.list_columns.iter().enumerate() {
         header.col(|ui| {
             let r = ui.max_rect();
             spans.push((r.left(), r.right()));
@@ -343,7 +340,7 @@ fn column_drag(
     else {
         return;
     };
-    let columns = ctx.columns;
+    let columns = &ctx.settings.list_columns;
     if resp.drag_stopped() {
         out.move_column = (to != index && to < columns.len() && index < columns.len())
             .then(|| (columns[index], columns[to]));
@@ -424,7 +421,7 @@ fn entry_row(
 }
 
 fn entry_cells(row: &mut TableRow, entry: &Entry, name: &str, ctx: &RowContext) {
-    for column in ctx.columns {
+    for column in &ctx.settings.list_columns {
         row.col(|ui| match column {
             ListColumn::Name => name_cell(ui, entry, name),
             ListColumn::Ext => ext_cell(ui, entry, name),
@@ -432,7 +429,6 @@ fn entry_cells(row: &mut TableRow, entry: &Entry, name: &str, ctx: &RowContext) 
             ListColumn::Modified => time_cell(ui, entry.modified),
             ListColumn::Created => time_cell(ui, entry.created),
             ListColumn::Age => age_cell(ui, entry, ctx.now),
-            ListColumn::Status => status_cell(ui, entry),
         });
     }
 }
@@ -459,18 +455,6 @@ fn time_cell(ui: &mut Ui, time: Option<SystemTime>) {
             RichText::new(format_time(time)).text_style(theme::list_style()),
         );
     }
-}
-
-/// Entries without a cloud state sit in a folder that has some, so they are plain local files.
-fn status_cell(ui: &mut Ui, entry: &Entry) {
-    if entry.kind == EntryKind::Dir {
-        return;
-    }
-    let status = entry.cloud.unwrap_or(CloudStatus::Local);
-    ui.colored_label(
-        theme::dim(),
-        RichText::new(cloud_status_label(status)).text_style(theme::list_style()),
-    );
 }
 
 fn age_cell(ui: &mut Ui, entry: &Entry, now: SystemTime) {
