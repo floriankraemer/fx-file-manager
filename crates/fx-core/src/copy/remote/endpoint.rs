@@ -1,7 +1,7 @@
 use crate::fs::LocalFs;
 use crate::location::{Location, RemoteLocation};
 use crate::remote_path::RemotePath;
-use crate::{FileSystem, FsError, ServerId};
+use crate::{FileSystem, FsError, FsResult, ServerId};
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -66,6 +66,8 @@ impl Endpoint {
         let text = name
             .to_str()
             .ok_or_else(|| invalid("the name is not valid text"))?;
+        let on_windows = cfg!(windows) && matches!(self.location, Location::Local(_));
+        check_component(text, on_windows).map_err(io_error)?;
         let path = self.path.join(text).map_err(|e| invalid(&e.to_string()))?;
         let location = match &self.location {
             Location::Local(dir) => Location::Local(dir.join(name)),
@@ -117,6 +119,21 @@ fn inside(path: &RemotePath, ancestor: &RemotePath) -> bool {
         || path
             .strip_prefix(ancestor)
             .is_some_and(|rest| ancestor.ends_with('/') || rest.starts_with('/'))
+}
+
+/// Names come from server listings and must stay one step below their folder. Backslash and colon only
+/// separate or redirect on a Windows destination.
+fn check_component(name: &str, windows_destination: bool) -> FsResult<()> {
+    let bad = match name {
+        "" | "." | ".." => true,
+        _ => name.contains(['/', '\0']) || (windows_destination && name.contains(['\\', ':'])),
+    };
+    if bad {
+        return Err(FsError::Protocol(format!(
+            "refusing the unsafe entry name {name:?}"
+        )));
+    }
+    Ok(())
 }
 
 fn invalid(reason: &str) -> io::Error {
