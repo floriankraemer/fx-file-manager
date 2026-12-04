@@ -47,6 +47,11 @@ impl Secrets {
         self
     }
 
+    /// Whether no field holds a value, as for a form whose secret fields were left alone.
+    pub fn is_blank(&self) -> bool {
+        self.0.values().all(String::is_empty)
+    }
+
     pub fn get(&self, name: &str) -> Option<&str> {
         self.0.get(name).map(String::as_str)
     }

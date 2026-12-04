@@ -25,6 +25,8 @@ pub(super) struct RemoteListed {
     tab_id: u64,
     generation: u64,
     server: ServerId,
+    /// The connection attempt that listed, see [`ConnectionManager::mark_lost`].
+    attempt: u64,
     result: Result<DirView, FsError>,
 }
 
@@ -98,10 +100,27 @@ impl Explorer {
     }
 
     /// Saves or replaces a profile. Non-blank `secrets` go to the keychain on a worker thread; blank ones keep the stored value.
+    /// A connection that is up or being made reconnects when the profile or a secret changed.
     pub fn save_server(&mut self, profile: ServerProfile, secrets: Secrets) {
-        self.store_secrets(profile.id.clone(), secrets);
+        let id = profile.id.clone();
+        let changed = !secrets.is_blank() || self.remotes.book.profile(&id) != Some(&profile);
+        self.store_secrets(id.clone(), secrets);
         self.remotes.book.upsert(profile);
         self.save_servers();
+        if changed {
+            self.restart_connection(&id);
+        }
+    }
+
+    /// Drops the transfers and the connection of an edited server and dials it again with the new settings.
+    fn restart_connection(&mut self, id: &ServerId) {
+        if self.remotes.connections.state(id) == ConnectionState::Disconnected {
+            return;
+        }
+        for transfer in self.transfers.on_server(id) {
+            self.transfers.cancel(transfer);
+        }
+        self.reconnect_server(id);
     }
 
     /// Removes the profile, its keychain entries and recents, and disconnects it. Tabs on it keep their last listing.
@@ -227,7 +246,8 @@ impl Explorer {
         let name = self
             .server(&remote.server)
             .map_or_else(|| remote.server.to_string(), |p| p.name.clone());
-        remote_tab_title(self.settings.servers.tab_title, &name, &tab.title())
+        let folder = (!remote.path.is_root()).then(|| tab.title());
+        remote_tab_title(self.settings.servers.tab_title, &name, folder.as_deref())
     }
 
     /// What the tab's file system can do right now. A remote tab that is not live can do nothing.
@@ -341,7 +361,7 @@ impl Explorer {
         let Location::Remote(remote) = tab.location().clone() else {
             return;
         };
-        let Some(fs) = self.remotes.connections.live(&remote.server) else {
+        let Some((fs, attempt)) = self.remotes.connections.live_attempt(&remote.server) else {
             return;
         };
         let (tx, wake) = (self.remotes.listed_tx.clone(), Arc::clone(&self.wake));
@@ -352,6 +372,7 @@ impl Explorer {
                 tab_id,
                 generation,
                 server: remote.server,
+                attempt,
                 result,
             });
             wake();
@@ -371,18 +392,17 @@ impl Explorer {
             return false;
         };
         let ok = done.result.is_ok();
-        let message = match &done.result {
-            Err(err) if err.is_connection_lost() => {
-                self.remotes
-                    .connections
-                    .mark_lost(&done.server, &err.to_string());
-                return self.keep_or_fail(w, index, &done);
-            }
-            Err(err) => Some(err.to_string()),
-            Ok(_) => None,
-        };
+        if let Err(err) = &done.result
+            && err.is_connection_lost()
+        {
+            let reason = err.to_string();
+            self.remotes
+                .connections
+                .mark_lost(&done.server, done.attempt, &reason);
+            return self.keep_or_fail(w, index, &done);
+        }
         let tab = &mut self.windows[w].tabs[index];
-        let result = done.result.map_err(|_| message.unwrap_or_default());
+        let result = done.result.map_err(|err| err.to_string());
         let changed = tab.apply_load(done.generation, result);
         let visited = changed.then(|| tab.take_visit(ok)).flatten();
         if let Some(folder) = visited {
@@ -411,7 +431,13 @@ impl Explorer {
         }
     }
 
-    pub(super) fn store_secrets(&self, id: ServerId, secrets: Secrets) {
+    /// Writes the non-blank `secrets` to the keychain on a worker. Until the next dial they are also handed to it
+    /// directly, because that dial may start before the write has finished.
+    pub(super) fn store_secrets(&mut self, id: ServerId, secrets: Secrets) {
+        if secrets.is_blank() {
+            return;
+        }
+        self.remotes.connections.stage_secrets(&id, &secrets);
         let tx = self.error_tx.clone();
         let wake = Arc::clone(&self.wake);
         thread::spawn(move || {
@@ -440,12 +466,14 @@ fn run_test(profile: &ServerProfile, entered: &Secrets) -> TestResult {
         .map_err(|e| e.to_string())
 }
 
-pub(crate) fn remote_tab_title(setting: TabTitle, server: &str, folder: &str) -> String {
-    match setting {
-        TabTitle::Server => server.to_owned(),
-        TabTitle::Folder => folder.to_owned(),
-        TabTitle::ServerFolder if folder.contains("://") => server.to_owned(),
-        TabTitle::ServerFolder => format!("{server} · {folder}"),
+/// `folder` is `None` at the root of the server, where the folder name would only repeat the server.
+pub(crate) fn remote_tab_title(setting: TabTitle, server: &str, folder: Option<&str>) -> String {
+    match (setting, folder) {
+        (TabTitle::Server, _) | (TabTitle::ServerFolder | TabTitle::Folder, None) => {
+            server.to_owned()
+        }
+        (TabTitle::Folder, Some(folder)) => folder.to_owned(),
+        (TabTitle::ServerFolder, Some(folder)) => format!("{server} · {folder}"),
     }
 }
 

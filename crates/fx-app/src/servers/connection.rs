@@ -1,26 +1,36 @@
 //! One pooled connection per server, shared by every tab and transfer that uses it.
 
 use fx_core::{FileSystem, FsError, FsResult, ServerId};
-use fx_remote::{ServerProfile, connect, load_secrets};
+use fx_remote::{Secrets, ServerProfile, connect, load_secrets};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
 /// Opens a connection. Blocking; always called on a worker thread. Replaceable so tests need no server.
+/// `entered` are secrets typed since the last connect; they win over whatever is stored, because the keychain write
+/// of a just-saved server may not have finished.
 pub trait Dialer: Send + Sync {
-    fn dial(&self, profile: &ServerProfile) -> FsResult<Arc<dyn FileSystem>>;
+    fn dial(&self, profile: &ServerProfile, entered: &Secrets) -> FsResult<Arc<dyn FileSystem>>;
 }
 
 /// Reads the secrets from the OS keychain and asks the provider registry for a connection.
 pub(crate) struct KeychainDialer;
 
 impl Dialer for KeychainDialer {
-    fn dial(&self, profile: &ServerProfile) -> FsResult<Arc<dyn FileSystem>> {
-        let secrets = load_secrets(profile).map_err(|e| FsError::Auth(e.to_string()))?;
-        connect(profile, &secrets)
+    fn dial(&self, profile: &ServerProfile, entered: &Secrets) -> FsResult<Arc<dyn FileSystem>> {
+        let stored = load_secrets(profile).map_err(|e| FsError::Auth(e.to_string()))?;
+        connect(profile, &stored.overlaid_with(entered))
     }
+}
+
+/// Shared by every server, so an answer of a forgotten entry can never match a newer one of the same server.
+static LAST_ATTEMPT: AtomicU64 = AtomicU64::new(0);
+
+fn next_attempt() -> u64 {
+    LAST_ATTEMPT.fetch_add(1, Ordering::Relaxed) + 1
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,7 +45,7 @@ pub enum ConnectionState {
 struct Entry {
     state: ConnectionState,
     fs: Option<Arc<dyn FileSystem>>,
-    /// Bumped on every connect and disconnect; answers of older attempts are dropped.
+    /// Renewed on every connect and disconnect; answers of older attempts are dropped.
     attempt: u64,
     next_keep_alive: Instant,
     keep_alive_running: bool,
@@ -46,10 +56,17 @@ impl Entry {
         Self {
             state: ConnectionState::Disconnected,
             fs: None,
-            attempt: 0,
+            attempt: next_attempt(),
             next_keep_alive: Instant::now(),
             keep_alive_running: false,
         }
+    }
+
+    /// Starts a new attempt: answers and probes of the old one are ignored from now on, so a running probe
+    /// can no longer clear the flag.
+    fn renew(&mut self) {
+        self.attempt = next_attempt();
+        self.keep_alive_running = false;
     }
 }
 
@@ -69,6 +86,8 @@ enum Event {
 pub(crate) struct ConnectionManager {
     dialer: Arc<dyn Dialer>,
     entries: HashMap<ServerId, Entry>,
+    /// Typed secrets waiting for the next dial of their server; see [`Dialer::dial`].
+    staged: HashMap<ServerId, Secrets>,
     tx: Sender<Event>,
     rx: Receiver<Event>,
 }
@@ -79,6 +98,7 @@ impl ConnectionManager {
         Self {
             dialer,
             entries: HashMap::new(),
+            staged: HashMap::new(),
             tx,
             rx,
         }
@@ -93,6 +113,18 @@ impl ConnectionManager {
     /// The connection, only while it is live.
     pub(crate) fn live(&self, server: &ServerId) -> Option<Arc<dyn FileSystem>> {
         self.entries.get(server)?.fs.clone()
+    }
+
+    /// The live connection with the attempt that made it, to tell later whether an answer still concerns it.
+    pub(crate) fn live_attempt(&self, server: &ServerId) -> Option<(Arc<dyn FileSystem>, u64)> {
+        let entry = self.entries.get(server)?;
+        Some((entry.fs.clone()?, entry.attempt))
+    }
+
+    /// Keeps the non-blank `secrets` for the next dial of `server`.
+    pub(crate) fn stage_secrets(&mut self, server: &ServerId, secrets: &Secrets) {
+        let staged = self.staged.entry(server.clone()).or_default();
+        *staged = std::mem::take(staged).overlaid_with(secrets);
     }
 
     /// Starts connecting unless a connection is live or being made. The result arrives through [`poll`](Self::poll).
@@ -112,13 +144,14 @@ impl ConnectionManager {
         ) {
             return;
         }
-        entry.attempt += 1;
+        entry.renew();
         entry.state = ConnectionState::Connecting;
         let (server, attempt) = (profile.id.clone(), entry.attempt);
+        let entered = self.staged.remove(&profile.id).unwrap_or_default();
         let (dialer, tx, wake) = (Arc::clone(&self.dialer), self.tx.clone(), Arc::clone(wake));
         let profile = profile.clone();
         thread::spawn(move || {
-            let result = dial_within(dialer, profile, timeout);
+            let result = dial_within(dialer, profile, entered, timeout);
             let _ = tx.send(Event::Connected {
                 server,
                 attempt,
@@ -134,14 +167,14 @@ impl ConnectionManager {
             .entries
             .entry(server.clone())
             .or_insert_with(Entry::new);
-        entry.attempt += 1;
+        entry.renew();
         entry.fs = Some(fs);
         entry.state = ConnectionState::Live;
     }
 
     pub(crate) fn disconnect(&mut self, server: &ServerId) {
         if let Some(entry) = self.entries.get_mut(server) {
-            entry.attempt += 1;
+            entry.renew();
             entry.fs = None;
             entry.state = ConnectionState::Disconnected;
         }
@@ -149,14 +182,16 @@ impl ConnectionManager {
 
     pub(crate) fn forget(&mut self, server: &ServerId) {
         self.entries.remove(server);
+        self.staged.remove(server);
     }
 
-    /// Marks a live connection lost after an operation on it failed with a connection error.
-    pub(crate) fn mark_lost(&mut self, server: &ServerId, reason: &str) -> bool {
+    /// Marks the live connection of `attempt` lost after an operation on it failed with a connection error.
+    /// An error of an older connection says nothing about the current one.
+    pub(crate) fn mark_lost(&mut self, server: &ServerId, attempt: u64, reason: &str) -> bool {
         let Some(entry) = self.entries.get_mut(server) else {
             return false;
         };
-        if entry.state != ConnectionState::Live {
+        if entry.attempt != attempt || entry.state != ConnectionState::Live {
             return false;
         }
         entry.fs = None;
@@ -287,11 +322,12 @@ impl KeepAliveProbe {
 fn dial_within(
     dialer: Arc<dyn Dialer>,
     profile: ServerProfile,
+    entered: Secrets,
     timeout: Duration,
 ) -> FsResult<Arc<dyn FileSystem>> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let _ = tx.send(dialer.dial(&profile));
+        let _ = tx.send(dialer.dial(&profile, &entered));
     });
     rx.recv_timeout(timeout).unwrap_or_else(|_| {
         Err(FsError::Connection(format!(

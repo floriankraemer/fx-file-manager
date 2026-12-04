@@ -32,6 +32,12 @@ impl Throttle {
         due
     }
 
+    /// Forgets every probe, also those still running: their answers are dropped by the generation.
+    pub(crate) fn reset(&mut self) {
+        self.last.clear();
+        self.running.clear();
+    }
+
     pub(crate) fn finish(&mut self, path: &Path) {
         self.running.remove(path);
     }
@@ -109,6 +115,7 @@ impl FreeSpace {
     /// Forgets every measurement and drops the answers of probes still running.
     pub(crate) fn reset(&mut self) {
         self.known.clear();
+        self.throttle.reset();
         self.generation += 1;
     }
 
