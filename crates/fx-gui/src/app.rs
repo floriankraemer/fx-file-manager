@@ -11,8 +11,8 @@ use eframe::egui::{
     self, Context, DragAndDrop, Pos2, ViewportBuilder, ViewportCommand, ViewportId,
 };
 use fx_app::{
-    Explorer, Language, Notice, NoticeKind, Place, Settings, State, ViewMode, WindowId, i18n,
-    relabel_places,
+    Explorer, Language, LoadState, Notice, NoticeKind, Place, Settings, State, ViewMode, WindowId,
+    i18n, relabel_places,
 };
 use fx_core::Location;
 use std::collections::BTreeMap;
@@ -611,6 +611,15 @@ fn viewport_of(id: WindowId) -> ViewportId {
 }
 
 impl App {
+    /// A fresh device probe is when a vanished device may be back, so a failed listing on one is tried again.
+    fn retry_failed_listing(&mut self) {
+        let tab = self.explorer.active();
+        let failed = matches!(tab.state(), LoadState::Failed(_));
+        if failed && Place::device_holding(&self.places, tab.path()).is_some() {
+            self.explorer.refresh();
+        }
+    }
+
     /// The root window is being closed, not quit, while another window can take its place.
     fn root_close_hands_over(&self, ctx: &Context) -> bool {
         self.windows.len() > 1 && !self.quitting && ctx.input(|i| i.viewport().close_requested())
@@ -926,6 +935,9 @@ impl App {
         let listing = egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::bg()).inner_margin(4))
             .show(ui, |ui| {
+                if self.explorer.search().is_none() {
+                    views::banner::device_unavailable(ui, &mut self.explorer, &self.places);
+                }
                 if self.explorer.search().is_some() {
                     let state = &mut self.windows[index].search;
                     views::search::results(ui, &mut self.explorer, state, actions);
@@ -1039,6 +1051,7 @@ impl eframe::App for App {
         if let Some(mut places) = self.explorer.take_places() {
             relabel_places(&mut places);
             self.places = places;
+            self.retry_failed_listing();
         }
         // Keep polling while idle so background revalidation results show up.
         ctx.request_repaint_after(fx_app::REVALIDATE_INTERVAL);

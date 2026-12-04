@@ -226,6 +226,7 @@ pub enum Glyph {
     SortDescending,
     Copy,
     Warning,
+    Eject,
 }
 
 /// Paints `glyph` centered in `rect` (a 16x16 area).
@@ -300,7 +301,8 @@ pub fn glyph(ui: &Ui, rect: Rect, glyph: Glyph, color: Color32) {
         | Glyph::SortAscending
         | Glyph::SortDescending
         | Glyph::Copy
-        | Glyph::Warning => {
+        | Glyph::Warning
+        | Glyph::Eject => {
             paint_lucide(ui, rect, glyph, color);
         }
     }
@@ -327,6 +329,7 @@ fn lucide_svg(glyph: Glyph) -> &'static str {
         Glyph::History => include_str!("../../../../third_party/lucide/history.svg"),
         Glyph::Copy => include_str!("../../../../third_party/lucide/copy.svg"),
         Glyph::Warning => include_str!("../../../../third_party/lucide/triangle-alert.svg"),
+        Glyph::Eject => include_str!("../../../../third_party/lucide/eject.svg"),
         _ => include_str!("../../../../third_party/lucide/refresh-cw.svg"),
     }
 }
@@ -481,6 +484,7 @@ mod tests {
             Glyph::SortDescending,
             Glyph::Copy,
             Glyph::Warning,
+            Glyph::Eject,
         ] {
             let svg = lucide_svg(glyph).replace("currentColor", "#fff");
             let icon = icon_theme::rasterise_svg(svg.as_bytes()).unwrap();
