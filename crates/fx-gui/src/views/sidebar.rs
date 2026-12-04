@@ -9,12 +9,16 @@ use eframe::egui::{
     StrokeKind, Ui, pos2, vec2,
 };
 use fx_app::{Children, Explorer, Place, PlaceGroup, SpaceInfo, TreeNode, bookmark_places, t, tr};
+use fx_core::{Device, DeviceAction};
 use std::path::{Path, PathBuf};
 
 const INDENT: f32 = 16.0;
 const CHEVRON_W: f32 = 12.0;
 /// Size of the arrow that ends each step of the path trail.
 const STEP_SIZE: f32 = 16.0;
+/// Room the eject button takes at the right edge of a device row.
+const EJECT_SLOT: f32 = 24.0;
+const EJECT_SIZE: f32 = 16.0;
 
 enum Action {
     Navigate(PathBuf),
@@ -33,6 +37,8 @@ enum Action {
     MoveGroup(PlaceGroup, PlaceGroup),
     /// Move the bookmark at the first index to the second.
     MoveBookmark(usize, usize),
+    /// Eject, unmount, disconnect or reconnect a device.
+    RunDevice(Device, DeviceAction),
 }
 
 /// Which bookmark a row shows and whether its folder can be used.
@@ -167,7 +173,14 @@ fn group_rows(ui: &mut Ui, walk: &mut TreeWalk<'_>, group: PlaceGroup, places: &
             index,
             available: explorer.bookmark_available(index) != Some(false),
         });
-        node(ui, walk, &title, &place.path, bookmark, 0);
+        node(
+            ui,
+            walk,
+            &title,
+            &place.path,
+            (bookmark, place.device.as_ref()),
+            0,
+        );
     }
 }
 
@@ -242,6 +255,7 @@ fn apply(
         Action::AddBookmark(p) => explorer.add_bookmark(p),
         Action::RemoveBookmark(i) => explorer.remove_bookmark(i),
         Action::MoveBookmark(from, to) => explorer.move_bookmark(from, to),
+        Action::RunDevice(device, action) => explorer.run_device_action(device, action),
         Action::MoveGroup(group, target) => {
             let mut settings = explorer.settings().clone();
             settings.move_sidebar_group(group, target);
@@ -264,14 +278,20 @@ struct RowLook<'a> {
     usable: bool,
     /// Capacity of a drive row, shown at its right edge.
     space: Option<SpaceInfo>,
+    /// The row ends in an eject button, which the capacity text keeps clear of.
+    eject: bool,
 }
 
 /// The row's folder and whether it can be used.
 struct RowTarget<'a> {
     path: &'a Path,
     bookmark: Option<BookmarkRow>,
+    device: Option<&'a Device>,
     usable: bool,
 }
+
+/// What a row stands for besides its folder: a bookmark or a device.
+type RowKind<'a> = (Option<BookmarkRow>, Option<&'a Device>);
 
 fn shows_chevron(children: Option<&Children>, usable: bool) -> bool {
     match children {
@@ -287,16 +307,17 @@ fn node(
     walk: &mut TreeWalk<'_>,
     label: &str,
     path: &Path,
-    bookmark: Option<BookmarkRow>,
+    (bookmark, device): RowKind<'_>,
     depth: usize,
 ) -> Rect {
     let explorer = walk.explorer;
     let tree = explorer.tree();
     let expanded = tree.is_expanded(path);
-    let usable = bookmark.is_none_or(|b| b.available);
+    let usable = bookmark.is_none_or(|b| b.available) && device.is_none_or(|d| !d.offline);
     let target = RowTarget {
         path,
         bookmark,
+        device,
         usable,
     };
     // An unavailable bookmark is never listed: a dead mount would stall the tree.
@@ -329,9 +350,11 @@ fn node(
         has_chevron,
         usable,
         space: drive_space(explorer, path, depth, bookmark.is_some()),
+        eject: device.and_then(Device::eject_action).is_some(),
     };
     let chevron = paint_row(ui, rect, row_h, &look);
     row_input(&resp, walk, &target, has_chevron.then_some(chevron));
+    eject_button(ui, rect, walk.action, device);
     if let Some(space) = look.space {
         resp.clone().on_hover_text(free_space::tooltip(space));
         free_space::bar(ui, rect, icon_left(rect, 0), space);
@@ -380,7 +403,7 @@ fn child_rows(
 ) -> Option<PathStep> {
     let mut step = None;
     for k in kids {
-        let row = node(ui, walk, &k.name, &k.path, None, depth + 1);
+        let row = node(ui, walk, &k.name, &k.path, (None, None), depth + 1);
         if walk.current.starts_with(&k.path) {
             step = Some(PathStep {
                 row,
@@ -437,7 +460,53 @@ fn row_input(
     {
         *walk.action = Some(Action::Drop(sources.paths.clone(), path.to_path_buf()));
     }
+    if let Some(reconnect) = reconnect_click(resp, target.device) {
+        *walk.action = Some(reconnect);
+    }
     resp.context_menu(|ui| context_menu(ui, walk.explorer, target, walk.action, walk.actions));
+}
+
+/// Clicking a remembered network drive that is offline tries to connect it again.
+fn reconnect_click(resp: &Response, device: Option<&Device>) -> Option<Action> {
+    let device = device.filter(|d| d.offline)?;
+    resp.clicked()
+        .then(|| Action::RunDevice(device.clone(), DeviceAction::Reconnect))
+}
+
+/// The eject button at the right edge of a removable device row.
+fn eject_button(ui: &mut Ui, row: Rect, action: &mut Option<Action>, device: Option<&Device>) {
+    let Some((device, eject)) = device.and_then(|d| Some((d, d.eject_action()?))) else {
+        return;
+    };
+    let center = pos2(row.right() - EJECT_SLOT / 2.0, row.center().y);
+    let slot = Rect::from_center_size(center, vec2(EJECT_SIZE + 4.0, EJECT_SIZE + 4.0));
+    let id = ui.scope_id().with(("eject", &device.path));
+    let resp = ui
+        .interact(slot, id, Sense::click())
+        .on_hover_text(action_label(eject));
+    let color = if resp.hovered() {
+        theme::text()
+    } else {
+        theme::dim()
+    };
+    if resp.hovered() {
+        ui.painter().rect_filled(slot, 4.0, theme::selected());
+    }
+    let icon = Rect::from_center_size(slot.center(), vec2(EJECT_SIZE, EJECT_SIZE));
+    icons::glyph(ui, icon, Glyph::Eject, color);
+    if resp.clicked() {
+        *action = Some(Action::RunDevice(device.clone(), eject));
+    }
+}
+
+fn action_label(action: DeviceAction) -> &'static str {
+    match action {
+        DeviceAction::SafelyRemove => t("cmd.safely_remove"),
+        DeviceAction::Eject => t("cmd.eject"),
+        DeviceAction::Unmount => t("cmd.unmount"),
+        DeviceAction::Disconnect => t("cmd.disconnect_drive"),
+        DeviceAction::Reconnect => t("cmd.reconnect"),
+    }
 }
 
 /// Reorders bookmarks: dragging a row onto another row's slot moves it there.
@@ -496,8 +565,13 @@ fn paint_row(ui: &Ui, rect: Rect, row_h: f32, look: &RowLook) -> Rect {
     }
     let icon_x = icon_left(rect, look.depth);
     paint_folder_icon(ui, rect, icon_x, look);
-    let label_right = look.space.map_or(rect.right(), |space| {
-        free_space::paint_text(ui, &painter, rect, space)
+    let text_rect = if look.eject {
+        Rect::from_min_max(rect.min, pos2(rect.right() - EJECT_SLOT, rect.bottom()))
+    } else {
+        rect
+    };
+    let label_right = look.space.map_or(text_rect.right(), |space| {
+        free_space::paint_text(ui, &painter, text_rect, space)
     });
     paint_label(ui, &painter, rect, (icon_x + 16.0 + 6.0, label_right), look);
     chevron
@@ -580,15 +654,11 @@ fn context_menu(
     action: &mut Option<Action>,
     actions: &mut Vec<crate::action::Action>,
 ) {
-    let path = target.path;
-    let usable = target.usable;
-    if menu::item(ui, t("cmd.open"), "", usable) {
-        *action = Some(Action::Navigate(path.to_path_buf()));
-    }
-    if menu::item(ui, t("cmd.open_new_tab"), "", usable) {
-        *action = Some(Action::OpenInNewTab(path.to_path_buf()));
-    }
+    open_items(ui, target, action);
     ui.separator();
+    if let Some(device) = target.device {
+        return device_items(ui, device, target, action, actions);
+    }
     bookmark_items(ui, explorer, target, action, actions);
     ui.separator();
     clipboard_items(ui, explorer, target, action);
@@ -596,11 +666,46 @@ fn context_menu(
     compress_items(ui, explorer, target, action, actions);
     change_items(ui, target, action, actions);
     ui.separator();
-    if menu::item(ui, t("cmd.properties"), &hint(Command::Properties), usable) {
+    properties_item(ui, target, actions);
+}
+
+fn properties_item(ui: &mut Ui, target: &RowTarget<'_>, actions: &mut Vec<crate::action::Action>) {
+    let properties = &hint(Command::Properties);
+    if menu::item(ui, t("cmd.properties"), properties, target.usable) {
         actions.push(crate::action::Action::PropertiesOf(vec![
-            path.to_path_buf(),
+            target.path.to_path_buf(),
         ]));
     }
+}
+
+fn open_items(ui: &mut Ui, target: &RowTarget<'_>, action: &mut Option<Action>) {
+    let path = target.path.to_path_buf();
+    if menu::item(ui, t("cmd.open"), "", target.usable) {
+        *action = Some(Action::Navigate(path.clone()));
+    }
+    if menu::item(ui, t("cmd.open_new_tab"), "", target.usable) {
+        *action = Some(Action::OpenInNewTab(path));
+    }
+}
+
+/// A device offers only what the OS offers for it, then its properties.
+fn device_items(
+    ui: &mut Ui,
+    device: &Device,
+    target: &RowTarget<'_>,
+    action: &mut Option<Action>,
+    actions: &mut Vec<crate::action::Action>,
+) {
+    let offered = device.actions();
+    for act in &offered {
+        if menu::item(ui, action_label(*act), "", true) {
+            *action = Some(Action::RunDevice(device.clone(), *act));
+        }
+    }
+    if !offered.is_empty() {
+        ui.separator();
+    }
+    properties_item(ui, target, actions);
 }
 
 fn clipboard_items(
