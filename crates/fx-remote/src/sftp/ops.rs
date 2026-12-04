@@ -41,12 +41,14 @@ pub(super) async fn mkdir(sftp: &Sftp, path: &Path) -> FsResult<()> {
     }
 }
 
-/// SFTP v3 `rename` refuses to replace an existing target, which is the contract of [`fx_core::FileSystem::rename`].
+/// The client library renames with `posix-rename@openssh.com` when the server offers it, which replaces the target.
+/// [`fx_core::FileSystem::rename`] never does, so a taken target is refused first; another writer can still
+/// claim the name between the check and the rename.
 pub(super) async fn rename(sftp: &Sftp, from: &Path, to: &Path) -> FsResult<()> {
-    match sftp.fs().rename(from, to).await {
-        Ok(()) => Ok(()),
-        Err(error) => Err(refine_taken(sftp, to, map_sftp(error)).await),
+    if exists(&mut sftp.fs(), to).await {
+        return Err(FsError::AlreadyExists);
     }
+    sftp.fs().rename(from, to).await.map_err(map_sftp)
 }
 
 pub(super) async fn set_permissions(sftp: &Sftp, path: &Path, mode: u32) -> FsResult<()> {

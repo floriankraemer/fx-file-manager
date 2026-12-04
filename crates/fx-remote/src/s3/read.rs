@@ -67,10 +67,11 @@ async fn get(session: &Session, path: &RemotePath, range: ByteRange) -> FsResult
     if let Some(header) = &header {
         request = request.header(RANGE, header);
     }
-    let response = session.send(request).await?;
+    let response = session.send_unchecked(request).await?;
     if header.is_some() && response.status().as_u16() == 416 {
         return Ok(None);
     }
+    let response = Session::ensure_success(response).await?;
     if header.is_some() && response.status().as_u16() != 206 {
         return Err(FsError::Protocol(
             "the server ignored the requested byte range".to_owned(),

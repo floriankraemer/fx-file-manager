@@ -95,8 +95,9 @@ impl Drop for FtpReader {
         let Some(transfer) = self.transfer.take() else {
             return;
         };
-        if self.lease.ftp.abort(transfer).is_err() {
-            self.lease.discard();
-        }
+        let _ = self.lease.ftp.abort(transfer);
+        // Servers answer ABOR with one or two replies and the library reads one, so the control channel
+        // may carry a stale reply; the next command on it would read that instead of its own.
+        self.lease.discard();
     }
 }

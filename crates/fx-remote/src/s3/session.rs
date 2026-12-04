@@ -62,7 +62,15 @@ impl Session {
 
     /// Sends the request and turns every non-success answer into an error.
     pub(super) async fn send(&self, request: RequestBuilder) -> FsResult<Response> {
-        let response = request.send().await.map_err(from_transport)?;
+        Self::ensure_success(self.send_unchecked(request).await?).await
+    }
+
+    /// For callers that give some non-success status a meaning of their own.
+    pub(super) async fn send_unchecked(&self, request: RequestBuilder) -> FsResult<Response> {
+        request.send().await.map_err(from_transport)
+    }
+
+    pub(super) async fn ensure_success(response: Response) -> FsResult<Response> {
         let status = response.status();
         if status.is_success() {
             return Ok(response);

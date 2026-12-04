@@ -92,9 +92,9 @@ impl FtpWriter {
         let Some(transfer) = self.transfer.take() else {
             return;
         };
-        if self.lease.ftp.abort(transfer).is_err() {
-            self.lease.discard();
-        }
+        let _ = self.lease.ftp.abort(transfer);
+        // See `FtpReader::drop`: the control channel may still carry the second reply to ABOR.
+        self.lease.discard();
     }
 
     /// A control channel that is out of step would answer DELE with a stale reply, so cleanup

@@ -6,6 +6,10 @@ use fx_core::{EntryKind, FsError, FsResult, RemotePath, RemoveMode};
 use std::io;
 
 pub(super) fn mkdir(session: &Session, path: &RemotePath) -> FsResult<()> {
+    // Some servers (rclone) answer MKCOL on an existing collection with success instead of 405.
+    if listing::stat(session, path).is_ok() {
+        return Err(FsError::AlreadyExists);
+    }
     let call = Call::new("MKCOL", session.endpoint.url(path, true));
     session.block(async {
         let response = session.send(&call).await?;

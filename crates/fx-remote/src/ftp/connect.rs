@@ -45,12 +45,27 @@ fn tls_config() -> FsResult<Arc<ClientConfig>> {
     let roots = RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
+    #[cfg(feature = "test-ca")]
+    let roots = trust_test_ca(roots)?;
     let config = ClientConfig::builder_with_provider(Arc::new(default_provider()))
         .with_safe_default_protocol_versions()
         .map_err(|e| FsError::Tls(e.to_string()))?
         .with_root_certificates(roots)
         .with_no_client_auth();
     Ok(Arc::new(config))
+}
+
+/// Lets the contract tests trust the throwaway CA of their FTP container (a DER file named by `FX_TEST_FTP_CA`).
+#[cfg(feature = "test-ca")]
+fn trust_test_ca(mut roots: RootCertStore) -> FsResult<RootCertStore> {
+    let Some(path) = std::env::var_os("FX_TEST_FTP_CA") else {
+        return Ok(roots);
+    };
+    let der = std::fs::read(path)?;
+    roots
+        .add(der.into())
+        .map_err(|e| FsError::Tls(e.to_string()))?;
+    Ok(roots)
 }
 
 fn open_socket(host: &str, port: u16) -> FsResult<TcpStream> {
