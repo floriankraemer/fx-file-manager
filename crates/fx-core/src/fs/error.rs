@@ -70,6 +70,9 @@ impl From<io::Error> for FsError {
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 impl From<crate::list::ListError> for FsError {
     fn from(e: crate::list::ListError) -> Self {
         use crate::list::ListError;

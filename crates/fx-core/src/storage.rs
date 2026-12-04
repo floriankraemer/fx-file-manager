@@ -122,6 +122,27 @@ mod tests {
     }
 
     #[test]
+    fn remote_strategy_follows_the_per_server_parallelism() {
+        let remote = Strategy::for_kind(StorageKind::Remote, 16);
+        assert_eq!(remote, Strategy::remote(REMOTE_DEFAULT_PARALLELISM));
+        assert_eq!((remote.stat_threads, remote.walk_threads), (4, 4));
+        assert_eq!((remote.inode_order, remote.buf_size), (false, 256 * 1024));
+        assert_eq!(Strategy::remote(9).walk_threads, 9);
+    }
+
+    #[test]
+    fn remote_parallelism_of_zero_still_has_a_thread() {
+        assert_eq!(Strategy::remote(0).stat_threads, 1);
+    }
+
+    #[test]
+    fn network_and_remote_are_networked() {
+        assert!(StorageKind::Network.is_networked());
+        assert!(StorageKind::Remote.is_networked());
+        assert!(!StorageKind::Removable.is_networked());
+    }
+
+    #[test]
     fn zero_cores_still_has_a_thread() {
         assert_eq!(Strategy::for_kind(StorageKind::Ssd, 0).stat_threads, 1);
     }
@@ -129,10 +150,11 @@ mod tests {
     #[test]
     fn every_kind_displays_a_distinct_name() {
         use StorageKind::*;
-        let names: std::collections::HashSet<String> = [Ssd, Hdd, Network, Removable, Unknown]
-            .iter()
-            .map(ToString::to_string)
-            .collect();
-        assert_eq!(names.len(), 5);
+        let names: std::collections::HashSet<String> =
+            [Ssd, Hdd, Network, Removable, Remote, Unknown]
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+        assert_eq!(names.len(), 6);
     }
 }

@@ -133,6 +133,9 @@ fn remove_local(path: &Path, mode: RemoveMode) -> io::Result<()> {
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 impl FileSystem for LocalFs {
     fn caps(&self) -> Caps {
         Caps::LOCAL

@@ -41,6 +41,9 @@ pub fn is_probe_eligible(volume: &VolumeInfo) -> bool {
     known_local && !remote_fs
 }
 
+#[cfg(test)]
+mod tests;
+
 /// Capacity of the volume holding `path`, or `None` when it is not eligible or the call fails.
 pub fn probe_free_space(path: &Path) -> Option<SpaceInfo> {
     is_probe_eligible(&crate::volume_info(path)).then_some(())?;
