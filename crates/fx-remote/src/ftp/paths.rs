@@ -39,7 +39,13 @@ pub(super) fn split(path: &str) -> (&str, &str) {
     }
 }
 
+const MAX_NAME_BYTES: usize = 255;
+
 /// A hidden sibling of `name` to upload into before the file is published under its real name.
+/// Stays within the 255 bytes most servers allow for one name, however long `name` is.
 pub(super) fn temp_name(name: &str, nonce: u64) -> String {
-    format!(".{name}.fx-{nonce:x}.part")
+    let affixes = format!(".fx-{nonce:x}.part");
+    let room = MAX_NAME_BYTES - 1 - affixes.len();
+    let kept = name.floor_char_boundary(room);
+    format!(".{}{affixes}", &name[..kept])
 }
