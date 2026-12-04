@@ -301,3 +301,184 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     era * 146_097 + day_of_era - 719_468
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fx_core::RemotePath;
+
+    fn file(json: &str) -> Item {
+        let file: DriveFile = serde_json::from_str(json).unwrap();
+        Item::from_file(file, "listed")
+    }
+
+    fn path(text: &str) -> RemotePath {
+        RemotePath::new(text).unwrap()
+    }
+
+    fn secs(time: Option<SystemTime>) -> Option<u64> {
+        time.map(|t| t.duration_since(UNIX_EPOCH).unwrap().as_secs())
+    }
+
+    #[test]
+    fn rfc3339_timestamps_keep_their_fraction() {
+        let time = parse_rfc3339("2024-05-01T12:34:56.789Z").unwrap();
+        assert_eq!(time, UNIX_EPOCH + Duration::new(1_714_566_896, 789_000_000));
+        assert_eq!(secs(parse_rfc3339("1970-01-01T00:00:00Z")), Some(0));
+        assert_eq!(secs(parse_rfc3339("2024-02-29T00:00:00.5Z")), Some(1_709_164_800));
+    }
+
+    #[test]
+    fn malformed_timestamps_are_none() {
+        for text in ["", "2024-05-01", "2024-05-01T12:34:56", "2024-05-01T12:34Z", "x-y-zT00:00:00Z", "1969-12-31T23:59:59Z"] {
+            assert_eq!(parse_rfc3339(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn plain_files_and_folders() {
+        let doc = file(r#"{"id":"1","name":"a.txt","mimeType":"text/plain","size":"12","modifiedTime":"2024-05-01T00:00:00Z","parents":["p"]}"#);
+        assert_eq!((doc.kind, doc.size, doc.parent_id.as_str(), doc.name.as_str()), (ItemKind::File, Some(12), "p", "a.txt"));
+        assert_eq!(doc.kind.entry_kind(), EntryKind::File);
+        let folder = file(&format!(r#"{{"id":"2","name":"d","mimeType":"{FOLDER_MIME}"}}"#));
+        assert_eq!((folder.kind, folder.parent_id.as_str()), (ItemKind::Folder, "listed"));
+        assert!(folder.kind.is_container());
+        assert_eq!(folder.kind.entry_kind(), EntryKind::Dir);
+    }
+
+    #[test]
+    fn slashes_in_names_are_replaced_by_a_lookalike() {
+        let item = file(r#"{"id":"1","name":"a/b","mimeType":"text/plain"}"#);
+        assert_eq!(item.name, "a\u{2215}b");
+    }
+
+    #[test]
+    fn google_documents_are_exported_with_an_extension() {
+        let doc = file(r#"{"id":"1","name":"Plan","mimeType":"application/vnd.google-apps.document"}"#);
+        assert_eq!(doc.name, "Plan.docx");
+        assert!(matches!(doc.kind, ItemKind::Export(Export { extension: "docx", .. })));
+        assert_eq!(doc.kind.entry_kind(), EntryKind::File);
+        assert_eq!(doc.drive_name_for("Renamed.docx"), "Renamed");
+        assert_eq!(doc.drive_name_for("Renamed"), "Renamed");
+        for (mime, extension) in [("spreadsheet", "xlsx"), ("presentation", "pptx"), ("drawing", "png")] {
+            let item = file(&format!(r#"{{"id":"1","name":"n","mimeType":"application/vnd.google-apps.{mime}"}}"#));
+            assert_eq!(item.name, format!("n.{extension}"));
+        }
+    }
+
+    #[test]
+    fn other_native_types_are_opaque() {
+        let form = file(r#"{"id":"1","name":"Survey","mimeType":"application/vnd.google-apps.form"}"#);
+        assert_eq!((form.kind, form.name.as_str()), (ItemKind::Opaque, "Survey"));
+        assert_eq!(form.kind.entry_kind(), EntryKind::Other);
+    }
+
+    #[test]
+    fn a_name_is_only_stripped_for_exports() {
+        let plain = file(r#"{"id":"1","name":"a.docx","mimeType":"application/octet-stream"}"#);
+        assert_eq!(plain.drive_name_for("b.docx"), "b.docx");
+    }
+
+    #[test]
+    fn shortcuts_read_through_to_their_target() {
+        let to_folder = file(&format!(
+            r#"{{"id":"s","name":"link","mimeType":"{SHORTCUT_MIME}","shortcutDetails":{{"targetId":"t","targetMimeType":"{FOLDER_MIME}"}}}}"#
+        ));
+        assert_eq!((to_folder.kind, to_folder.id.as_str(), to_folder.content_id.as_str()), (ItemKind::FolderShortcut, "s", "t"));
+        assert_eq!(to_folder.kind.entry_kind(), EntryKind::Symlink);
+        assert!(!to_folder.is_file_shortcut());
+        let to_file = file(&format!(
+            r#"{{"id":"s","name":"link","mimeType":"{SHORTCUT_MIME}","shortcutDetails":{{"targetId":"t","targetMimeType":"text/plain"}}}}"#
+        ));
+        assert_eq!(to_file.kind, ItemKind::File);
+        assert!(to_file.is_file_shortcut());
+    }
+
+    #[test]
+    fn shortcut_mime_without_details_is_a_plain_file() {
+        let item = file(&format!(r#"{{"id":"s","name":"link","mimeType":"{SHORTCUT_MIME}"}}"#));
+        assert_eq!(item.kind, ItemKind::Opaque);
+    }
+
+    #[test]
+    fn virtual_folders_and_shared_drives_are_fixed() {
+        let virt = Item::virtual_dir(ROOT_ID, "x", "n");
+        assert!(virt.fixed && virt.kind.is_container());
+        let drive: SharedDrive = serde_json::from_str(r#"{"id":"d1","name":"Team/Docs","createdTime":"2024-01-01T00:00:00Z"}"#).unwrap();
+        let item = Item::from_shared_drive(drive);
+        assert_eq!((item.id.as_str(), item.name.as_str(), item.parent_id.as_str()), ("d1", "Team\u{2215}Docs", SHARED_DRIVES_ID));
+        assert!(item.fixed && item.created.is_some());
+    }
+
+    fn named(id: &str, name: &str, created: &str, folder: bool) -> Item {
+        let mime = if folder { FOLDER_MIME } else { "text/plain" };
+        file(&format!(r#"{{"id":"{id}","name":"{name}","mimeType":"{mime}","createdTime":"{created}"}}"#))
+    }
+
+    #[test]
+    fn clashing_names_get_counters_oldest_first() {
+        let mut items = vec![
+            named("b", "a.txt", "2024-01-02T00:00:00Z", false),
+            named("a", "a.txt", "2024-01-01T00:00:00Z", false),
+            named("c", "a.txt", "2024-01-03T00:00:00Z", false),
+        ];
+        assign_display_names(&mut items);
+        let names: Vec<(&str, &str)> = items.iter().map(|i| (i.id.as_str(), i.name.as_str())).collect();
+        assert_eq!(names, [("a", "a.txt"), ("b", "a (2).txt"), ("c", "a (3).txt")]);
+    }
+
+    #[test]
+    fn equal_creation_times_fall_back_to_the_id() {
+        let mut items = vec![named("z", "x", "2024-01-01T00:00:00Z", true), named("m", "x", "2024-01-01T00:00:00Z", true)];
+        assign_display_names(&mut items);
+        let names: Vec<(&str, &str)> = items.iter().map(|i| (i.id.as_str(), i.name.as_str())).collect();
+        assert_eq!(names, [("m", "x"), ("z", "x (2)")]);
+    }
+
+    #[test]
+    fn folders_and_dotless_names_take_the_counter_at_the_end() {
+        let mut items = vec![
+            named("1", "v1.2", "2024-01-01T00:00:00Z", true),
+            named("2", "v1.2", "2024-01-02T00:00:00Z", true),
+            named("3", ".env", "2024-01-03T00:00:00Z", false),
+            named("4", ".env", "2024-01-04T00:00:00Z", false),
+            named("5", "a.longext", "2024-01-05T00:00:00Z", false),
+            named("6", "a.longext", "2024-01-06T00:00:00Z", false),
+        ];
+        assign_display_names(&mut items);
+        let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["v1.2", "v1.2 (2)", ".env", ".env (2)", "a.longext", "a.longext (2)"]);
+    }
+
+    #[test]
+    fn a_counter_never_collides_with_an_existing_name() {
+        let mut items = vec![
+            named("1", "a", "2024-01-01T00:00:00Z", true),
+            named("2", "a (2)", "2024-01-02T00:00:00Z", true),
+            named("3", "a", "2024-01-03T00:00:00Z", true),
+        ];
+        assign_display_names(&mut items);
+        let mut names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), 3);
+    }
+
+    #[test]
+    fn copies_and_moves_stay_within_one_drive() {
+        assert_eq!(drive_scope(&path("/My Drive/a/b")).as_deref(), Some("My Drive"));
+        assert_eq!(drive_scope(&path("/My Drive")).as_deref(), Some("My Drive"));
+        assert_eq!(drive_scope(&path("/Shared drives/Team/x")).as_deref(), Some("Shared drives/Team"));
+        assert_eq!(drive_scope(&path("/Shared drives")), None);
+        assert_eq!(drive_scope(&path("/Shared with me/x")), None);
+        assert_eq!(drive_scope(&RemotePath::root()), None);
+    }
+
+    #[test]
+    fn list_responses_parse_with_defaults() {
+        let list: FileList = serde_json::from_str(r#"{"nextPageToken":"t"}"#).unwrap();
+        assert_eq!((list.next_page_token.as_deref(), list.files.len()), (Some("t"), 0));
+        let drives: DriveList = serde_json::from_str(r#"{"drives":[{"id":"d","name":"n"}]}"#).unwrap();
+        assert_eq!((drives.next_page_token, drives.drives.len()), (None, 1));
+    }
+}

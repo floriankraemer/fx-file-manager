@@ -177,3 +177,31 @@ impl Session {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_next_offset_follows_the_confirmed_range() {
+        assert_eq!(next_offset(Some("bytes=0-262143")), 262_144);
+        assert_eq!(next_offset(Some("bytes=0-0")), 1);
+        assert_eq!(next_offset(Some(" bytes=0-99 ")), 100);
+    }
+
+    #[test]
+    fn without_a_confirmed_range_the_upload_restarts() {
+        assert_eq!(next_offset(None), 0);
+        assert_eq!(next_offset(Some("garbage")), 0);
+        assert_eq!(next_offset(Some("bytes=0-")), 0);
+    }
+
+    #[test]
+    fn only_https_googleapis_hosts_get_our_token() {
+        assert!(trusted_upload_url("https://www.googleapis.com/upload/drive/v3/files?upload_id=x"));
+        assert!(trusted_upload_url("https://upload.googleapis.com/x"));
+        for url in ["http://www.googleapis.com/x", "https://googleapis.com.evil.com/x", "https://evilgoogleapis.com/x", "https://evil.com/?h=.googleapis.com", "https://googleapis.com/x", "not a url", ""] {
+            assert!(!trusted_upload_url(url), "{url}");
+        }
+    }
+}

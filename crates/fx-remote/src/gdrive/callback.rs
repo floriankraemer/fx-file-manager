@@ -106,3 +106,68 @@ pub(super) async fn wait_for_code(listener: &TcpListener, state: &str) -> FsResu
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn head(target: &str) -> String {
+        format!("GET {target} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+    }
+
+    #[test]
+    fn a_request_with_our_state_and_a_code_yields_the_code() {
+        assert_eq!(parse_request(&head("/?state=s1&code=4%2Fabc"), "s1"), Callback::Code("4/abc".to_owned()));
+    }
+
+    #[test]
+    fn a_refusal_is_reported() {
+        assert_eq!(parse_request(&head("/?state=s1&error=access_denied"), "s1"), Callback::Denied("access_denied".to_owned()));
+    }
+
+    #[test]
+    fn a_refusal_wins_over_a_code() {
+        assert_eq!(parse_request(&head("/?state=s1&code=c&error=access_denied"), "s1"), Callback::Denied("access_denied".to_owned()));
+    }
+
+    #[test]
+    fn requests_for_another_sign_in_are_ignored() {
+        assert_eq!(parse_request(&head("/?state=other&code=c"), "s1"), Callback::Ignore);
+        assert_eq!(parse_request(&head("/?code=c"), "s1"), Callback::Ignore);
+    }
+
+    #[test]
+    fn noise_is_ignored() {
+        for text in [head("/favicon.ico"), head("/?state=s1"), head("/other?state=s1&code=c"), "POST /?state=s1&code=c HTTP/1.1\r\n\r\n".to_owned(), String::new(), "GET".to_owned(), "\x00\x01".to_owned()] {
+            assert_eq!(parse_request(&text, "s1"), Callback::Ignore, "{text:?}");
+        }
+    }
+
+    async fn request(port: u16, target: &str) -> String {
+        use tokio::io::AsyncReadExt;
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        stream.write_all(head(target).as_bytes()).await.unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.unwrap();
+        answer
+    }
+
+    #[tokio::test]
+    async fn the_listener_answers_noise_and_returns_the_code_of_the_real_redirect() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let waiting = tokio::spawn(async move { wait_for_code(&listener, "s1").await });
+        assert!(request(port, "/favicon.ico").await.starts_with("HTTP/1.1 404"));
+        assert!(request(port, "/?state=s1&code=abc").await.starts_with("HTTP/1.1 200"));
+        assert_eq!(waiting.await.unwrap().unwrap(), "abc");
+    }
+
+    #[tokio::test]
+    async fn the_listener_turns_a_refusal_into_an_auth_error() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let waiting = tokio::spawn(async move { wait_for_code(&listener, "s1").await });
+        request(port, "/?state=s1&error=access_denied").await;
+        assert!(matches!(waiting.await.unwrap(), Err(FsError::Auth(t)) if t == "access_denied"));
+    }
+}

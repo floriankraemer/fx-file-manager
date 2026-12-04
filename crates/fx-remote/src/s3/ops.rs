@@ -131,3 +131,32 @@ fn failed_deletes(answer: &str, total: usize) -> FsResult<()> {
         first.code
     )))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
+
+    #[test]
+    fn an_empty_or_clean_answer_is_success() {
+        assert!(failed_deletes("", 3).is_ok());
+        assert!(failed_deletes("  \n", 3).is_ok());
+        let clean = format!("<DeleteResult xmlns=\"{NS}\"></DeleteResult>");
+        assert!(failed_deletes(&clean, 3).is_ok());
+    }
+
+    #[test]
+    fn failures_are_counted_and_the_first_is_named() {
+        let answer = format!(
+            "<DeleteResult xmlns=\"{NS}\"><Error><Key>a/b</Key><Code>AccessDenied</Code><Message>m</Message></Error><Error><Key>c</Key><Code>Other</Code><Message>m</Message></Error></DeleteResult>"
+        );
+        let error = failed_deletes(&answer, 5).unwrap_err();
+        assert!(matches!(&error, FsError::Protocol(t) if t == "2 of 5 objects could not be deleted, first a/b: AccessDenied"), "{error:?}");
+    }
+
+    #[test]
+    fn an_unreadable_answer_is_a_protocol_error() {
+        assert!(matches!(failed_deletes("<not-xml", 1), Err(FsError::Protocol(_))));
+    }
+}

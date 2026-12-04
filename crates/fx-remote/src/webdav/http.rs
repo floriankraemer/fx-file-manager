@@ -194,3 +194,92 @@ fn mentions_tls(detail: &str) -> bool {
         .iter()
         .any(|word| lower.contains(word))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn url(text: &str) -> Url {
+        Url::parse(text).unwrap()
+    }
+
+    #[test]
+    fn the_slash_form_of_a_collection_is_followed() {
+        let requested = url("https://h/dav/folder");
+        for location in ["/dav/folder/", "https://h/dav/folder/", "folder/"] {
+            assert_eq!(
+                slash_redirect(&requested, Some(location)).as_deref(),
+                Some("https://h/dav/folder/"),
+                "{location}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_other_redirect_is_refused() {
+        let requested = url("https://h/dav/folder");
+        for location in [
+            Some("/elsewhere/"),
+            Some("https://evil/dav/folder/"),
+            Some("http://h/dav/folder/"),
+            Some("/dav/folder"),
+            None,
+        ] {
+            assert_eq!(slash_redirect(&requested, location), None, "{location:?}");
+        }
+    }
+
+    #[test]
+    fn a_redirect_from_an_already_slashed_address_is_refused() {
+        assert_eq!(
+            slash_redirect(&url("https://h/dav/folder/"), Some("/dav/folder//")),
+            None
+        );
+    }
+
+    #[test]
+    fn statuses_map_to_file_errors() {
+        let map = |code: u16| status_error(StatusCode::from_u16(code).unwrap(), None);
+        assert!(matches!(map(401), FsError::Auth(_)));
+        assert!(matches!(map(403), FsError::PermissionDenied));
+        assert!(matches!(map(423), FsError::PermissionDenied));
+        for code in [404, 409, 410] {
+            assert!(matches!(map(code), FsError::NotFound), "{code}");
+        }
+        assert!(matches!(map(412), FsError::AlreadyExists));
+        assert!(matches!(map(501), FsError::Unsupported));
+        assert!(matches!(map(507), FsError::Protocol(t) if t.contains("no space")));
+        assert!(matches!(map(500), FsError::Protocol(t) if t.contains("HTTP 500")));
+    }
+
+    #[test]
+    fn redirects_tell_the_user_the_final_address() {
+        let with = status_error(StatusCode::MOVED_PERMANENTLY, Some("https://new/dav"));
+        assert!(
+            matches!(&with, FsError::Protocol(t) if t.contains("https://new/dav")),
+            "{with:?}"
+        );
+        let without = status_error(StatusCode::FOUND, None);
+        assert!(
+            matches!(&without, FsError::Protocol(t) if t.contains("redirects elsewhere")),
+            "{without:?}"
+        );
+    }
+
+    #[test]
+    fn tls_trouble_is_recognised_in_error_text() {
+        assert!(mentions_tls("invalid peer Certificate: UnknownIssuer"));
+        assert!(mentions_tls("received fatal alert: HandshakeFailure"));
+        assert!(!mentions_tls("connection refused"));
+    }
+
+    #[test]
+    fn call_builder_collects_headers_and_body() {
+        let call = Call::new("PROPFIND", "https://h/".to_owned())
+            .header("Depth", "1")
+            .body("x");
+        assert_eq!(call.method.as_str(), "PROPFIND");
+        assert_eq!(call.headers, [("Depth", "1".to_owned())]);
+        assert_eq!(call.body, Some("x"));
+    }
+}

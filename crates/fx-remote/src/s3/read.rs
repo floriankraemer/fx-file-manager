@@ -72,3 +72,16 @@ async fn get(session: &Session, path: &RemotePath, range: ByteRange) -> FsResult
     }
     Ok(response)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn range_headers() {
+        let range = |start, len| ByteRange { start, len };
+        assert_eq!(range_header(ByteRange::FULL), None);
+        assert_eq!(range_header(range(10, None)).as_deref(), Some("bytes=10-"));
+        assert_eq!(range_header(range(5, Some(3))).as_deref(), Some("bytes=5-7"));
+    }
+}

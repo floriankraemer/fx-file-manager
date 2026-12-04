@@ -36,3 +36,33 @@ pub(super) fn parse_iso8601(text: &str) -> Option<SystemTime> {
     let seconds = u64::try_from(seconds).ok()?;
     UNIX_EPOCH.checked_add(Duration::from_secs(seconds))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn secs(text: &str) -> Option<u64> {
+        parse_iso8601(text).map(|t| t.duration_since(UNIX_EPOCH).unwrap().as_secs())
+    }
+
+    #[test]
+    fn parses_listing_timestamps() {
+        assert_eq!(secs("1970-01-01T00:00:00.000Z"), Some(0));
+        assert_eq!(secs("2009-10-12T17:50:30.000Z"), Some(1_255_369_830));
+        assert_eq!(secs("2009-10-12T17:50:30Z"), Some(1_255_369_830));
+    }
+
+    #[test]
+    fn leap_days_and_century_rules_hold() {
+        assert_eq!(secs("2024-02-29T00:00:00Z"), Some(1_709_164_800));
+        assert_eq!(secs("2000-03-01T00:00:00Z"), Some(951_868_800));
+        assert_eq!(secs("2100-03-01T00:00:00Z"), Some(4_107_542_400));
+    }
+
+    #[test]
+    fn malformed_or_pre_epoch_text_is_none() {
+        for text in ["", "2009-10-12T17:50:30", "2009-10-12 17:50:30Z", "x-y-zT00:00:00Z", "2009-10T00:00:00Z", "2009-10-12T17:50Z", "1969-12-31T23:59:59Z"] {
+            assert_eq!(secs(text), None, "{text:?}");
+        }
+    }
+}
