@@ -11,6 +11,7 @@ mod programs;
 mod remote_path;
 mod search;
 mod sort;
+mod space;
 mod storage;
 mod sys;
 mod volume;
@@ -35,6 +36,7 @@ pub use search::{
     GlobScope, Hit, SearchEvent, SearchOptions, SearchQuery, UnreadableFolder, search,
 };
 pub use sort::natural_cmp;
+pub use space::{SpaceInfo, is_probe_eligible, probe_free_space};
 pub use storage::{StorageKind, Strategy};
 #[cfg(windows)]
 pub use sys::network_share;

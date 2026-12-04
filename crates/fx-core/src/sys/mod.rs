@@ -13,6 +13,9 @@
 
 pub(crate) mod std_fs;
 
+mod space;
+pub(crate) use space::capacity;
+
 /// Copy backend: same functions on every OS, see `copy::pipeline` for how they are used.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) mod unix_copy;
