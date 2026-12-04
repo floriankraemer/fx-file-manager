@@ -11,7 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use fx_core::{FsError, FsResult, FsWriter};
 use suppaftp::{RustlsConnector, TlsConnector, TransferStream};
 
-use super::connect::Session;
+use super::connect::{Dialer, Session};
 use super::error::from_ftp;
 use super::gate::Lease;
 use super::paths::{split, temp_name};
@@ -24,6 +24,7 @@ pub(super) struct FtpWriter {
     target: String,
     temp: String,
     published: bool,
+    dialer: Arc<Dialer>,
     /// Set when the server rejects RNFR/RNTO: without rename nothing can be published.
     no_rename: Arc<AtomicBool>,
 }
@@ -40,6 +41,7 @@ pub(super) fn create(
     mut lease: Lease<Session>,
     target: String,
     no_rename: Arc<AtomicBool>,
+    dialer: Arc<Dialer>,
 ) -> FsResult<Box<dyn FsWriter>> {
     let (parent, name) = split(&target);
     let temp = format!("{parent}/{}", temp_name(name, unique_nonce())).replace("//", "/");
@@ -51,6 +53,7 @@ pub(super) fn create(
         target,
         temp,
         published: false,
+        dialer,
         no_rename,
     }))
 }
@@ -83,6 +86,28 @@ impl FtpWriter {
     }
 }
 
+impl FtpWriter {
+    /// An unfinished STOR leaves the control channel waiting for its reply; ABOR settles it.
+    fn abort_upload(&mut self) {
+        let Some(transfer) = self.transfer.take() else {
+            return;
+        };
+        if self.lease.ftp.abort(transfer).is_err() {
+            self.lease.discard();
+        }
+    }
+
+    /// A control channel that is out of step would answer DELE with a stale reply, so cleanup
+    /// then runs on a session of its own.
+    fn remove_temp(&mut self) -> FsResult<()> {
+        if self.lease.is_healthy() {
+            let removal = self.lease.remove_file(&self.temp);
+            return self.lease.track(removal);
+        }
+        self.dialer.open()?.remove_file(&self.temp)
+    }
+}
+
 impl Write for FtpWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let Some(transfer) = self.transfer.as_mut() else {
@@ -108,12 +133,11 @@ impl FsWriter for FtpWriter {
 
 impl Drop for FtpWriter {
     fn drop(&mut self) {
-        drop(self.transfer.take());
         if self.published {
             return;
         }
-        let removal = self.lease.remove_file(&self.temp);
-        if let Err(e) = self.lease.track(removal) {
+        self.abort_upload();
+        if let Err(e) = self.remove_temp() {
             log::debug!("ftp: temporary upload {} not removed: {e}", self.temp);
         }
     }
