@@ -18,6 +18,8 @@ pub mod menubar;
 pub mod modal;
 #[cfg(any(windows, target_os = "macos"))]
 pub mod native_drag;
+#[cfg(windows)]
+pub mod network_folder;
 pub mod palette;
 mod path_bar;
 mod path_dropdown;

@@ -58,6 +58,9 @@ pub enum Action {
     CompressZip,
     /// Ask how to compress the selection.
     Compress,
+    /// Ask for a network folder to connect (Windows).
+    #[cfg(windows)]
+    ConnectNetworkFolder,
     CopyPath,
     Copy,
     Cut,

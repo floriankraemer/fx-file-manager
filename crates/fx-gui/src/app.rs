@@ -198,6 +198,8 @@ impl App {
             Action::PropertiesOf(paths) => self.properties.open(ctx, &mut self.explorer, paths),
             Action::CompressPath(path) => self.open_dialog(index, Dialog::compress_path(&path)),
             Action::Compress => self.open_dialog(index, Dialog::compress(&self.explorer)),
+            #[cfg(windows)]
+            Action::ConnectNetworkFolder => self.open_dialog(index, Some(Dialog::network_folder())),
             Action::OpenSettings => self.open_settings(ctx, index),
             Action::NewWindow => self.new_window(ctx),
             Action::MoveGroupToNewWindow(group) => self.move_group_to_new_window(group),

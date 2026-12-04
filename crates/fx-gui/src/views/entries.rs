@@ -342,6 +342,7 @@ fn background_menu(ui: &mut Ui, menu: &BackgroundMenu, actions: &mut Vec<Action>
     if menu::item(ui, t("cmd.select_all"), &hint(Command::SelectAll), true) {
         actions.push(Action::SelectAll);
     }
+    connect_item(ui, actions);
     ui.separator();
     if menu::check(ui, t("settings.show_hidden"), menu.show_hidden) {
         actions.push(Action::SetShowHidden(!menu.show_hidden));
@@ -351,6 +352,16 @@ fn background_menu(ui: &mut Ui, menu: &BackgroundMenu, actions: &mut Vec<Action>
         actions.push(Action::OpenSettings);
     }
 }
+
+#[cfg(windows)]
+fn connect_item(ui: &mut Ui, actions: &mut Vec<Action>) {
+    if menu::item(ui, t("cmd.connect_network_folder"), "", true) {
+        actions.push(Action::ConnectNetworkFolder);
+    }
+}
+
+#[cfg(not(windows))]
+fn connect_item(_ui: &mut Ui, _actions: &mut Vec<Action>) {}
 
 fn create_items(ui: &mut Ui, can_paste: bool, actions: &mut Vec<Action>) {
     if menu::item(ui, t("cmd.new_folder"), &hint(Command::NewFolder), true) {

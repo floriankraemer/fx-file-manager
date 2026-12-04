@@ -2,6 +2,8 @@
 
 use super::compress;
 use super::modal::{button_row, default_focus, modal, name_field};
+#[cfg(windows)]
+use super::network_folder;
 use super::search;
 use crate::theme;
 use eframe::egui::{self, Button, Context, RichText, Ui};
@@ -35,6 +37,9 @@ pub enum Dialog {
     },
     /// How to compress the selection into a new archive.
     Compress(compress::State),
+    /// The address and options of a network folder to connect.
+    #[cfg(windows)]
+    NetworkFolder(network_folder::State),
     /// Searching from a filesystem root; the explorer holds the query that waits for the answer.
     SearchRoot,
     /// A paste found an existing item; only that item waits, the rest of the transfer goes on.
@@ -88,6 +93,11 @@ impl Dialog {
         compress::State::for_path(path).map(Self::Compress)
     }
 
+    #[cfg(windows)]
+    pub fn network_folder() -> Self {
+        Self::NetworkFolder(network_folder::State::new())
+    }
+
     /// The oldest unanswered conflict of any transfer.
     pub fn conflict(explorer: &Explorer) -> Option<Self> {
         explorer.transfers().into_iter().find_map(|t| {
@@ -113,6 +123,8 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, explorer: &mut Explorer) -> bool
             fresh,
         } => rename_bookmark(ctx, explorer, *index, path, text, fresh),
         Dialog::Compress(state) => compress::show(ctx, explorer, state),
+        #[cfg(windows)]
+        Dialog::NetworkFolder(state) => network_folder::show(ctx, explorer, state),
         Dialog::SearchRoot => search::root_notice(ctx, explorer),
         Dialog::Conflict {
             transfer,
