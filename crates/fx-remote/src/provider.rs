@@ -36,6 +36,7 @@ pub fn connector(kind: ProviderKind) -> Connector {
         ProviderKind::WebDav => connect_webdav,
         ProviderKind::S3 => connect_s3,
         ProviderKind::GoogleDrive => connect_gdrive,
+        ProviderKind::Portable => crate::connector::unavailable,
     }
 }
 

@@ -12,13 +12,7 @@ pub type Connector =
     fn(&ServerProfile, &Secrets, &'static RemoteRuntime) -> FsResult<Arc<dyn FileSystem>>;
 
 /// Stands in for a provider whose cargo feature is off.
-#[cfg(not(all(
-    feature = "sftp",
-    feature = "ftp",
-    feature = "webdav",
-    feature = "s3",
-    feature = "gdrive"
-)))]
+/// Kinds that fx-remote never dials: their provider feature is off, or the app attaches them itself (portable devices).
 pub(crate) fn unavailable(
     _: &ServerProfile,
     _: &Secrets,
