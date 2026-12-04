@@ -2,6 +2,7 @@
 
 mod archive;
 mod copy;
+mod fs;
 mod list;
 mod listing;
 mod location;
@@ -27,6 +28,7 @@ pub use copy::{
     Os, Overrides, Request, Resolution, RunState, Schedule, Snapshot, Summary, Transfer,
     TransferHandle, keep_both_name, rename_no_replace,
 };
+pub use fs::{ByteRange, Caps, FileSystem, FsError, FsResult, FsWriter, LocalFs, RemoveMode, Stat};
 pub use list::{Backend, ListError, ListOptions, Listed, list_dir};
 pub use listing::{Entry, EntryKind, Listing, creation_time};
 pub use location::{Location, LocationError, ProviderKind, RemoteLocation, ServerId};

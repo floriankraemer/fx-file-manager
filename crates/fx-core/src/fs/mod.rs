@@ -1,0 +1,136 @@
+//! The operations a folder tree supports, whether it lives on this machine or behind a remote protocol.
+//!
+//! Providers implement [`FileSystem`] and report what they can do in [`Caps`]; the UI gates actions on it.
+//! Paths are absolute [`RemotePath`]s relative to the provider's root.
+
+mod error;
+mod local;
+
+pub use error::{FsError, FsResult};
+pub use local::LocalFs;
+
+use crate::listing::{EntryKind, Listing};
+use crate::remote_path::RemotePath;
+use std::io::{Read, Write};
+use std::time::SystemTime;
+
+/// What a file system supports beyond listing and reading.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Caps {
+    /// Creating files and folders, renaming and deleting. False for read-only views.
+    pub writable: bool,
+    /// [`FileSystem::rename`] works in place.
+    pub rename: bool,
+    pub set_permissions: bool,
+    /// [`FileSystem::server_copy`] and [`FileSystem::server_move`] avoid moving bytes through this machine.
+    pub server_copy: bool,
+    pub server_move: bool,
+    /// [`FileSystem::open_read`] honours a start offset without reading the skipped bytes.
+    pub ranged_read: bool,
+    /// Deleting moves to a trash; otherwise deletion is permanent.
+    pub trash: bool,
+    /// Entries can be handed to a local program, because the bytes are already on this machine.
+    pub open_with: bool,
+}
+
+impl Caps {
+    pub const LOCAL: Self = Self {
+        writable: true,
+        rename: true,
+        set_permissions: cfg!(unix),
+        server_copy: false,
+        server_move: false,
+        ranged_read: true,
+        trash: true,
+        open_with: true,
+    };
+
+    /// What a connection that is not live can do: nothing that changes or reads the tree.
+    pub const NONE: Self = Self {
+        writable: false,
+        rename: false,
+        set_permissions: false,
+        server_copy: false,
+        server_move: false,
+        ranged_read: false,
+        trash: false,
+        open_with: false,
+    };
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stat {
+    pub kind: EntryKind,
+    pub size: Option<u64>,
+    pub modified: Option<SystemTime>,
+    pub created: Option<SystemTime>,
+    /// Unix permission bits where the server reports them.
+    pub mode: Option<u32>,
+}
+
+/// A window into a file: `len` bytes from `start`, or everything after `start` when `len` is `None`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ByteRange {
+    pub start: u64,
+    pub len: Option<u64>,
+}
+
+impl ByteRange {
+    pub const FULL: Self = Self {
+        start: 0,
+        len: None,
+    };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RemoveMode {
+    File,
+    /// Fails with an error when the folder is not empty.
+    EmptyDir,
+    /// The folder and everything below it.
+    Tree,
+}
+
+/// A file being written. Dropping it without [`FsWriter::commit`] discards the data,
+/// so providers that spool and then publish (WebDAV, S3, Drive) never expose a partial file.
+pub trait FsWriter: Write + Send {
+    /// Flushes and publishes the file. Consumes the writer; an error means nothing was published.
+    fn commit(self: Box<Self>) -> FsResult<()>;
+}
+
+/// A hierarchy of folders and files. Implementations are shared between threads and must not block
+/// other calls while one is waiting on the network.
+pub trait FileSystem: Send + Sync {
+    fn caps(&self) -> Caps;
+
+    /// The direct children of a folder, in no particular order.
+    fn list(&self, path: &RemotePath) -> FsResult<Listing>;
+
+    fn stat(&self, path: &RemotePath) -> FsResult<Stat>;
+
+    fn open_read(&self, path: &RemotePath, range: ByteRange) -> FsResult<Box<dyn Read + Send>>;
+
+    /// Creates a file and fails with [`FsError::AlreadyExists`] when the path is taken.
+    /// `len_hint` is the final size when known, for providers that must announce it up front.
+    fn create_new(&self, path: &RemotePath, len_hint: Option<u64>) -> FsResult<Box<dyn FsWriter>>;
+
+    /// Fails with [`FsError::AlreadyExists`] when the path is taken. The parent must exist.
+    fn mkdir(&self, path: &RemotePath) -> FsResult<()>;
+
+    /// Moves within this file system and never replaces an existing target.
+    fn rename(&self, from: &RemotePath, to: &RemotePath) -> FsResult<()>;
+
+    fn remove(&self, path: &RemotePath, mode: RemoveMode) -> FsResult<()>;
+
+    fn server_copy(&self, _from: &RemotePath, _to: &RemotePath) -> FsResult<()> {
+        Err(FsError::Unsupported)
+    }
+
+    fn server_move(&self, _from: &RemotePath, _to: &RemotePath) -> FsResult<()> {
+        Err(FsError::Unsupported)
+    }
+
+    fn set_permissions(&self, _path: &RemotePath, _mode: u32) -> FsResult<()> {
+        Err(FsError::Unsupported)
+    }
+}

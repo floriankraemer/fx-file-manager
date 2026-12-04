@@ -98,6 +98,11 @@ impl Listing {
         unsafe { OsStr::from_encoded_bytes_unchecked(self.name_bytes(e)) }
     }
 
+    /// Explorer order (folders first, natural names) for listings built by providers.
+    pub fn sort_explorer_order(&mut self) {
+        crate::sort::sort(self);
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
