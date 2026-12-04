@@ -11,11 +11,44 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LocalFs;
 
-/// Absolute slash paths map onto the local root; on Windows `/C:/dir` is `C:/dir`.
+/// First slash components that stand for the Windows path prefixes a drive letter cannot express.
+/// A drive is never named like either, so the mapping is lossless.
+const UNC_ROOT: &str = "UNC";
+const VERBATIM_ROOT: &str = "VERBATIM";
+
+/// `C:\x` is `/C:/x`, `\\srv\share\x` is `/UNC/srv/share/x` and `\\?\C:\x` is `/VERBATIM/C:/x`.
+fn windows_to_slash(text: &str) -> String {
+    let slashed = text.replace('\\', "/");
+    if let Some(rest) = slashed.strip_prefix("//?/") {
+        return format!("/{VERBATIM_ROOT}/{rest}");
+    }
+    if let Some(rest) = slashed.strip_prefix("//") {
+        return format!("/{UNC_ROOT}/{rest}");
+    }
+    format!("/{slashed}")
+}
+
+fn slash_to_windows(text: &str) -> String {
+    let rest = text.trim_start_matches('/');
+    let (head, tail) = rest.split_once('/').unwrap_or((rest, ""));
+    let (prefix, body) = match head {
+        VERBATIM_ROOT => (r"\\?\", tail),
+        UNC_ROOT => (r"\\", tail),
+        _ => ("", rest),
+    };
+    let path = format!("{prefix}{}", body.replace('/', "\\"));
+    // A bare drive (`C:`) is relative to that drive's current folder; its root needs the separator.
+    if path.ends_with(':') {
+        return path + "\\";
+    }
+    path
+}
+
+/// Absolute slash paths map onto the local root; see [`windows_to_slash`] for Windows.
 fn to_local(path: &RemotePath) -> PathBuf {
     let text = path.as_str();
     if cfg!(windows) {
-        return PathBuf::from(text.trim_start_matches('/'));
+        return PathBuf::from(slash_to_windows(text));
     }
     PathBuf::from(text)
 }
@@ -28,7 +61,7 @@ impl LocalFs {
             .to_str()
             .ok_or_else(|| invalid("the path is not valid text".to_owned()))?;
         let slashed = if cfg!(windows) {
-            format!("/{}", text.replace('\\', "/"))
+            windows_to_slash(text)
         } else {
             text.to_owned()
         };
