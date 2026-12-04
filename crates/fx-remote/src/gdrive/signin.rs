@@ -68,7 +68,8 @@ fn open_browser(url: &str) {
     if let Err(e) = open::that_detached(url) {
         log::warn!("could not open the browser for the Google sign-in: {e}");
     }
-    log::info!("Google sign-in page: {url}");
+    let without_query = url.split(['?', '#']).next().unwrap_or_default();
+    log::info!("Google sign-in page: {without_query}");
 }
 
 async fn wait_for_browser(
