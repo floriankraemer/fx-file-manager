@@ -122,6 +122,11 @@ pub trait FileSystem: Send + Sync {
 
     fn remove(&self, path: &RemotePath, mode: RemoveMode) -> FsResult<()>;
 
+    /// Called periodically while the connection is idle; a failure marks the connection lost.
+    fn keep_alive(&self) -> FsResult<()> {
+        Ok(())
+    }
+
     fn server_copy(&self, _from: &RemotePath, _to: &RemotePath) -> FsResult<()> {
         Err(FsError::Unsupported)
     }

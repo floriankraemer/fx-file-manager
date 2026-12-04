@@ -1,6 +1,7 @@
 //! Paths on a remote server: normalized, absolute, slash-separated UTF-8, independent of the host OS.
 
 use crate::location::LocationError;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -68,6 +69,19 @@ fn apply_segment<'a>(segments: &mut Vec<&'a str>, segment: &'a str) -> Result<()
         name => segments.push(name),
     }
     Ok(())
+}
+
+impl Serialize for RemotePath {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for RemotePath {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::new(&text).map_err(serde::de::Error::custom)
+    }
 }
 
 impl fmt::Display for RemotePath {
