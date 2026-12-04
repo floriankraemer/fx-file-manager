@@ -39,7 +39,7 @@ const REPARSE_TAG_NAME_SURROGATE: u32 = 0x2000_0000;
 /// 100 ns ticks between 1601-01-01 and 1970-01-01.
 const TICKS_TO_UNIX_EPOCH: i64 = 116_444_736_000_000_000;
 
-struct Handle(HANDLE);
+pub(crate) struct Handle(pub(crate) HANDLE);
 
 impl Drop for Handle {
     fn drop(&mut self) {
@@ -76,7 +76,7 @@ pub(crate) fn wide_path(path: &Path) -> Vec<u16> {
     w
 }
 
-fn open(path: &[u16], access: u32) -> io::Result<Handle> {
+pub(crate) fn open(path: &[u16], access: u32) -> io::Result<Handle> {
     // SAFETY: `path` is NUL-terminated; other pointers are null as documented.
     let h = unsafe {
         CreateFileW(

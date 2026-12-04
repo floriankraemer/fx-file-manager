@@ -2,6 +2,7 @@
 
 mod archive;
 mod copy;
+mod devices;
 mod fs;
 mod list;
 mod listing;
@@ -28,6 +29,12 @@ pub use copy::{
     Os, Overrides, Request, Resolution, RunState, Schedule, Snapshot, Summary, Transfer,
     TransferHandle, keep_both_name, rename_no_replace,
 };
+pub use devices::{
+    Device, DeviceAction, DeviceError, DeviceKind, ShareError, discover as discover_devices,
+    normalize_share, run as run_device_action,
+};
+#[cfg(windows)]
+pub use devices::{NetworkFolder, connect_network_folder, free_drive_letters};
 pub use fs::{ByteRange, Caps, FileSystem, FsError, FsResult, FsWriter, LocalFs, RemoveMode, Stat};
 pub use list::{Backend, ListError, ListOptions, Listed, list_dir};
 pub use listing::{Entry, EntryKind, Listing, creation_time};
