@@ -32,6 +32,14 @@ impl State {
         }
     }
 
+    /// A dialog with the address already filled in, e.g. from a pasted `smb://` URL.
+    pub fn with_address(address: Option<String>) -> Self {
+        Self {
+            address: address.unwrap_or_default(),
+            ..Self::new()
+        }
+    }
+
     /// Connects when the address is valid; otherwise remembers what is wrong with it. True when the dialog is done.
     fn submit(&mut self, explorer: &mut Explorer) -> bool {
         match normalize_share(&self.address) {

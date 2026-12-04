@@ -195,12 +195,18 @@ impl App {
             Action::Delete { permanent } => self.delete_selection(index, permanent),
             Action::DeletePaths(paths) => self.delete(index, paths, false),
             Action::RenamePath(path) => self.open_dialog(index, Some(Dialog::rename_path(path))),
+            Action::CloudPin(pin) => self.explorer.set_cloud_pin(pin),
             Action::Properties => self.open_properties(ctx),
             Action::PropertiesOf(paths) => self.properties.open(ctx, &mut self.explorer, paths),
             Action::CompressPath(path) => self.open_dialog(index, Dialog::compress_path(&path)),
             Action::Compress => self.open_dialog(index, Dialog::compress(&self.explorer)),
             #[cfg(windows)]
             Action::ConnectNetworkFolder => self.open_dialog(index, Some(Dialog::network_folder())),
+            Action::ConnectToServer => self.open_dialog(index, Some(Dialog::connect())),
+            Action::ManageServers => self.open_dialog(index, Some(Dialog::servers())),
+            Action::EditServer(id) => {
+                self.open_dialog(index, Dialog::edit_server(&self.explorer, &id));
+            }
             Action::OpenSettings => self.open_settings(ctx, index),
             Action::NewWindow => self.new_window(ctx),
             Action::MoveGroupToNewWindow(group) => self.move_group_to_new_window(group),
@@ -445,6 +451,8 @@ fn command_action(command: Command) -> Option<Action> {
         Command::NewWindow => Action::NewWindow,
         Command::AddTabToNewGroup => Action::NewTabGroup,
         Command::OpenSettings => Action::OpenSettings,
+        Command::ConnectToServer => Action::ConnectToServer,
+        Command::ManageServers => Action::ManageServers,
         Command::Palette => Action::OpenCommandPalette,
         Command::About => Action::OpenAbout,
         Command::Exit => Action::Exit,

@@ -234,6 +234,9 @@ pub enum Glyph {
     Database,
     Network,
     Check,
+    Plus,
+    Server,
+    Globe,
 }
 
 /// Paints `glyph` centered in `rect` (a 16x16 area).
@@ -291,34 +294,7 @@ pub fn glyph(ui: &Ui, rect: Rect, glyph: Glyph, color: Color32) {
             p.line_segment([at(-3.0, -1.5), at(0.0, 1.5)], s);
             p.line_segment([at(3.0, -1.5), at(0.0, 1.5)], s);
         }
-        Glyph::Back
-        | Glyph::Forward
-        | Glyph::Up
-        | Glyph::Refresh
-        | Glyph::Search
-        | Glyph::Stop
-        | Glyph::Clear
-        | Glyph::Grid
-        | Glyph::List
-        | Glyph::ScrollLeft
-        | Glyph::ScrollRight
-        | Glyph::AllTabs
-        | Glyph::Remove
-        | Glyph::History
-        | Glyph::SortAscending
-        | Glyph::SortDescending
-        | Glyph::Copy
-        | Glyph::Warning
-        | Glyph::Eject
-        | Glyph::Terminal
-        | Glyph::Plug
-        | Glyph::Drive
-        | Glyph::Cloud
-        | Glyph::Database
-        | Glyph::Network
-        | Glyph::Check => {
-            paint_lucide(ui, rect, glyph, color);
-        }
+        _ => paint_lucide(ui, rect, glyph, color),
     }
 }
 
@@ -351,6 +327,9 @@ fn lucide_svg(glyph: Glyph) -> &'static str {
         Glyph::Database => include_str!("../../../../third_party/lucide/database.svg"),
         Glyph::Network => include_str!("../../../../third_party/lucide/network.svg"),
         Glyph::Check => include_str!("../../../../third_party/lucide/check.svg"),
+        Glyph::Plus => include_str!("../../../../third_party/lucide/plus.svg"),
+        Glyph::Server => include_str!("../../../../third_party/lucide/server.svg"),
+        Glyph::Globe => include_str!("../../../../third_party/lucide/globe.svg"),
         _ => include_str!("../../../../third_party/lucide/refresh-cw.svg"),
     }
 }
@@ -513,6 +492,9 @@ mod tests {
             Glyph::Database,
             Glyph::Network,
             Glyph::Check,
+            Glyph::Plus,
+            Glyph::Server,
+            Glyph::Globe,
         ] {
             let svg = lucide_svg(glyph).replace("currentColor", "#fff");
             let icon = icon_theme::rasterise_svg(svg.as_bytes()).unwrap();

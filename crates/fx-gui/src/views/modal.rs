@@ -9,17 +9,27 @@ use eframe::egui::{
 const WIDTH: f32 = 380.0;
 
 pub fn modal(ctx: &Context, id: &str, content: impl FnOnce(&mut Ui) -> bool) -> bool {
+    modal_sized(ctx, id, WIDTH, content)
+}
+
+/// A modal whose content is `width` wide, or narrower when the window is.
+pub fn modal_sized(
+    ctx: &Context,
+    id: &str,
+    width: f32,
+    content: impl FnOnce(&mut Ui) -> bool,
+) -> bool {
     let modal = Modal::new(Id::unique(id)).frame(frame(ctx));
     let response = modal.show(ctx, |ui| {
-        ui.set_width(content_width(ui.ctx().content_rect().width()));
+        ui.set_width(fit_width(width, ui.ctx().content_rect().width()));
         content(ui)
     });
     response.inner || response.should_close()
 }
 
-/// Narrower than usual in a narrow window, keeping a margin around the padded frame.
-fn content_width(window: f32) -> f32 {
-    WIDTH.min(window - 4.0 * f32::from(CONTENT_PADDING))
+/// Narrower than asked in a narrow window, keeping a margin around the padded frame.
+fn fit_width(width: f32, window: f32) -> f32 {
+    width.min(window - 4.0 * f32::from(CONTENT_PADDING))
 }
 
 /// The frame of a modal: the popup look with the shared content padding.
@@ -85,8 +95,8 @@ mod tests {
 
     #[test]
     fn a_modal_and_its_padding_fit_a_narrow_window() {
-        assert_eq!(content_width(1000.0), WIDTH);
-        let narrow = content_width(300.0);
+        assert_eq!(fit_width(WIDTH, 1000.0), WIDTH);
+        let narrow = fit_width(WIDTH, 300.0);
         assert!(narrow > 200.0 && narrow + 2.0 * f32::from(CONTENT_PADDING) < 300.0);
     }
 

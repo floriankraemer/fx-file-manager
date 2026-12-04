@@ -1,10 +1,12 @@
 //! Modal dialogs: delete confirmation, rename, new folder, paste conflicts.
 
 use super::compress;
+use super::connect;
 use super::modal::{button_row, default_focus, modal, name_field};
 #[cfg(windows)]
 use super::network_folder;
 use super::search;
+use super::servers_list;
 use crate::theme;
 use eframe::egui::{self, Button, Context, RichText, Ui};
 use fx_app::{Explorer, format_size, format_time, stem_chars, t, tn, tr, validate_name};
@@ -40,6 +42,10 @@ pub enum Dialog {
     /// The address and options of a network folder to connect.
     #[cfg(windows)]
     NetworkFolder(network_folder::State),
+    /// Connect to a server, or edit a saved one.
+    Connect(connect::State),
+    /// The saved servers.
+    Servers(servers_list::State),
     /// Searching from a filesystem root; the explorer holds the query that waits for the answer.
     SearchRoot,
     /// A paste found an existing item; only that item waits, the rest of the transfer goes on.
@@ -98,6 +104,20 @@ impl Dialog {
         Self::NetworkFolder(network_folder::State::new())
     }
 
+    pub fn connect() -> Self {
+        Self::Connect(connect::State::new())
+    }
+
+    pub fn servers() -> Self {
+        Self::Servers(servers_list::State::new())
+    }
+
+    pub fn edit_server(explorer: &Explorer, id: &fx_app::ServerId) -> Option<Self> {
+        explorer
+            .server(id)
+            .map(|profile| Self::Connect(connect::State::edit(profile)))
+    }
+
     /// The oldest unanswered conflict of any transfer.
     pub fn conflict(explorer: &Explorer) -> Option<Self> {
         explorer.transfers().into_iter().find_map(|t| {
@@ -125,6 +145,14 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, explorer: &mut Explorer) -> bool
         Dialog::Compress(state) => compress::show(ctx, explorer, state),
         #[cfg(windows)]
         Dialog::NetworkFolder(state) => network_folder::show(ctx, explorer, state),
+        Dialog::Connect(state) => {
+            let outcome = connect::show(ctx, explorer, state);
+            follow_connect(dialog, outcome)
+        }
+        Dialog::Servers(state) => {
+            let outcome = servers_list::show(ctx, explorer, state);
+            follow_connect(dialog, outcome)
+        }
         Dialog::SearchRoot => search::root_notice(ctx, explorer),
         Dialog::Conflict {
             transfer,
@@ -133,6 +161,26 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, explorer: &mut Explorer) -> bool
         } => conflict_dialog(ctx, explorer, *transfer, conflict, apply_to_all),
     }
 }
+
+/// Whether the dialog is done. An SMB share carries on in the network folder dialog (Windows).
+fn follow_connect(dialog: &mut Dialog, outcome: connect::Outcome) -> bool {
+    match outcome {
+        connect::Outcome::Open => false,
+        connect::Outcome::Close => true,
+        connect::Outcome::NetworkFolder(address) => {
+            show_network_folder(dialog, address);
+            cfg!(not(windows))
+        }
+    }
+}
+
+#[cfg(windows)]
+fn show_network_folder(dialog: &mut Dialog, address: Option<String>) {
+    *dialog = Dialog::NetworkFolder(network_folder::State::with_address(address));
+}
+
+#[cfg(not(windows))]
+fn show_network_folder(_dialog: &mut Dialog, _address: Option<String>) {}
 
 fn conflict_dialog(
     ctx: &Context,
