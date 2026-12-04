@@ -1713,6 +1713,7 @@ dependencies = [
  "notify",
  "rayon",
  "rustix 1.1.6",
+ "serde",
  "tar",
  "tempfile",
  "windows-sys 0.61.2",

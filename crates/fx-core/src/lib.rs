@@ -4,9 +4,11 @@ mod archive;
 mod copy;
 mod list;
 mod listing;
+mod location;
 pub mod meta;
 mod pool;
 mod programs;
+mod remote_path;
 mod search;
 mod sort;
 mod storage;
@@ -26,7 +28,9 @@ pub use copy::{
 };
 pub use list::{Backend, ListError, ListOptions, Listed, list_dir};
 pub use listing::{Entry, EntryKind, Listing, creation_time};
+pub use location::{Location, LocationError, ProviderKind, RemoteLocation, ServerId};
 pub use programs::system_program;
+pub use remote_path::RemotePath;
 pub use search::{
     GlobScope, Hit, SearchEvent, SearchOptions, SearchQuery, UnreadableFolder, search,
 };

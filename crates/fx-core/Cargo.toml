@@ -11,6 +11,8 @@ uring = ["dep:io-uring"]
 
 [dependencies]
 log = "0.4"
+# Serde impls of Location, so state files keep their format.
+serde = { version = "1.0.229", default-features = false, features = ["std"] }
 rayon = "1"
 # Content hash for verified copies: streaming XXH3 only, no further dependencies.
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
