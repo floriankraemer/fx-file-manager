@@ -1,0 +1,157 @@
+//! FTP and FTPS, with the blocking suppaftp client.
+//!
+//! One control connection serves every call; a second call waits for the first (see [`gate`]).
+//! The client is blocking, so no call goes through the Tokio runtime and none can deadlock on it.
+
+mod connect;
+mod error;
+mod gate;
+mod listing;
+mod ops;
+mod paths;
+mod read;
+mod write;
+
+use std::io::Read;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use fx_core::{
+    ByteRange, Caps, EntryKind, FileSystem, FsError, FsResult, FsWriter, Listing, RemotePath,
+    RemoveMode, Stat,
+};
+
+use crate::profile::ServerProfile;
+use crate::runtime::RemoteRuntime;
+use crate::secrets::Secrets;
+use connect::{Dialer, Session};
+use gate::{Gate, Lease};
+use listing::{Meta, to_listing};
+use paths::server_path;
+
+pub(crate) fn connect(
+    profile: &ServerProfile,
+    secrets: &Secrets,
+    _runtime: &'static RemoteRuntime,
+) -> FsResult<Arc<dyn FileSystem>> {
+    let dialer = Dialer::from_profile(profile, secrets)?;
+    let first = dialer.open()?;
+    let ranged_read = first.rest;
+    Ok(Arc::new(FtpFs {
+        dialer,
+        gate: Gate::new(first),
+        no_rename: Arc::new(AtomicBool::new(false)),
+        ranged_read,
+    }))
+}
+
+struct FtpFs {
+    dialer: Dialer,
+    gate: Arc<Gate<Session>>,
+    no_rename: Arc<AtomicBool>,
+    ranged_read: bool,
+}
+
+impl FtpFs {
+    fn lease(&self) -> FsResult<Lease<Session>> {
+        self.gate.acquire(|| self.dialer.open())
+    }
+
+    fn with_session<T>(&self, op: impl FnOnce(&mut Session) -> FsResult<T>) -> FsResult<T> {
+        let mut lease = self.lease()?;
+        let result = op(&mut lease);
+        lease.track(result)
+    }
+
+    fn require_rename(&self) -> FsResult<()> {
+        if self.no_rename.load(Ordering::Relaxed) {
+            return Err(FsError::Unsupported);
+        }
+        Ok(())
+    }
+}
+
+fn stat_of(meta: Meta) -> Stat {
+    Stat {
+        kind: meta.kind,
+        size: meta.size,
+        modified: meta.modified,
+        created: None,
+        mode: None,
+    }
+}
+
+const ROOT_STAT: Stat = Stat {
+    kind: EntryKind::Dir,
+    size: None,
+    modified: None,
+    created: None,
+    mode: None,
+};
+
+impl FileSystem for FtpFs {
+    /// Rename is off for the user (moves are copy and delete); uploads still need it internally,
+    /// so a server that rejects RNFR/RNTO turns the whole connection read-only.
+    fn caps(&self) -> Caps {
+        Caps {
+            writable: !self.no_rename.load(Ordering::Relaxed),
+            ranged_read: self.ranged_read,
+            ..Caps::NONE
+        }
+    }
+
+    fn list(&self, path: &RemotePath) -> FsResult<Listing> {
+        let entries = self.with_session(|s| s.list_dir(&server_path(&s.base, path)))?;
+        to_listing(&entries)
+    }
+
+    fn stat(&self, path: &RemotePath) -> FsResult<Stat> {
+        if path.is_root() {
+            return Ok(ROOT_STAT);
+        }
+        let meta = self.with_session(|s| s.entry(&server_path(&s.base, path)))?;
+        meta.map(stat_of).ok_or(FsError::NotFound)
+    }
+
+    fn open_read(&self, path: &RemotePath, range: ByteRange) -> FsResult<Box<dyn Read + Send>> {
+        let lease = self.lease()?;
+        let remote = server_path(&lease.base, path);
+        Ok(Box::new(read::open(lease, &remote, range)?))
+    }
+
+    fn create_new(&self, path: &RemotePath, _len_hint: Option<u64>) -> FsResult<Box<dyn FsWriter>> {
+        self.require_rename()?;
+        let lease = self.lease()?;
+        let remote = server_path(&lease.base, path);
+        write::create(lease, remote, Arc::clone(&self.no_rename))
+    }
+
+    fn mkdir(&self, path: &RemotePath) -> FsResult<()> {
+        self.with_session(|s| s.make_dir(&server_path(&s.base, path)))
+    }
+
+    fn rename(&self, _from: &RemotePath, _to: &RemotePath) -> FsResult<()> {
+        Err(FsError::Unsupported)
+    }
+
+    fn remove(&self, path: &RemotePath, mode: RemoveMode) -> FsResult<()> {
+        self.with_session(|s| {
+            let remote = server_path(&s.base, path);
+            match mode {
+                RemoveMode::File => s.remove_file(&remote),
+                RemoveMode::EmptyDir => s.remove_dir(&remote),
+                RemoveMode::Tree => s.remove_tree(&remote),
+            }
+        })
+    }
+
+    /// An operation in flight is activity enough, so a busy connection counts as alive.
+    fn keep_alive(&self) -> FsResult<()> {
+        let lost = || Err(FsError::Connection("not connected".to_owned()));
+        let Some(mut lease) = self.gate.try_acquire(lost)? else {
+            return Ok(());
+        };
+        let result = lease.ftp.noop().map_err(error::from_ftp);
+        lease.track(result)
+    }
+}
