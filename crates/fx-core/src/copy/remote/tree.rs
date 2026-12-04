@@ -91,7 +91,7 @@ impl Ctx<'_> {
         match stat.kind {
             EntryKind::Dir => self.copy_dir(i, (src, dst), tx),
             EntryKind::File => self.enqueue(i, (src, dst), stat, tx),
-            EntryKind::Symlink | EntryKind::Other => self.unsupported(src),
+            EntryKind::Symlink | EntryKind::Other => self.unsupported(i, src),
         }
     }
 
@@ -142,13 +142,15 @@ impl Ctx<'_> {
         let _ = tx.send(job);
     }
 
-    /// Links, sockets and devices have no meaning on the other side; the report says so without failing the item.
-    fn unsupported(&self, src: &Endpoint) {
+    /// Links, sockets and devices have no meaning on the other side; the report says so without failing the item,
+    /// but a skipped entry keeps a move from deleting a source that was never copied completely.
+    fn unsupported(&self, i: usize, src: &Endpoint) {
         let e = io::Error::new(
             io::ErrorKind::Unsupported,
             "only files and folders are copied",
         );
         self.sh.record(&src.shown(), ErrorOp::Unsupported, &e, true);
+        self.skip(i);
     }
 }
 
