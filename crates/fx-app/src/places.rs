@@ -12,6 +12,8 @@ pub struct Place {
     pub label: String,
     pub path: PathBuf,
     pub group: PlaceGroup,
+    /// Index in the bookmark list, for bookmark places.
+    pub bookmark: Option<usize>,
     /// UNC path behind a mapped network drive, e.g. `\\server\share`.
     pub share: Option<String>,
 }
@@ -71,15 +73,20 @@ pub fn relabel_places(places: &mut [Place]) {
     }
 }
 
-/// One place per bookmark, in order. Touches no filesystem: a bookmark stays even when its folder is gone.
+/// One place per local bookmark, in order. Touches no filesystem: a bookmark stays even when its folder is gone.
+/// Remote bookmarks are not listed: the folder tree only shows local folders.
 pub fn bookmark_places(bookmarks: &[Bookmark]) -> Vec<Place> {
     bookmarks
         .iter()
-        .map(|b| Place {
-            label: b.label.clone(),
-            path: b.path.clone(),
-            group: PlaceGroup::Bookmarks,
-            share: None,
+        .enumerate()
+        .filter_map(|(index, b)| {
+            Some(Place {
+                label: b.label.clone(),
+                path: b.path.as_local()?.to_path_buf(),
+                group: PlaceGroup::Bookmarks,
+                bookmark: Some(index),
+                share: None,
+            })
         })
         .collect()
 }
@@ -116,6 +123,7 @@ fn existing(candidates: impl Iterator<Item = (String, PathBuf)>) -> Vec<Place> {
             label,
             path,
             group: PlaceGroup::Places,
+            bookmark: None,
             share: None,
         })
         .collect()
@@ -150,6 +158,7 @@ fn distro_places(names: Vec<String>) -> Vec<Place> {
             path: PathBuf::from(format!("\\\\wsl.localhost\\{name}")),
             label: name,
             group: PlaceGroup::Wsl,
+            bookmark: None,
             share: None,
         })
         .collect();
@@ -178,6 +187,7 @@ fn root_place() -> Place {
         label: ROOT_LABEL.to_owned(),
         path: PathBuf::from(ROOT_LABEL),
         group: PlaceGroup::Devices,
+        bookmark: None,
         share: None,
     }
 }
@@ -205,6 +215,7 @@ fn child_dirs(dir: &Path) -> Vec<Place> {
                 label,
                 path,
                 group: PlaceGroup::Devices,
+                bookmark: None,
                 share: None,
             }
         })
@@ -223,6 +234,7 @@ mod tests {
             label: "A:".to_owned(),
             path: PathBuf::from("A:\\"),
             group: PlaceGroup::Devices,
+            bookmark: None,
             share: Some(r"\\midgard\data".to_owned()),
         };
         assert_eq!(place.title(true), r"A: (\\midgard\data)");
@@ -238,6 +250,7 @@ mod tests {
             label: label.to_owned(),
             path,
             group: PlaceGroup::Places,
+            bookmark: None,
             share: None,
         };
         let mut listed = vec![
@@ -253,7 +266,7 @@ mod tests {
     fn bookmarks_become_places_without_touching_the_filesystem() {
         let places = bookmark_places(&[Bookmark {
             label: "Gone".to_owned(),
-            path: PathBuf::from("/definitely/not/here"),
+            path: PathBuf::from("/definitely/not/here").into(),
         }]);
         assert_eq!(places.len(), 1);
         assert_eq!(places[0].group, PlaceGroup::Bookmarks);

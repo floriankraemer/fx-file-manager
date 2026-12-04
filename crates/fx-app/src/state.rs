@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bookmark {
     pub label: String,
-    pub path: PathBuf,
+    pub path: Location,
 }
 
 /// An open group: the `len` tabs of its window starting at tab `first`.
@@ -140,7 +140,7 @@ impl State {
     fn storable(&self) -> Self {
         let mut state = self.clone();
         state.recent.retain(is_storable);
-        state.bookmarks.retain(|b| b.path.to_str().is_some());
+        state.bookmarks.retain(|b| is_storable(&b.path));
         state
             .windows
             .iter_mut()
@@ -178,7 +178,7 @@ mod tests {
         State {
             bookmarks: vec![Bookmark {
                 label: "Project".to_owned(),
-                path: PathBuf::from("/home/me/src/project"),
+                path: local("/home/me/src/project"),
             }],
             windows: vec![
                 WindowState {
@@ -300,7 +300,7 @@ mod tests {
             bookmarks: (0..1000)
                 .map(|i| Bookmark {
                     label: format!("Folder {i}"),
-                    path: PathBuf::from(format!("/mnt/data/projects/folder-{i}")),
+                    path: local(&format!("/mnt/data/projects/folder-{i}")),
                 })
                 .collect(),
             ..State::default()

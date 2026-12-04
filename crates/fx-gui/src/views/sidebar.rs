@@ -160,12 +160,12 @@ fn place_groups(ui: &mut Ui, places: &[Place], walk: &mut TreeWalk<'_>) {
 
 fn group_rows(ui: &mut Ui, walk: &mut TreeWalk<'_>, group: PlaceGroup, places: &[Place]) {
     let explorer = walk.explorer;
-    for (i, place) in places.iter().enumerate().filter(|(_, p)| p.group == group) {
+    for place in places.iter().filter(|p| p.group == group) {
         let title = place.title(explorer.settings().show_share_names);
         // Not yet checked counts as available.
-        let bookmark = (group == PlaceGroup::Bookmarks).then(|| BookmarkRow {
-            index: i,
-            available: explorer.bookmark_available(i) != Some(false),
+        let bookmark = place.bookmark.map(|index| BookmarkRow {
+            index,
+            available: explorer.bookmark_available(index) != Some(false),
         });
         node(ui, walk, &title, &place.path, bookmark, 0);
     }
@@ -679,7 +679,7 @@ fn bookmark_items(
     let marked = explorer
         .bookmarks()
         .iter()
-        .position(|b| b.path == target.path);
+        .position(|b| b.path.as_local() == Some(target.path));
     if let Some(b) = target.bookmark
         && menu::item(ui, t("cmd.rename_bookmark"), "", true)
     {

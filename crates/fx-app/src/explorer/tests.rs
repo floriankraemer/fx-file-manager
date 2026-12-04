@@ -230,11 +230,11 @@ fn bookmark_availability_is_checked_in_the_background() {
         bookmarks: vec![
             Bookmark {
                 label: "here".to_owned(),
-                path: folders[0].clone(),
+                path: folders[0].clone().into(),
             },
             Bookmark {
                 label: "gone".to_owned(),
-                path: dir.path().join("gone"),
+                path: dir.path().join("gone").into(),
             },
         ],
         windows: Vec::new(),
@@ -365,7 +365,7 @@ fn restore_session_off_opens_the_fallback_and_never_writes_windows() {
     let state = State {
         bookmarks: vec![Bookmark {
             label: "a".to_owned(),
-            path: f[0].clone(),
+            path: f[0].clone().into(),
         }],
         windows: vec![saved(&[&f[0]], 0)],
         ..State::default()

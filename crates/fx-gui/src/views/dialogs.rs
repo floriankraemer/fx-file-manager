@@ -67,7 +67,7 @@ impl Dialog {
         let bookmark = explorer.bookmarks().get(index)?;
         Some(Self::RenameBookmark {
             index,
-            path: bookmark.path.clone(),
+            path: bookmark.path.as_local()?.to_path_buf(),
             text: bookmark.label.clone(),
             fresh: true,
         })
@@ -414,7 +414,11 @@ fn rename_bookmark(
         validate: blank_label,
     };
     let outcome = name_dialog(ctx, &form, text, fresh);
-    let same_bookmark = explorer.bookmarks().get(index).map(|b| &b.path) == Some(path);
+    let same_bookmark = explorer
+        .bookmarks()
+        .get(index)
+        .and_then(|b| b.path.as_local())
+        == Some(path.as_path());
     if outcome == NameOutcome::Confirmed && same_bookmark {
         explorer.rename_bookmark(index, text);
     }

@@ -342,7 +342,7 @@ fn session_and_bookmarks_accept_archive_locations() {
         bookmarks: [&inside, &gone]
             .map(|path| Bookmark {
                 label: "b".to_owned(),
-                path: path.clone(),
+                path: path.clone().into(),
             })
             .to_vec(),
         ..State::default()

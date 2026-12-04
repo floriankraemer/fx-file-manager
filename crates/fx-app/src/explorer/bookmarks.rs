@@ -4,6 +4,7 @@ use super::{Explorer, absolute};
 use crate::location::is_browsable;
 use crate::probe::timed;
 use crate::state::Bookmark;
+use fx_core::Location;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
@@ -20,7 +21,10 @@ impl Explorer {
     }
 
     pub fn is_bookmarked(&self, path: &Path) -> bool {
-        self.state.bookmarks.iter().any(|b| b.path == path)
+        self.state
+            .bookmarks
+            .iter()
+            .any(|b| b.path.as_local() == Some(path))
     }
 
     /// Bookmarks `path`, labelled with its folder name (the full path for a root). Already bookmarked is a no-op.
@@ -35,7 +39,7 @@ impl Explorer {
         );
         self.state.bookmarks.push(Bookmark {
             label,
-            path: path.clone(),
+            path: Location::Local(path.clone()),
         });
         self.save_state();
         self.spawn_bookmark_checks(vec![path]);
@@ -47,7 +51,9 @@ impl Explorer {
             return;
         }
         let removed = self.state.bookmarks.remove(index);
-        self.availability.remove(&removed.path);
+        if let Some(path) = removed.path.as_local() {
+            self.availability.remove(path);
+        }
         self.save_state();
     }
 
@@ -91,7 +97,7 @@ impl Explorer {
     /// `None` until the background check of that bookmark's folder has finished.
     pub fn bookmark_available(&self, index: usize) -> Option<bool> {
         let bookmark = self.state.bookmarks.get(index)?;
-        self.availability.get(&bookmark.path).copied()
+        self.availability.get(bookmark.path.as_local()?).copied()
     }
 
     /// Re-checks every bookmarked folder on a worker thread (a dead network mount can block `stat` for seconds).
@@ -101,7 +107,7 @@ impl Explorer {
             .state
             .bookmarks
             .iter()
-            .map(|b| b.path.clone())
+            .filter_map(|b| b.path.as_local().map(Path::to_path_buf))
             .collect();
         self.spawn_bookmark_checks(paths);
     }
