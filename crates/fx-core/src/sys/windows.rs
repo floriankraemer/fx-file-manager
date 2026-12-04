@@ -138,7 +138,7 @@ fn push_entry(
         info.FileId as u64,
     )?;
     let e = out.entries.last_mut().expect("just pushed");
-    e.cloud = crate::cloud::status_from_attributes(attrs, kind);
+    e.cloud = crate::cloud::status_from_attributes(attrs, kind == EntryKind::File);
     out.has_cloud |= e.cloud.is_some();
     if metadata {
         e.size = u64::try_from(info.EndOfFile).ok();

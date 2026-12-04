@@ -1,7 +1,5 @@
 //! Sync-provider placeholders (OneDrive, Dropbox, Drive for desktop) as Windows reports them in file attributes.
 
-use crate::listing::EntryKind;
-
 /// Whether the bytes of a placeholder file are on this machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CloudStatus {
@@ -33,8 +31,8 @@ const PIN_BITS: u32 = FILE_ATTRIBUTE_PINNED | FILE_ATTRIBUTE_UNPINNED;
 /// The status of a file from its attributes; `None` for plain files and for folders.
 /// A downloaded placeholder the user never pinned looks like a plain file here, so the list shows
 /// `None` as local once any sibling is a placeholder.
-pub fn status_from_attributes(attributes: u32, kind: EntryKind) -> Option<CloudStatus> {
-    if kind != EntryKind::File {
+pub fn status_from_attributes(attributes: u32, is_file: bool) -> Option<CloudStatus> {
+    if !is_file {
         return None;
     }
     if attributes & NOT_DOWNLOADED != 0 {
@@ -53,30 +51,4 @@ pub fn pinned_attributes(attributes: u32, pin: CloudPin) -> u32 {
         CloudPin::FreeUp => FILE_ATTRIBUTE_UNPINNED,
     };
     (attributes & !PIN_BITS) | bit
-}
-
-/// Asks the sync provider to keep or free `path`. Fails with the reason the provider or Windows gave.
-#[cfg(windows)]
-pub fn set_pin(path: &std::path::Path, pin: CloudPin) -> std::io::Result<()> {
-    use crate::sys::windows::wide_path;
-    use windows_sys::Win32::Storage::FileSystem::{
-        GetFileAttributesW, INVALID_FILE_ATTRIBUTES, SetFileAttributesW,
-    };
-    let wide = wide_path(path);
-    // SAFETY: `wide` is NUL-terminated.
-    let current = unsafe { GetFileAttributesW(wide.as_ptr()) };
-    if current == INVALID_FILE_ATTRIBUTES {
-        return Err(std::io::Error::last_os_error());
-    }
-    // SAFETY: `wide` is NUL-terminated.
-    let done = unsafe { SetFileAttributesW(wide.as_ptr(), pinned_attributes(current, pin)) };
-    if done == 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-pub fn set_pin(_path: &std::path::Path, _pin: CloudPin) -> std::io::Result<()> {
-    Err(std::io::Error::from(std::io::ErrorKind::Unsupported))
 }

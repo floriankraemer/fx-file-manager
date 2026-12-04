@@ -8,7 +8,7 @@ A missing file means defaults.
 ## Settings dialog
 
 Settings opens in its own window (960x640, resizable), with a search field and category list on the left.
-The categories are General, Appearance, Fonts, Listing, Behavior, Copy and move and Keyboard.
+The categories are General, Appearance, Fonts, Listing, Behavior, Copy and move, Servers and Keyboard.
 Pages are made of framed groups with a two-column label/control form.
 Checkboxes carry their own label in the right column.
 OK, Cancel and Apply sit at the bottom right.
@@ -33,6 +33,22 @@ See [translating](translating.md) for how to fix or add a translation.
   The old values `"dark"` and `"light"` are still read and map to `nord-dark` and `nord-light`.
 - `show_share_names` (default `true`, Windows only): show the network share after a mapped drive letter in the sidebar, for example `A: (\\server\data)`.
   The share name comes from the Windows connection list, so an offline share does not slow the sidebar.
+
+## Sidebar
+
+- `show_free_space` (default `true`): show a capacity bar and the free space on local and removable devices.
+  Off, no device is measured at all.
+  Network drives, phones and servers are never measured, see [Devices and network](devices.md#free-space).
+- `sidebar_order` (default `["places", "bookmarks", "servers", "devices", "network", "wsl"]`): top-to-bottom order of the sidebar groups.
+  Groups missing from the list are added at the end.
+  The old value `"drives"` still reads as `"devices"`.
+- `hidden_sidebar_groups` (default `[]`): groups that are not shown, with the same names.
+
+The Appearance page has a checkbox per group, in the Sidebar group of that page.
+Drag a group header in the sidebar to reorder it.
+The Servers group lists saved servers and the servers connected right now, see [Remote servers](remote.md).
+The Devices and Network groups are described in [Devices and network](devices.md).
+`show_share_names` above belongs to the Network group.
 
 ## Fonts
 
@@ -93,6 +109,42 @@ Sizes always use 1024-based steps, and sorting uses raw bytes.
   Values: `"ctrl"`, `"shift"`, `"alt"` (Option on macOS).
   Drag entries from the file list onto a folder in the list or the folder tree; a drop without the key moves them.
   The label at the pointer shows which one a drop does.
+
+## Servers
+
+The `[servers]` table holds the settings of [remote servers](remote.md).
+The Servers page of the settings dialog edits it, and its "Manage saved servers…" button opens the list of saved servers.
+The servers themselves are in `servers.toml`, not here.
+
+```toml
+[servers]
+tab_title = "server_folder"
+reopen = "last_folder"
+show_ssh_config_hosts = true
+restore_remote_tabs = true
+connect_timeout_secs = 15
+keepalive_secs = 30
+parallel_transfers = 4
+remote_thumbnails = false
+remote_preview_limit_mb = 20
+```
+
+- `tab_title` (default `"server_folder"`): how a tab of a remote folder is named.
+  `"server_folder"` is the server name and the folder, `"folder"` the folder only, `"server"` the server name only.
+- `reopen` (default `"last_folder"`): where opening a saved server starts, `"last_folder"` or `"starting_folder"`.
+  The server menu also has both as explicit items.
+- `show_ssh_config_hosts` (default `true`): list the `Host` aliases of `~/.ssh/config` in the Connect to Server dialog.
+- `restore_remote_tabs` (default `true`): reopen the remote tabs of the last session.
+  They stay disconnected until you use them.
+- `connect_timeout_secs` (default `15`): how long a connection attempt may take.
+  The smallest value is 1.
+- `keepalive_secs` (default `30`): seconds between keep-alive probes of an idle connection.
+  `0` turns them off, and a dropped connection then shows up on the next request.
+- `parallel_transfers` (default `4`): files moved at once on one connection.
+  The smallest value is 1.
+- `remote_thumbnails` (default `false`): draw thumbnails in remote folders.
+  It downloads image data, which costs time and traffic.
+- `remote_preview_limit_mb` (default `20`): the largest remote file that is downloaded for a preview.
 
 ## Search
 

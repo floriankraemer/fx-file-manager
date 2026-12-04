@@ -27,9 +27,7 @@ pub use archive::{
     CreateRequest, ExtractRequest, Format as ArchiveFormat, Level, Limits as ArchiveLimits,
     compress, extract, split as split_archive_path,
 };
-pub use cloud::{
-    CloudPin, CloudStatus, pinned_attributes, set_pin as set_cloud_pin, status_from_attributes,
-};
+pub use cloud::{CloudPin, CloudStatus, pinned_attributes, status_from_attributes};
 pub use copy::{
     Conflict, ConflictPolicy, CopyError, CopyPlan, Durability, Endpoint, ErrorOp, Item, Method, Op,
     Order, Os, Overrides, RemoteItem, RemoteRequest, Request, Resolution, RunState, Schedule,
@@ -55,6 +53,7 @@ pub use space::{SpaceInfo, is_probe_eligible, probe_free_space};
 pub use storage::{REMOTE_DEFAULT_PARALLELISM, StorageKind, Strategy};
 #[cfg(windows)]
 pub use sys::network_share;
+pub use sys::set_pin as set_cloud_pin;
 pub use sys::volume_info;
 pub use volume::{FAT32_MAX_FILE_SIZE, FsCaps, FsKind, VolumeId, VolumeInfo};
 pub use walk::{WalkControl, WalkOptions, WalkStats, WalkVisitor, Walked, walk, walk_cancellable};

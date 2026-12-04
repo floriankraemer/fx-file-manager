@@ -25,7 +25,8 @@ Opt-in experiments (`io_uring`, parallel ranged copy, `O_DIRECT`, a raw Windows 
 
 `CopyPlan::for_pair(src_volume, dst_volume, op, cores)` is a pure function, tested row by row against the selection matrix.
 `VolumeInfo` (from `volume_info(path)`) gives the volume id, the filesystem (`FsKind`), the storage kind (SSD, HDD, network, removable) and the filesystem capabilities (`FsCaps`).
-Rules apply in this order:
+Rules apply in this order, for transfers between local volumes.
+A transfer that touches a server skips them, see [Remote endpoints](#remote-endpoints).
 
 1. A move on the same volume renames each top-level item and copies no data.
 2. If either side is a network share, 16 workers keep requests in flight.
@@ -44,6 +45,37 @@ Each file then runs through the plan's ordered method chain:
 
 A method that fails as unsupported (`EXDEV`, `EINVAL`, `EOPNOTSUPP`, ...) is disabled for the volume pair and the chain moves on.
 A wrong plan is therefore only slower, never incorrect.
+
+## Remote endpoints
+
+When the source or the destination is on a [server](remote.md), the transfer does not use the plan above.
+Local files have a volume with a plan, a method chain and OS calls.
+A server has none of that, so `fx-core/src/copy/remote/` copies through the `FileSystem` trait instead, for upload, download and server to server alike.
+A local side goes through the same trait (`LocalFs`), so one walk serves every combination.
+
+- Storage kind: a server is `StorageKind::Remote`.
+  It counts as networked, like `Network`, and has its own strategy: as many walk and stat threads as files in flight, 256 KiB buffers, no inode order.
+  The number of files in flight is the setting `servers.parallel_transfers` (default 4), see [Settings](settings.md#servers).
+- Route per file: the bytes stream through this machine, unless both sides are on the **same server** and its capabilities allow the server to do the work.
+  A copy needs `server_copy`.
+  A move needs `rename` or `server_move`.
+  Which servers can do which is in [Capabilities and limits](remote.md#capabilities-and-limits).
+- Server-side copy checks that the target name is free first.
+  The check is not atomic, and a clash is still caught by the exclusive create of the streaming fallback.
+  If the server answers a server-side copy with an error, the file is streamed instead.
+  If it answers that it does not support the call, the rest of the job streams at once.
+- No overwrite by accident: a name is only ever created exclusively (`If-None-Match: *` on HTTP, a conditional create on S3, a temporary name and rename on FTP).
+  A clash goes to the same conflict policies as local copies: ask, skip, overwrite, keep both, overwrite if newer, skip identical.
+  Remote clocks and listings are rarely finer than a second, so "overwrite if newer" and "skip identical" compare times with a one second tolerance.
+- Overwrite: a server has no atomic replace.
+  The new content goes to a temporary name beside the target, and when it is complete the old file is removed and the new one renamed into place.
+  A failed upload therefore keeps the old file.
+  A server without rename (FTP) cannot replace a file and reports that for the item.
+- Move: a source is deleted only after its whole tree arrived without errors or skips.
+  Anything else stays where it is and is listed as kept in the summary.
+  Within one server a move uses the server's rename or move call where it has one, so no bytes travel.
+- Progress, pause, cancel and per-item errors work as for local copies.
+  A partial file that was never committed is discarded when a transfer is cancelled or fails.
 
 ## Schedules
 

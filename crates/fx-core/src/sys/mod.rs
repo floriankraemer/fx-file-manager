@@ -13,6 +13,9 @@
 
 pub(crate) mod std_fs;
 
+mod cloud_pin;
+pub use cloud_pin::set_pin;
+
 mod space;
 pub(crate) use space::capacity;
 
