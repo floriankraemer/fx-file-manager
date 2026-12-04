@@ -3,13 +3,13 @@
 use super::Explorer;
 use crate::tab::LoadState;
 use crate::thumbnails::{MAX_WORKERS, ThumbKey};
-use fx_core::{EntryKind, StorageKind};
+use fx_core::{CloudStatus, EntryKind, StorageKind};
 use fx_thumbs::Thumb;
 use std::sync::Arc;
 
 impl Explorer {
     /// What identifies the thumbnail of `row` at `px` physical pixels; `None` when it gets none:
-    /// folders, thumbnails switched off, or network storage unless allowed there.
+    /// folders, online-only cloud files, thumbnails switched off, or network storage unless allowed there.
     pub fn thumb_key(&self, row: usize, px: u32) -> Option<ThumbKey> {
         if !self.settings.thumbnails {
             return None;
@@ -25,6 +25,10 @@ impl Explorer {
         }
         let entry = &view.listing.entries[*tab.order().get(row)? as usize];
         if !matches!(entry.kind, EntryKind::File | EntryKind::Symlink) {
+            return None;
+        }
+        // Reading the file would download it.
+        if entry.cloud == Some(CloudStatus::OnlineOnly) {
             return None;
         }
         Some(ThumbKey {

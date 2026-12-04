@@ -35,7 +35,8 @@ mod view;
 mod wsl;
 
 pub use clipboard::{ClipboardFiles, SystemClipboard};
-pub use columns::ListColumn;
+pub use columns::{ListColumn, cloud_status_label};
+pub use explorer::ServerFollowUp;
 pub use explorer::{
     Explorer, REVALIDATE_INTERVAL, SearchStart, TestResult, WindowId, open_with_system,
 };
@@ -68,8 +69,19 @@ pub use properties::{
 };
 pub use search::{SearchStatus, SearchView};
 pub use servers::{
+    BannerInput, ConnectionBanner, Crumb, DisconnectImpact, Liveness, MachineChip,
+    RemoteDeletePrompt, ServerAction, ServerEntry, ServerMenuContext, ServerMenuEntry, ServerRoot,
+    TerminalOs, TransferImpact, connection_banner, disconnect_impact, format_age, on_path,
+    profile_identity, provider_label, remote_breadcrumbs, remote_delete_prompt, server_entries,
+    server_menu, status_text, terminal_launch,
+};
+pub use servers::{
     ConnectRow, ConnectRowKind, ConnectTarget, ConnectionState, Dialer, RECENT_SERVERS_MAX,
     RecentServer, ServerBook, parse_ssh_config_hosts,
+};
+pub use servers::{
+    DraftError, DraftWarning, DriveSignIn, FormDraft, FormKind, S3Fields, ServerIcon, SignInResult,
+    color_from_name, color_name, s3_fields,
 };
 pub use settings::{
     ArchiveSettings, ConflictChoice, DEFAULT_THEME, DateFormat, Density, DragModifier, FolderOrder,
