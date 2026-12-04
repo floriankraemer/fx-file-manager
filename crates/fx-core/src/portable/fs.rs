@@ -14,7 +14,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, IBindCtx, IStream};
 use windows::Win32::UI::Shell::{
-    BHID_Stream, FOF_NO_UI, FileOperation, IFileOperation, IFileOperationProgressSink, IShellItem,
+    BHID_Stream, FILEOPERATION_FLAGS, FOF_NO_UI, FOF_NOCONFIRMMKDIR, FOF_NOERRORUI,
+    FOF_RENAMEONCOLLISION, FOF_SILENT, FileOperation, IFileOperation, IFileOperationProgressSink,
+    IShellItem,
 };
 use windows::core::{HSTRING, IUnknown, PCWSTR};
 
@@ -43,21 +45,31 @@ impl PortableFs {
     }
 
     fn ensure_free(&self, path: &RemotePath) -> FsResult<()> {
-        match self.item(path) {
-            Ok(_) => Err(FsError::AlreadyExists),
-            Err(FsError::NotFound) => Ok(()),
-            Err(other) => Err(other),
-        }
+        ensure_free(&self.device, path)
     }
 }
 
-fn operation() -> FsResult<IFileOperation> {
+fn ensure_free(device: &str, path: &RemotePath) -> FsResult<()> {
+    match resolve(device, path) {
+        Ok(_) => Err(FsError::AlreadyExists),
+        Err(FsError::NotFound) => Ok(()),
+        Err(other) => Err(other),
+    }
+}
+
+/// Without `FOF_NOCONFIRMATION` the shell would replace an item that appeared since the check; it renames the
+/// newcomer instead, so a copy, rename or new folder never overwrites.
+const NEVER_OVERWRITE: FILEOPERATION_FLAGS = FILEOPERATION_FLAGS(
+    FOF_SILENT.0 | FOF_NOERRORUI.0 | FOF_NOCONFIRMMKDIR.0 | FOF_RENAMEONCOLLISION.0,
+);
+
+fn operation(flags: FILEOPERATION_FLAGS) -> FsResult<IFileOperation> {
     // SAFETY: creates the shell's file operation object in this apartment.
     let op: IFileOperation =
         unsafe { CoCreateInstance(&FileOperation, None::<&IUnknown>, CLSCTX_ALL) }
             .map_err(shell_error)?;
     // SAFETY: plain call on the live object.
-    unsafe { op.SetOperationFlags(FOF_NO_UI) }.map_err(shell_error)?;
+    unsafe { op.SetOperationFlags(flags) }.map_err(shell_error)?;
     Ok(op)
 }
 
@@ -70,6 +82,20 @@ fn perform(op: &IFileOperation) -> FsResult<()> {
         return Err(FsError::Protocol(
             "the device refused the operation".to_owned(),
         ));
+    }
+    Ok(())
+}
+
+fn check_removable(item: &IShellItem, mode: RemoveMode) -> FsResult<()> {
+    let folder = is_folder(item);
+    if mode == RemoveMode::File && folder {
+        return Err(FsError::Io(io::Error::from(io::ErrorKind::IsADirectory)));
+    }
+    if mode == RemoveMode::EmptyDir && !folder {
+        return Err(FsError::Io(io::Error::from(io::ErrorKind::NotADirectory)));
+    }
+    if mode == RemoveMode::EmptyDir && !children(item)?.is_empty() {
+        return Err(FsError::Protocol("the folder is not empty".to_owned()));
     }
     Ok(())
 }
@@ -149,6 +175,7 @@ struct PortableWriter {
     device: String,
     parent: RemotePath,
     name: String,
+    target: RemotePath,
 }
 
 impl Write for PortableWriter {
@@ -165,9 +192,10 @@ impl FsWriter for PortableWriter {
     fn commit(mut self: Box<Self>) -> FsResult<()> {
         self.file.flush()?;
         let _apartment = Apartment::enter();
+        ensure_free(&self.device, &self.target)?;
         let destination = resolve(&self.device, &self.parent)?;
         let source = item_from_parsing_name(&self.staged.to_string_lossy())?;
-        let op = operation()?;
+        let op = operation(NEVER_OVERWRITE)?;
         // SAFETY: plain call on live items.
         unsafe {
             op.CopyItem(
@@ -248,6 +276,7 @@ impl FileSystem for PortableFs {
             device: self.device.clone(),
             parent,
             name,
+            target: path.clone(),
         }))
     }
 
@@ -256,7 +285,7 @@ impl FileSystem for PortableFs {
         let (parent, name) = Self::parent_and_name(path)?;
         self.ensure_free(path)?;
         let destination = self.item(&parent)?;
-        let op = operation()?;
+        let op = operation(NEVER_OVERWRITE)?;
         // SAFETY: plain call on live items; `name` outlives it.
         unsafe {
             op.NewItem(
@@ -280,7 +309,7 @@ impl FileSystem for PortableFs {
         }
         self.ensure_free(to)?;
         let item = self.item(from)?;
-        let op = operation()?;
+        let op = operation(NEVER_OVERWRITE)?;
         // SAFETY: plain call on a live item.
         unsafe {
             op.RenameItem(
@@ -296,10 +325,8 @@ impl FileSystem for PortableFs {
     fn remove(&self, path: &RemotePath, mode: RemoveMode) -> FsResult<()> {
         let _apartment = Apartment::enter();
         let item = self.item(path)?;
-        if mode == RemoveMode::EmptyDir && !children(&item)?.is_empty() {
-            return Err(FsError::Protocol("the folder is not empty".to_owned()));
-        }
-        let op = operation()?;
+        check_removable(&item, mode)?;
+        let op = operation(FOF_NO_UI)?;
         // SAFETY: plain call on a live item. Without the recycle flag the shell deletes for good.
         unsafe { op.DeleteItem(&item, None::<&IFileOperationProgressSink>) }
             .map_err(shell_error)?;
