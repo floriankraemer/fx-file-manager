@@ -34,7 +34,10 @@ impl SpaceInfo {
 /// A volume that could not be classified is skipped too, which also covers optical drives without media.
 pub fn is_probe_eligible(volume: &VolumeInfo) -> bool {
     let remote_fs = matches!(volume.fs, FsKind::Nfs | FsKind::Smb | FsKind::Fuse);
-    let known_local = !matches!(volume.storage, StorageKind::Network | StorageKind::Unknown);
+    let known_local = !matches!(
+        volume.storage,
+        StorageKind::Network | StorageKind::Remote | StorageKind::Unknown
+    );
     known_local && !remote_fs
 }
 

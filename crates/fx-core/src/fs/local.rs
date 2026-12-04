@@ -20,6 +20,22 @@ fn to_local(path: &RemotePath) -> PathBuf {
     PathBuf::from(text)
 }
 
+impl LocalFs {
+    /// The slash path under which this file system serves the absolute local `path`.
+    pub fn remote_path(path: &Path) -> io::Result<RemotePath> {
+        let invalid = |reason: String| io::Error::new(io::ErrorKind::InvalidInput, reason);
+        let text = path
+            .to_str()
+            .ok_or_else(|| invalid("the path is not valid text".to_owned()))?;
+        let slashed = if cfg!(windows) {
+            format!("/{}", text.replace('\\', "/"))
+        } else {
+            text.to_owned()
+        };
+        RemotePath::new(&slashed).map_err(|e| invalid(e.to_string()))
+    }
+}
+
 fn kind_of(file_type: fs::FileType) -> EntryKind {
     if file_type.is_dir() {
         EntryKind::Dir

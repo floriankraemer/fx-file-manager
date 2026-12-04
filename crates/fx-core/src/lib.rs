@@ -26,9 +26,9 @@ pub use archive::{
     compress, extract, split as split_archive_path,
 };
 pub use copy::{
-    Conflict, ConflictPolicy, CopyError, CopyPlan, Durability, ErrorOp, Item, Method, Op, Order,
-    Os, Overrides, Request, Resolution, RunState, Schedule, Snapshot, Summary, Transfer,
-    TransferHandle, keep_both_name, rename_no_replace,
+    Conflict, ConflictPolicy, CopyError, CopyPlan, Durability, Endpoint, ErrorOp, Item, Method, Op,
+    Order, Os, Overrides, RemoteItem, RemoteRequest, Request, Resolution, RunState, Schedule,
+    Snapshot, Summary, Transfer, TransferHandle, keep_both_name, rename_no_replace,
 };
 pub use devices::{
     Device, DeviceAction, DeviceError, DeviceKind, ShareError, discover as discover_devices,
@@ -47,7 +47,7 @@ pub use search::{
 };
 pub use sort::natural_cmp;
 pub use space::{SpaceInfo, is_probe_eligible, probe_free_space};
-pub use storage::{StorageKind, Strategy};
+pub use storage::{REMOTE_DEFAULT_PARALLELISM, StorageKind, Strategy};
 #[cfg(windows)]
 pub use sys::network_share;
 pub use sys::volume_info;

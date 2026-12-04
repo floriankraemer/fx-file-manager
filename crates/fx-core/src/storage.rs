@@ -7,7 +7,16 @@ pub enum StorageKind {
     Network,
     /// USB sticks and other hot-pluggable media.
     Removable,
+    /// A configured server reached through a [`crate::FileSystem`] provider.
+    Remote,
     Unknown,
+}
+
+impl StorageKind {
+    /// Reached over a network, so requests are slow and latency dominates.
+    pub fn is_networked(self) -> bool {
+        matches!(self, Self::Network | Self::Remote)
+    }
 }
 
 impl std::fmt::Display for StorageKind {
@@ -17,6 +26,7 @@ impl std::fmt::Display for StorageKind {
             Self::Hdd => "hdd",
             Self::Network => "network",
             Self::Removable => "removable",
+            Self::Remote => "remote",
             Self::Unknown => "unknown",
         })
     }
@@ -25,6 +35,8 @@ impl std::fmt::Display for StorageKind {
 const KIB: usize = 1024;
 /// In-flight requests that hide network latency without overloading the server.
 const NETWORK_IN_FLIGHT: usize = 8;
+/// Files in flight per server unless the user's setting says otherwise.
+pub const REMOTE_DEFAULT_PARALLELISM: usize = 4;
 const HDD_WALK_THREADS: usize = 2;
 /// USB flash has little internal parallelism; more requests only queue up.
 const REMOVABLE_THREADS: usize = 2;
@@ -67,6 +79,18 @@ impl Strategy {
                 inode_order: false,
                 buf_size: 256 * KIB,
             },
+            StorageKind::Remote => Self::remote(REMOTE_DEFAULT_PARALLELISM),
+        }
+    }
+
+    /// A server accepts a few requests at once; `parallelism` is the per-server setting.
+    pub fn remote(parallelism: usize) -> Self {
+        let in_flight = parallelism.max(1);
+        Self {
+            stat_threads: in_flight,
+            walk_threads: in_flight,
+            inode_order: false,
+            buf_size: 256 * KIB,
         }
     }
 }
