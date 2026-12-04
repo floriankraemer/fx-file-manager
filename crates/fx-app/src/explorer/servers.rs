@@ -2,15 +2,15 @@
 
 use super::Explorer;
 use crate::servers::{
-    ConnectRow, ConnectionManager, ConnectionState, KeychainDialer, ServerBook, connect_rows,
-    read_ssh_config_hosts,
+    ConnectRow, ConnectionManager, ConnectionState, KeychainDialer, ServerBook, SignIns,
+    connect_rows, read_ssh_config_hosts,
 };
 use crate::settings::{ReopenFolder, TabTitle};
 use crate::tab::{LoadState, Tab};
 use crate::view::DirView;
 use fx_core::{
-    Caps, FileSystem, FsError, Listed, Location, RemoteLocation, RemotePath, ServerId, StorageKind,
-    Strategy,
+    Caps, FileSystem, FsError, Listed, Location, ProviderKind, RemoteLocation, RemotePath,
+    ServerId, StorageKind, Strategy,
 };
 use fx_remote::{
     Secrets, ServerProfile, load_secrets, store_secrets_unless_blank, test_connection,
@@ -46,6 +46,7 @@ pub(super) struct Remotes {
     tests: std::collections::HashMap<u64, TestResult>,
     next_test: u64,
     ssh_hosts: Option<Vec<String>>,
+    pub(super) sign_ins: SignIns,
 }
 
 impl Remotes {
@@ -64,6 +65,7 @@ impl Remotes {
             tests: std::collections::HashMap::new(),
             next_test: 0,
             ssh_hosts: None,
+            sign_ins: SignIns::new(),
         }
     }
 }
@@ -104,9 +106,7 @@ impl Explorer {
 
     /// Removes the profile, its keychain entries and recents, and disconnects it. Tabs on it keep their last listing.
     pub fn remove_server(&mut self, id: &ServerId) {
-        self.remotes.connections.disconnect(id);
-        self.remotes.connections.forget(id);
-        let Some(profile) = self.remotes.book.remove(id) else {
+        let Some(profile) = self.detach_server(id) else {
             return;
         };
         thread::spawn(move || {
@@ -114,7 +114,15 @@ impl Explorer {
                 log::warn!("cannot delete the secrets of {}: {err}", profile.id);
             }
         });
+    }
+
+    /// Disconnects and forgets the profile and its recents; deleting its keychain entries is up to the caller.
+    pub(super) fn detach_server(&mut self, id: &ServerId) -> Option<ServerProfile> {
+        self.remotes.connections.disconnect(id);
+        self.remotes.connections.forget(id);
+        let profile = self.remotes.book.remove(id)?;
         self.save_servers();
+        Some(profile)
     }
 
     /// Starts a connection test on a worker thread and returns a token for [`Explorer::take_test_result`].
@@ -210,6 +218,12 @@ impl Explorer {
         let Location::Remote(remote) = tab.location() else {
             return tab.title();
         };
+        if remote.kind == ProviderKind::Portable && remote.path.is_root() {
+            return crate::t("portable.device").to_owned();
+        }
+        if remote.kind == ProviderKind::Portable {
+            return tab.title();
+        }
         let name = self
             .server(&remote.server)
             .map_or_else(|| remote.server.to_string(), |p| p.name.clone());
@@ -287,6 +301,9 @@ impl Explorer {
         let Location::Remote(remote) = self.windows[w].tabs[index].location().clone() else {
             return;
         };
+        if remote.kind == ProviderKind::Portable {
+            return self.load_portable_tab(w, index, &remote.server);
+        }
         let live = self.remotes.connections.live(&remote.server).is_some();
         if intent == Intent::Passive && !live {
             return self.show_disconnected(w, index);
@@ -316,7 +333,7 @@ impl Explorer {
     }
 
     /// Lists the tab's folder through its live connection under the tab's current generation.
-    fn list_remote_tab(&mut self, tab_id: u64) {
+    pub(super) fn list_remote_tab(&mut self, tab_id: u64) {
         let Some((w, index)) = self.find_tab(tab_id) else {
             return;
         };
@@ -407,7 +424,7 @@ impl Explorer {
         });
     }
 
-    fn save_servers(&mut self) {
+    pub(super) fn save_servers(&mut self) {
         let Some(path) = self.remotes.book_path.clone() else {
             return;
         };

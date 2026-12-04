@@ -970,3 +970,6 @@ menu = "Windows"
 keep = "Immer auf diesem Gerät behalten"
 free_up = "Speicherplatz freigeben"
 pin_failed = "{name} kann nicht geändert werden: {reason}"
+
+[portable]
+device = "Smartphone oder Kamera"

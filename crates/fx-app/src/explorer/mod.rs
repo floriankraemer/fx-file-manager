@@ -15,6 +15,7 @@ mod notices;
 mod open;
 mod opener;
 mod places;
+mod portable;
 mod preload;
 mod previews;
 mod properties;

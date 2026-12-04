@@ -971,3 +971,6 @@ menu = "Windows"
 keep = "Always keep on this device"
 free_up = "Free up space"
 pin_failed = "Cannot change {name}: {reason}"
+
+[portable]
+device = "Phone or camera"

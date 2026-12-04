@@ -1070,3 +1070,6 @@ menu = "Windows"
 keep = "Завжди зберігати на цьому пристрої"
 free_up = "Звільнити місце"
 pin_failed = "Не вдалося змінити {name}: {reason}"
+
+[portable]
+device = "Телефон або камера"

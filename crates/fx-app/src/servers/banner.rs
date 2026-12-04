@@ -24,6 +24,7 @@ pub fn provider_label(kind: ProviderKind) -> &'static str {
         ProviderKind::WebDav => "WebDAV",
         ProviderKind::S3 => "S3",
         ProviderKind::GoogleDrive => "Google Drive",
+        ProviderKind::Portable => "Windows Portable Devices",
     }
 }
 

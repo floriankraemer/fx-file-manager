@@ -25,6 +25,11 @@ impl Explorer {
         let drives = places
             .iter()
             .filter(|p| p.group == crate::PlaceGroup::Devices)
+            .filter(|p| {
+                p.device
+                    .as_ref()
+                    .is_none_or(|d| d.kind != fx_core::DeviceKind::Portable)
+            })
             .map(|p| p.path.clone())
             .collect();
         self.space.set_drives(drives);

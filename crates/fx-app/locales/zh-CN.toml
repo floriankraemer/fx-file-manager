@@ -920,3 +920,6 @@ menu = "Windows"
 keep = "始终保留在此设备上"
 free_up = "释放空间"
 pin_failed = "无法更改 {name}：{reason}"
+
+[portable]
+device = "手机或相机"

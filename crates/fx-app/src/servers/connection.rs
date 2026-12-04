@@ -128,6 +128,17 @@ impl ConnectionManager {
         });
     }
 
+    /// Makes a connection that needs no dialing live, such as a portable device.
+    pub(crate) fn attach(&mut self, server: &ServerId, fs: Arc<dyn FileSystem>) {
+        let entry = self
+            .entries
+            .entry(server.clone())
+            .or_insert_with(Entry::new);
+        entry.attempt += 1;
+        entry.fs = Some(fs);
+        entry.state = ConnectionState::Live;
+    }
+
     pub(crate) fn disconnect(&mut self, server: &ServerId) {
         if let Some(entry) = self.entries.get_mut(server) {
             entry.attempt += 1;
