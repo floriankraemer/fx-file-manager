@@ -9,7 +9,7 @@ use crate::servers::{
 };
 use crate::settings::home_dir;
 use crate::tab::{LoadState, Tab};
-use fx_core::{Location, RemoteLocation, RemotePath, ServerId};
+use fx_core::{Location, ProviderKind, RemoteLocation, RemotePath, ServerId};
 use fx_remote::{Secrets, ServerConfig, ServerProfile};
 use std::io;
 use std::path::PathBuf;
@@ -40,12 +40,16 @@ impl Explorer {
             return Vec::new();
         };
         server_menu(&ServerMenuContext {
-            saved: self.remotes.book.profile(id).is_some(),
+            saved: self.is_saved_server(id),
             kind: profile.kind(),
             liveness: Liveness::from(&self.connection_state(id)),
             has_panes,
             has_last_folder: self.remotes.book.last_folder(id).is_some(),
         })
+    }
+
+    pub fn is_saved_server(&self, id: &ServerId) -> bool {
+        self.remotes.book.profile(id).is_some()
     }
 
     /// Runs what needs no dialog. Edit, other pane, a confirmed disconnect and the test result are left to the UI.
@@ -220,7 +224,7 @@ impl Explorer {
             kind: remote.kind,
             color: profile.and_then(|p| p.color.clone()),
             liveness: Liveness::from(&self.connection_state(&remote.server)),
-            saved: self.remotes.book.profile(&remote.server).is_some(),
+            saved: self.is_saved_server(&remote.server),
         })
     }
 
@@ -233,9 +237,7 @@ impl Explorer {
     }
 
     pub fn connection_banner(&self, tab: &Tab) -> Option<ConnectionBanner> {
-        let Location::Remote(remote) = tab.location() else {
-            return None;
-        };
+        let remote = served(tab)?;
         let state = self.connection_state(&remote.server);
         let name = self.server(&remote.server).map(|p| p.name.as_str());
         connection_banner(&BannerInput {
@@ -248,9 +250,7 @@ impl Explorer {
 
     /// Protocol, identity and state for the status bar; `None` for a local tab.
     pub fn remote_status(&self, tab: &Tab) -> Option<String> {
-        let Location::Remote(remote) = tab.location() else {
-            return None;
-        };
+        let remote = served(tab)?;
         let identity = self.server(&remote.server).map(profile_identity);
         Some(status_text(
             remote.kind,
@@ -281,6 +281,14 @@ impl Explorer {
 
     pub fn provider_name(&self, id: &ServerId) -> Option<&'static str> {
         Some(provider_label(self.server(id)?.kind()))
+    }
+}
+
+/// The location of a tab on a saved or session server; a portable device has no connection to report on.
+fn served(tab: &Tab) -> Option<&RemoteLocation> {
+    match tab.location() {
+        Location::Remote(remote) if remote.kind != ProviderKind::Portable => Some(remote),
+        _ => None,
     }
 }
 
