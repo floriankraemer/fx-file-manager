@@ -14,6 +14,21 @@ mod ssh_config;
 mod suggest;
 mod terminal;
 
+#[cfg(test)]
+mod banner_tests;
+#[cfg(test)]
+mod book_tests;
+#[cfg(test)]
+mod connection_tests;
+#[cfg(test)]
+mod draft_tests;
+#[cfg(test)]
+pub(crate) mod fixtures;
+#[cfg(test)]
+mod suggest_tests;
+#[cfg(test)]
+mod views_tests;
+
 pub use banner::{
     BannerInput, ConnectionBanner, connection_banner, format_age, profile_identity, provider_label,
     status_text,
