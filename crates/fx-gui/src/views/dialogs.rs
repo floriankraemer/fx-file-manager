@@ -2,6 +2,8 @@
 
 use super::compress;
 use super::connect;
+use super::disconnect;
+use super::icons::{self, Glyph};
 use super::modal::{button_row, default_focus, modal, name_field};
 #[cfg(windows)]
 use super::network_folder;
@@ -9,7 +11,9 @@ use super::search;
 use super::servers_list;
 use crate::theme;
 use eframe::egui::{self, Button, Context, RichText, Ui};
-use fx_app::{Explorer, format_size, format_time, stem_chars, t, tn, tr, validate_name};
+use fx_app::{
+    Explorer, RemoteDeletePrompt, format_size, format_time, stem_chars, t, tn, tr, validate_name,
+};
 use fx_core::{Conflict, Resolution};
 use std::path::{Path, PathBuf};
 
@@ -46,6 +50,8 @@ pub enum Dialog {
     Connect(connect::State),
     /// The saved servers.
     Servers(servers_list::State),
+    /// Disconnecting this server stops transfers or closes the connection of other tabs.
+    Disconnect(fx_core::ServerId),
     /// Searching from a filesystem root; the explorer holds the query that waits for the answer.
     SearchRoot,
     /// A paste found an existing item; only that item waits, the rest of the transfer goes on.
@@ -112,6 +118,10 @@ impl Dialog {
         Self::Servers(servers_list::State::new())
     }
 
+    pub fn disconnect(id: fx_core::ServerId) -> Self {
+        Self::Disconnect(id)
+    }
+
     pub fn edit_server(explorer: &Explorer, id: &fx_app::ServerId) -> Option<Self> {
         explorer
             .server(id)
@@ -153,6 +163,7 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, explorer: &mut Explorer) -> bool
             let outcome = servers_list::show(ctx, explorer, state);
             follow_connect(dialog, outcome)
         }
+        Dialog::Disconnect(id) => disconnect::show(ctx, explorer, id),
         Dialog::SearchRoot => search::root_notice(ctx, explorer),
         Dialog::Conflict {
             transfer,
@@ -308,21 +319,75 @@ fn apply_answer(
     }
 }
 
+/// What the delete dialog says and how its confirm button looks.
+struct DeleteLook {
+    title: String,
+    /// Shown in an error box; only when the items cannot be recovered.
+    warning: Option<String>,
+    confirm: &'static str,
+    permanent: bool,
+}
+
+fn delete_look(
+    paths: &[PathBuf],
+    permanent: bool,
+    remote: Option<RemoteDeletePrompt>,
+) -> DeleteLook {
+    if let Some(prompt) = remote {
+        return DeleteLook {
+            title: prompt.title,
+            warning: prompt.warning,
+            confirm: prompt.confirm,
+            permanent: prompt.permanent,
+        };
+    }
+    let confirm = if permanent {
+        t("button.delete_permanently")
+    } else {
+        t("button.move_to_trash")
+    };
+    DeleteLook {
+        title: delete_title(paths, permanent),
+        warning: None,
+        confirm,
+        permanent,
+    }
+}
+
 fn delete(ctx: &Context, explorer: &mut Explorer, paths: &[PathBuf], permanent: bool) -> bool {
+    let look = delete_look(paths, permanent, explorer.remote_delete_prompt(paths.len()));
     modal(ctx, "delete-dialog", |ui| {
-        let title = delete_title(paths, permanent);
-        if permanent {
-            ui.label(RichText::new(title).heading().color(theme::error()));
+        if look.permanent {
+            ui.label(RichText::new(&look.title).heading().color(theme::error()));
         } else {
-            ui.heading(title);
+            ui.heading(&look.title);
+        }
+        if let Some(warning) = &look.warning {
+            warning_box(ui, warning);
         }
         list_names(ui, paths);
         let mut close = false;
         button_row(ui, |ui| {
-            close = delete_buttons(ui, explorer, paths, permanent)
+            close = delete_buttons(ui, explorer, paths, &look, permanent)
         });
         close
     })
+}
+
+fn warning_box(ui: &mut Ui, text: &str) {
+    ui.add_space(6.0);
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, theme::error()))
+        .corner_radius(6)
+        .inner_margin(8)
+        .show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                let (icon, _) =
+                    ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                icons::glyph(ui, icon, Glyph::Warning, theme::error());
+                ui.add(egui::Label::new(text).wrap());
+            });
+        });
 }
 
 fn delete_title(paths: &[PathBuf], permanent: bool) -> String {
@@ -358,16 +423,17 @@ fn delete_buttons(
     ui: &mut Ui,
     explorer: &mut Explorer,
     paths: &[PathBuf],
+    look: &DeleteLook,
     permanent: bool,
 ) -> bool {
-    let (label, color) = if permanent {
-        (t("button.delete_permanently"), theme::error())
+    let color = if look.permanent {
+        theme::error()
     } else {
-        (t("button.move_to_trash"), theme::accent())
+        theme::accent()
     };
-    let confirm = ui.add(Button::new(RichText::new(label).color(color)));
+    let confirm = ui.add(Button::new(RichText::new(look.confirm).color(color)));
     let cancel = ui.add(Button::new(t("button.cancel")));
-    default_focus(ui, if permanent { &cancel } else { &confirm });
+    default_focus(ui, if look.permanent { &cancel } else { &confirm });
     if confirm.clicked() {
         explorer.delete_paths(paths.to_vec(), permanent);
     }

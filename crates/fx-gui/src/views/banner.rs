@@ -51,6 +51,31 @@ fn buttons(ui: &mut Ui, labels: &[&str]) -> Option<usize> {
     pressed
 }
 
+/// Shown above a remote tab whose connection is lost or not made yet. Returns whether the rows are stale.
+/// Details copies the diagnostics, Cancel leaves the navigation that did not connect, Reconnect tries again.
+pub fn connection_lost(ui: &mut Ui, explorer: &mut Explorer) -> bool {
+    let Some(lost) = explorer.connection_banner(explorer.active()) else {
+        return false;
+    };
+    let buttons = [
+        t("banner.details"),
+        t("banner.cancel"),
+        t("banner.reconnect"),
+    ];
+    let banner = Banner {
+        message: &lost.message,
+        note: &lost.note,
+        buttons: &buttons,
+    };
+    match show(ui, &banner) {
+        Some(0) => ui.ctx().copy_text(lost.diagnostics),
+        Some(1) => explorer.cancel_remote_navigation(),
+        Some(2) => explorer.reconnect_server(&lost.server),
+        _ => {}
+    }
+    true
+}
+
 /// Shown when the active folder failed to list and lies on a removable, network or phone device.
 /// Offers Reconnect where the OS has such an action for the device.
 pub fn device_unavailable(ui: &mut Ui, explorer: &mut Explorer, places: &[Place]) {

@@ -11,8 +11,8 @@ use eframe::egui::{
     self, Context, DragAndDrop, Pos2, ViewportBuilder, ViewportCommand, ViewportId,
 };
 use fx_app::{
-    Explorer, Language, LoadState, Notice, NoticeKind, Place, Settings, State, ViewMode, WindowId,
-    i18n, relabel_places,
+    Explorer, Language, LoadState, Notice, NoticeKind, Place, ServerAction, ServerFollowUp,
+    ServerId, Settings, State, ViewMode, WindowId, i18n, relabel_places,
 };
 use fx_core::Location;
 use std::collections::BTreeMap;
@@ -22,6 +22,8 @@ use views::tab_drag::{self, Dragged as DraggedPart, DraggedItem, Landing, Placed
 
 /// Where the pointer sits in a window torn off a tab: over the first tab of its strip.
 const TEAR_OFF_GRIP: egui::Vec2 = egui::vec2(100.0, 40.0);
+/// Rows of a listing that no connection backs any more.
+const STALE_OPACITY: f32 = 0.55;
 const TRANSFER_REFRESH: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// UI state of one explorer window; the first one lives in the root viewport.
@@ -85,6 +87,8 @@ pub struct App {
     instance: Option<fx_app::Primary>,
     /// A window to focus once its viewport exists, one frame after it was opened.
     focus_next: Option<WindowId>,
+    /// Connection tests started from a server menu, with the name of the server, until their result is shown.
+    server_tests: Vec<(u64, String)>,
 }
 
 /// What `theme::apply` and the translated texts depend on; a change re-applies them.
@@ -145,6 +149,7 @@ impl App {
             applied_keymap: BTreeMap::new(),
             instance,
             focus_next: None,
+            server_tests: Vec::new(),
         };
         if let Some(instance) = &app.instance {
             let ctx = cc.egui_ctx.clone();
@@ -166,6 +171,62 @@ impl App {
         let slot = &mut self.windows[index].dialog;
         if slot.is_none() {
             *slot = dialog;
+        }
+    }
+
+    /// Runs an entry of a server menu and opens the dialog it leads to.
+    fn run_server_action(&mut self, index: usize, id: &ServerId, action: ServerAction) {
+        let name = self.explorer.server(id).map(|profile| profile.name.clone());
+        match (self.explorer.run_server_action(id, action), name) {
+            (Some(ServerFollowUp::Edit(id)), _) => {
+                self.open_dialog(index, Dialog::edit_server(&self.explorer, &id));
+            }
+            (Some(ServerFollowUp::ConfirmDisconnect(id, _)), _) => {
+                self.open_dialog(index, Some(Dialog::disconnect(id)));
+            }
+            (Some(ServerFollowUp::TestStarted(token)), Some(name)) => {
+                self.server_tests.push((token, name));
+            }
+            _ => {}
+        }
+    }
+
+    /// The strips above the listing; a lost connection also dims the rows below.
+    fn banners(&mut self, ui: &mut egui::Ui) {
+        if self.explorer.search().is_some() {
+            return;
+        }
+        views::banner::device_unavailable(ui, &mut self.explorer, &self.places);
+        if views::banner::connection_lost(ui, &mut self.explorer) {
+            ui.multiply_opacity(STALE_OPACITY);
+        }
+    }
+
+    /// Opens the saved servers when the settings asked for them.
+    fn open_requested_server_list(&mut self) {
+        let asked = self
+            .settings
+            .as_mut()
+            .is_some_and(|s| s.take_manage_servers());
+        let window = self.windows.iter().position(|w| w.id == self.focused);
+        if let (true, Some(index)) = (asked, window) {
+            self.open_dialog(index, Some(Dialog::servers()));
+        }
+    }
+
+    /// Shows the result of each connection test that has finished.
+    fn show_server_tests(&mut self) {
+        let explorer = &mut self.explorer;
+        let mut shown = None;
+        self.server_tests.retain(|(token, name)| {
+            let Some(result) = explorer.take_test_result(*token) else {
+                return true;
+            };
+            shown = Some(test_notice(name, result));
+            false
+        });
+        if let Some(notice) = shown {
+            self.toast = Some(Toast::new(notice));
         }
     }
 
@@ -207,6 +268,7 @@ impl App {
             Action::EditServer(id) => {
                 self.open_dialog(index, Dialog::edit_server(&self.explorer, &id));
             }
+            Action::ServerMenu(id, action) => self.run_server_action(index, &id, action),
             Action::OpenSettings => self.open_settings(ctx, index),
             Action::NewWindow => self.new_window(ctx),
             Action::MoveGroupToNewWindow(group) => self.move_group_to_new_window(group),
@@ -509,6 +571,22 @@ fn run_on_explorer(ex: &mut Explorer, command: Command, row: usize) -> bool {
 }
 
 /// Executes the actions that only touch the explorer.
+fn test_notice(name: &str, result: fx_app::TestResult) -> Notice {
+    match result {
+        Ok(took) => Notice {
+            kind: NoticeKind::Info,
+            text: fx_app::tr(
+                "servers.test_ok",
+                &[("name", name), ("time", &fx_app::format_millis(took))],
+            ),
+        },
+        Err(error) => Notice {
+            kind: NoticeKind::Error,
+            text: fx_app::tr("servers.test_failed", &[("name", name), ("error", &error)]),
+        },
+    }
+}
+
 fn dispatch_explorer(ctx: &Context, ex: &mut Explorer, action: Action) {
     match action {
         Action::NewTabGroup => views::tabs::new_group(ctx, ex, ex.active().id()),
@@ -922,7 +1000,12 @@ impl App {
             views::tabs::show(ui, &mut self.explorer, actions);
         });
         egui::Panel::top("toolbar").show(ui, |ui| {
-            views::toolbar::show(ui, &mut self.explorer, &mut self.windows[index].path_edit);
+            views::toolbar::show(
+                ui,
+                &mut self.explorer,
+                &mut self.windows[index].path_edit,
+                actions,
+            );
         });
         views::search::bar(ui, &self.explorer, &mut self.windows[index].search, actions);
         egui::Panel::top("commands").show(ui, |ui| {
@@ -946,9 +1029,7 @@ impl App {
         let listing = egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::bg()).inner_margin(4))
             .show(ui, |ui| {
-                if self.explorer.search().is_none() {
-                    views::banner::device_unavailable(ui, &mut self.explorer, &self.places);
-                }
+                self.banners(ui);
                 if self.explorer.search().is_some() {
                     let state = &mut self.windows[index].search;
                     views::search::results(ui, &mut self.explorer, state, actions);
@@ -971,7 +1052,8 @@ impl App {
         {
             self.windows[index].dialog = None;
         }
-        if self.settings.as_ref().is_some_and(|s| !s.embedded()) && block_input(ctx) {
+        let no_dialog = self.windows[index].dialog.is_none();
+        if self.settings.as_ref().is_some_and(|s| !s.embedded()) && no_dialog && block_input(ctx) {
             views::settings::focus(ctx);
         }
         if self.focused == self.windows[index].id
@@ -1079,6 +1161,7 @@ impl eframe::App for App {
         self.explorer.set_window(self.focused);
         self.offer_conflict();
         self.apply_settings(ctx);
+        self.show_server_tests();
         if self.toast.is_none() {
             self.toast = self.explorer.take_notice().map(Toast::new);
         }
@@ -1102,6 +1185,7 @@ impl eframe::App for App {
         {
             self.settings = None;
         }
+        self.open_requested_server_list();
         if self.about && views::about::show(&ctx) {
             self.about = false;
         }

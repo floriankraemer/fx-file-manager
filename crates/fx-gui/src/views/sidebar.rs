@@ -1,5 +1,6 @@
 use super::free_space;
 use super::icons::{self, Glyph};
+use super::server_sidebar::{self, Event};
 use super::{dnd, menu};
 use crate::command::{Command, hint};
 use crate::theme;
@@ -9,7 +10,7 @@ use eframe::egui::{
     StrokeKind, Ui, pos2, vec2,
 };
 use fx_app::{Children, Explorer, Place, PlaceGroup, SpaceInfo, TreeNode, bookmark_places, t, tr};
-use fx_core::{Device, DeviceAction};
+use fx_core::{Device, DeviceAction, Location};
 use std::path::{Path, PathBuf};
 
 const INDENT: f32 = 16.0;
@@ -39,6 +40,7 @@ enum Action {
     MoveBookmark(usize, usize),
     /// Eject, unmount, disconnect or reconnect a device.
     RunDevice(Device, DeviceAction),
+    OpenServer(Event),
 }
 
 /// Which bookmark a row shows and whether its folder can be used.
@@ -150,6 +152,11 @@ fn place_groups(ui: &mut Ui, places: &[Place], walk: &mut TreeWalk<'_>) {
         } else {
             places
         };
+        if group == PlaceGroup::Servers {
+            tops.push((group, ui.cursor().top()));
+            server_group(ui, walk, &last_tops);
+            continue;
+        }
         if places.iter().all(|p| p.group != group) {
             continue;
         }
@@ -162,6 +169,19 @@ fn place_groups(ui: &mut Ui, places: &[Place], walk: &mut TreeWalk<'_>) {
         d.insert_temp(tops_key, tops);
         d.insert_temp(rows_key, rows);
     });
+}
+
+/// The Servers group is always shown, so its "+" is there to connect the first server.
+fn server_group(ui: &mut Ui, walk: &mut TreeWalk<'_>, last_tops: &[(PlaceGroup, f32)]) {
+    let heading = group_heading(ui, PlaceGroup::Servers, last_tops, walk.action);
+    if server_sidebar::add_button(ui, heading) {
+        walk.actions.push(crate::action::Action::ConnectToServer);
+    }
+    let mut event = None;
+    server_sidebar::rows(ui, walk.explorer, &mut event, walk.actions);
+    if let Some(event) = event {
+        *walk.action = Some(Action::OpenServer(event));
+    }
 }
 
 fn group_rows(ui: &mut Ui, walk: &mut TreeWalk<'_>, group: PlaceGroup, places: &[Place]) {
@@ -191,7 +211,7 @@ fn group_heading(
     group: PlaceGroup,
     tops: &[(PlaceGroup, f32)],
     action: &mut Option<Action>,
-) {
+) -> Rect {
     ui.add_space(8.0);
     let heading = RichText::new(group.title().to_uppercase())
         .small()
@@ -201,6 +221,17 @@ fn group_heading(
         .add(Label::new(heading).sense(Sense::drag()))
         .on_hover_cursor(CursorIcon::Grab);
     ui.add_space(2.0);
+    drag_heading(ui, &resp, group, tops, action);
+    resp.rect
+}
+
+fn drag_heading(
+    ui: &mut Ui,
+    resp: &Response,
+    group: PlaceGroup,
+    tops: &[(PlaceGroup, f32)],
+    action: &mut Option<Action>,
+) {
     if !resp.dragged() && !resp.drag_stopped() {
         return;
     }
@@ -256,6 +287,8 @@ fn apply(
         Action::RemoveBookmark(i) => explorer.remove_bookmark(i),
         Action::MoveBookmark(from, to) => explorer.move_bookmark(from, to),
         Action::RunDevice(device, action) => explorer.run_device_action(device, action),
+        Action::OpenServer(Event::Open(id)) => explorer.open_server(&id, false),
+        Action::OpenServer(Event::OpenRoot(root)) => explorer.navigate(Location::Remote(root)),
         Action::MoveGroup(group, target) => {
             let mut settings = explorer.settings().clone();
             settings.move_sidebar_group(group, target);

@@ -45,7 +45,7 @@ pub enum Action {
     /// Edit the saved server with this id.
     EditServer(fx_app::ServerId),
     /// An entry of a server menu; the dialogs it may need are opened by the app.
-    RunServerAction(fx_app::ServerId, fx_app::ServerAction),
+    ServerMenu(fx_app::ServerId, fx_app::ServerAction),
     OpenCommandPalette,
     OpenAbout,
     Exit,

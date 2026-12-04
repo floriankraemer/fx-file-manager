@@ -29,6 +29,7 @@ pub enum Category {
     Behavior,
     Transfers,
     Search,
+    Servers,
     Keyboard,
 }
 
@@ -47,7 +48,7 @@ const COMBO_WIDTH: f32 = 240.0;
 const BUTTON_MIN_WIDTH: f32 = 84.0;
 
 impl Category {
-    pub const ALL: [Category; 8] = [
+    pub const ALL: [Category; 9] = [
         Category::General,
         Category::Appearance,
         Category::Fonts,
@@ -55,6 +56,7 @@ impl Category {
         Category::Behavior,
         Category::Transfers,
         Category::Search,
+        Category::Servers,
         Category::Keyboard,
     ];
 
@@ -67,6 +69,7 @@ impl Category {
             Category::Behavior => t("settings.cat.behavior"),
             Category::Transfers => t("settings.cat.transfers"),
             Category::Search => t("settings.cat.search"),
+            Category::Servers => t("settings.cat.servers"),
             Category::Keyboard => t("settings.cat.keyboard"),
         }
     }
@@ -117,6 +120,8 @@ pub struct State {
     previewed: Settings,
     /// Rendered inside the main window (no native viewports available).
     embedded: bool,
+    /// The user asked for the list of saved servers.
+    manage_servers: bool,
 }
 
 impl State {
@@ -133,6 +138,7 @@ impl State {
             recording: None,
             previewed: saved.clone(),
             embedded: false,
+            manage_servers: false,
         }
     }
 
@@ -142,6 +148,11 @@ impl State {
         let folder = self.start_text.trim();
         settings.start_folder = (!folder.is_empty()).then(|| PathBuf::from(folder));
         settings
+    }
+
+    /// Whether the saved servers were asked for since the last call.
+    pub fn take_manage_servers(&mut self) -> bool {
+        std::mem::take(&mut self.manage_servers)
     }
 
     /// Whether the settings window is shown inside the main window rather than as its own.
@@ -188,6 +199,7 @@ fn page(ui: &mut Ui, st: &mut State, current_folder: String) {
         draft: &mut st.draft,
         start_text: &mut st.start_text,
         current_folder,
+        manage_servers: &mut st.manage_servers,
     };
     form(ui, &rows, &mut f, searching);
     if commands.is_empty() {

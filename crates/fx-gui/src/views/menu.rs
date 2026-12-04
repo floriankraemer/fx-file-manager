@@ -42,6 +42,12 @@ pub fn item(ui: &mut Ui, label: &str, shortcut: &str, enabled: bool) -> bool {
     item_at(ui, label, shortcut, enabled, false).clicked()
 }
 
+/// An entry for an action that cannot be undone, in the error colour.
+pub fn danger_item(ui: &mut Ui, label: &str, enabled: bool) -> bool {
+    let label = RichText::new(label).color(theme::error());
+    entry(ui, Button::new(label), enabled).clicked()
+}
+
 /// An entry that can be highlighted, returning its response so the caller can scroll to or click it.
 pub fn item_at(
     ui: &mut Ui,
