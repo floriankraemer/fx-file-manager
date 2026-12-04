@@ -64,3 +64,114 @@ fn from_file_unavailable(text: &str) -> FsError {
     }
     FsError::NotFound
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reply_codes_map_to_error_kinds() {
+        assert!(matches!(from_reply(421, " closing "), FsError::Connection(t) if t == "closing"));
+        for code in [425, 426] {
+            assert!(from_reply(code, "x").is_connection_lost());
+        }
+        for code in [430, 530, 532, 331, 332] {
+            assert!(matches!(from_reply(code, "x"), FsError::Auth(_)), "{code}");
+        }
+        for code in [500, 502, 504, 202] {
+            assert!(
+                matches!(from_reply(code, "x"), FsError::Unsupported),
+                "{code}"
+            );
+        }
+        assert!(matches!(from_reply(553, "x"), FsError::PermissionDenied));
+        assert!(matches!(from_reply(451, " oops "), FsError::Protocol(t) if t == "451 oops"));
+    }
+
+    #[test]
+    fn code_550_is_decided_by_its_text() {
+        let map = |text| from_reply(550, text);
+        assert!(matches!(map("File exists"), FsError::AlreadyExists));
+        assert!(matches!(
+            map("Directory already exists"),
+            FsError::AlreadyExists
+        ));
+        assert!(matches!(map("File does not exist"), FsError::NotFound));
+        assert!(matches!(
+            map("No such file or directory"),
+            FsError::NotFound
+        ));
+        assert!(
+            matches!(map("Directory not empty"), FsError::Protocol(t) if t == "Directory not empty")
+        );
+        assert!(matches!(
+            map("Permission denied"),
+            FsError::PermissionDenied
+        ));
+        assert!(matches!(
+            map("Delete operation not allowed"),
+            FsError::PermissionDenied
+        ));
+        assert!(matches!(map("whatever"), FsError::NotFound));
+    }
+
+    fn reply(code: u32, body: &str) -> FtpError {
+        FtpError::UnexpectedResponse(suppaftp::types::Response::new(
+            suppaftp::Status::try_from(code).unwrap(),
+            body.as_bytes().to_vec(),
+        ))
+    }
+
+    #[test]
+    fn library_errors_are_translated() {
+        assert!(matches!(
+            from_ftp(reply(550, "No such file")),
+            FsError::NotFound
+        ));
+        assert!(
+            matches!(from_ftp(FtpError::SecureError("bad".into())), FsError::Tls(t) if t == "bad")
+        );
+        assert!(matches!(
+            from_ftp(FtpError::BadResponse),
+            FsError::Protocol(_)
+        ));
+        let io = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
+        assert!(from_ftp(FtpError::ConnectionError(io)).is_connection_lost());
+    }
+
+    #[test]
+    fn a_failed_login_is_an_auth_error_whatever_the_reply() {
+        for code in [550, 553, 451] {
+            assert!(
+                matches!(login_failure(reply(code, "x")), FsError::Auth(t) if t.contains("user name or password")),
+                "{code}"
+            );
+        }
+        assert!(
+            matches!(login_failure(reply(530, "Login incorrect")), FsError::Auth(t) if t == "Login incorrect")
+        );
+    }
+
+    #[test]
+    fn a_login_over_a_dead_connection_stays_a_connection_error() {
+        let io = std::io::Error::from(std::io::ErrorKind::TimedOut);
+        assert!(login_failure(FtpError::ConnectionError(io)).is_connection_lost());
+    }
+
+    #[test]
+    fn tls_failures_never_read_as_plain_errors() {
+        let refused = tls_failure(reply(534, " no TLS "));
+        assert!(
+            matches!(&refused, FsError::Tls(t) if t == "the server refused TLS: no TLS"),
+            "{refused:?}"
+        );
+        assert!(matches!(
+            tls_failure(FtpError::BadResponse),
+            FsError::Tls(_)
+        ));
+        assert!(matches!(
+            tls_failure(FtpError::SecureError("x".into())),
+            FsError::Tls(_)
+        ));
+    }
+}

@@ -193,3 +193,167 @@ impl<T> Drop for Lease<T> {
         self.gate.release(item);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::thread;
+
+    const SHORT: Duration = Duration::from_millis(60);
+
+    fn opener(next: &AtomicU32) -> impl FnOnce() -> FsResult<u32> + '_ {
+        || Ok(next.fetch_add(1, Ordering::SeqCst))
+    }
+
+    #[test]
+    fn a_reader_and_a_writer_can_run_side_by_side() {
+        let opened = AtomicU32::new(10);
+        let gate = Gate::new(1);
+        let reader = gate.acquire(opener(&opened)).unwrap();
+        let writer = gate.acquire(opener(&opened)).unwrap();
+        assert_eq!((*reader, *writer), (1, 10));
+        assert_eq!(
+            opened.load(Ordering::SeqCst),
+            11,
+            "only the second connection was dialed"
+        );
+    }
+
+    #[test]
+    fn a_third_acquire_times_out_with_a_bounded_wait() {
+        let gate = Gate::new(1);
+        let _a = gate.acquire(|| Ok(2)).unwrap();
+        let _b = gate.acquire(|| Ok(2)).unwrap();
+        let started = Instant::now();
+        let error = gate
+            .acquire_within(SHORT, || Ok(3))
+            .err()
+            .expect("no free connection");
+        assert!(
+            matches!(&error, FsError::Io(e) if e.kind() == io::ErrorKind::TimedOut),
+            "{error:?}"
+        );
+        assert!(started.elapsed() >= SHORT);
+    }
+
+    #[test]
+    fn a_released_lease_serves_a_waiting_acquire() {
+        let gate = Gate::new(1);
+        let a = gate.acquire(|| Ok(2)).unwrap();
+        let _b = gate.acquire(|| Ok(2)).unwrap();
+        let waiter = thread::spawn({
+            let gate = Arc::clone(&gate);
+            move || {
+                gate.acquire_within(Duration::from_secs(10), || Ok(9))
+                    .map(|lease| *lease)
+            }
+        });
+        thread::sleep(SHORT);
+        drop(a);
+        assert_eq!(waiter.join().unwrap().unwrap(), 1);
+    }
+
+    #[test]
+    fn the_unbounded_acquire_also_wakes_on_release() {
+        let gate = Gate::new(1);
+        let a = gate.acquire(|| Ok(2)).unwrap();
+        let _b = gate.acquire(|| Ok(2)).unwrap();
+        let waiter = thread::spawn({
+            let gate = Arc::clone(&gate);
+            move || gate.acquire(|| Ok(9)).map(|lease| *lease)
+        });
+        thread::sleep(SHORT);
+        drop(a);
+        assert_eq!(waiter.join().unwrap().unwrap(), 1);
+    }
+
+    #[test]
+    fn a_healthy_lease_returns_its_connection_for_reuse() {
+        let opened = AtomicU32::new(10);
+        let gate = Gate::new(1);
+        drop(gate.acquire(opener(&opened)).unwrap());
+        assert_eq!(*gate.acquire(opener(&opened)).unwrap(), 1);
+        assert_eq!(opened.load(Ordering::SeqCst), 10);
+    }
+
+    #[test]
+    fn a_discarded_lease_makes_the_next_user_dial_again() {
+        let opened = AtomicU32::new(10);
+        let gate = Gate::new(1);
+        let mut lease = gate.acquire(opener(&opened)).unwrap();
+        assert!(lease.is_healthy());
+        lease.discard();
+        assert!(!lease.is_healthy());
+        drop(lease);
+        assert_eq!(*gate.acquire(opener(&opened)).unwrap(), 10);
+    }
+
+    #[test]
+    fn tracking_discards_only_after_a_lost_connection() {
+        let gate = Gate::new(1);
+        let mut lease = gate.acquire(|| Ok(2)).unwrap();
+        assert!(lease.track::<()>(Err(FsError::NotFound)).is_err());
+        assert!(lease.is_healthy());
+        assert_eq!(lease.track(Ok(5)).unwrap(), 5);
+        assert!(lease.is_healthy());
+        assert!(
+            lease
+                .track::<()>(Err(FsError::Connection("gone".into())))
+                .is_err()
+        );
+        assert!(!lease.is_healthy());
+    }
+
+    #[test]
+    fn a_failed_dial_frees_its_slot() {
+        let gate = Gate::new(1);
+        let _held = gate.acquire(|| Ok(2)).unwrap();
+        for _ in 0..3 {
+            assert!(
+                gate.acquire_within(SHORT, || Err(FsError::Connection("down".into())))
+                    .is_err()
+            );
+        }
+        assert!(
+            gate.acquire_within(SHORT, || Ok(7)).is_ok(),
+            "failed dials must not leak leases"
+        );
+    }
+
+    #[test]
+    fn take_idle_leases_every_idle_connection_once() {
+        let gate = Gate::new(1);
+        assert!(!gate.in_use());
+        let idle = gate.take_idle();
+        assert_eq!(idle.len(), 1);
+        assert!(gate.in_use());
+        assert!(gate.take_idle().is_empty());
+        drop(idle);
+        assert!(!gate.in_use());
+        assert_eq!(gate.take_idle().len(), 1);
+    }
+
+    #[test]
+    fn in_use_follows_the_leases() {
+        let gate = Gate::new(1);
+        let lease = gate.acquire(|| Ok(2)).unwrap();
+        assert!(gate.in_use());
+        drop(lease);
+        assert!(!gate.in_use());
+    }
+
+    #[test]
+    fn a_lease_gives_mutable_access_to_its_item() {
+        let gate = Gate::new(1);
+        let mut lease = gate.acquire(|| Ok(2)).unwrap();
+        *lease += 5;
+        drop(lease);
+        assert_eq!(*gate.acquire(|| Ok(0)).unwrap(), 6);
+    }
+
+    #[test]
+    fn the_pool_has_room_for_one_reader_and_one_writer() {
+        assert_eq!(SESSIONS, 2);
+    }
+}

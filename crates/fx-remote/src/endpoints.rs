@@ -74,3 +74,88 @@ fn percent_encode(text: &str) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ftp_default_port_follows_security() {
+        assert_eq!(ftp_default_port(FtpSecurity::Implicit), 990);
+        assert_eq!(ftp_default_port(FtpSecurity::Explicit), 21);
+        assert_eq!(ftp_default_port(FtpSecurity::Plain), 21);
+    }
+
+    #[test]
+    fn aws_endpoint_defaults_the_region() {
+        assert_eq!(
+            s3_endpoint(S3Preset::Aws, "", "", "").unwrap(),
+            "https://s3.us-east-1.amazonaws.com"
+        );
+        assert_eq!(
+            s3_endpoint(S3Preset::Aws, " eu-west-3 ", "", "").unwrap(),
+            "https://s3.eu-west-3.amazonaws.com"
+        );
+    }
+
+    #[test]
+    fn r2_endpoint_needs_an_account_id() {
+        assert_eq!(s3_endpoint(S3Preset::R2, "", "", ""), None);
+        assert_eq!(s3_endpoint(S3Preset::R2, "", "  ", ""), None);
+        assert_eq!(
+            s3_endpoint(S3Preset::R2, "", " abc ", "").unwrap(),
+            "https://abc.r2.cloudflarestorage.com"
+        );
+    }
+
+    #[test]
+    fn b2_endpoint_needs_a_region() {
+        assert_eq!(s3_endpoint(S3Preset::B2, "", "", ""), None);
+        assert_eq!(
+            s3_endpoint(S3Preset::B2, "us-west-002", "", "").unwrap(),
+            "https://s3.us-west-002.backblazeb2.com"
+        );
+    }
+
+    #[test]
+    fn custom_endpoints_get_a_scheme_and_lose_trailing_slashes() {
+        for preset in [S3Preset::MinIO, S3Preset::Other] {
+            assert_eq!(s3_endpoint(preset, "", "", ""), None);
+            assert_eq!(s3_endpoint(preset, "", "", "  ").as_deref(), None);
+            assert_eq!(
+                s3_endpoint(preset, "", "", "minio.lan:9000/").unwrap(),
+                "https://minio.lan:9000"
+            );
+            assert_eq!(
+                s3_endpoint(preset, "", "", "http://minio.lan:9000//").unwrap(),
+                "http://minio.lan:9000"
+            );
+        }
+    }
+
+    #[test]
+    fn nextcloud_address_is_built_from_installation_and_user() {
+        assert_eq!(
+            nextcloud_webdav_address("cloud.example.com", "me").unwrap(),
+            "https://cloud.example.com/remote.php/dav/files/me"
+        );
+        assert_eq!(
+            nextcloud_webdav_address("http://lan/nc/", " me ").unwrap(),
+            "http://lan/nc/remote.php/dav/files/me"
+        );
+    }
+
+    #[test]
+    fn nextcloud_user_is_percent_encoded() {
+        assert_eq!(
+            nextcloud_webdav_address("h", "a b@c/é~x").unwrap(),
+            "https://h/remote.php/dav/files/a%20b%40c%2F%C3%A9~x"
+        );
+    }
+
+    #[test]
+    fn nextcloud_address_needs_installation_and_user() {
+        assert_eq!(nextcloud_webdav_address("", "me"), None);
+        assert_eq!(nextcloud_webdav_address("h", "  "), None);
+    }
+}

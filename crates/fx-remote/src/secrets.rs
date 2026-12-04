@@ -113,3 +113,59 @@ pub fn load_secrets(profile: &ServerProfile) -> Result<Secrets, SecretError> {
     }
     Ok(secrets)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn values_are_stored_by_name() {
+        let secrets = Secrets::new().with("password", "pw");
+        assert_eq!(secrets.get("password"), Some("pw"));
+        assert_eq!(secrets.get("other"), None);
+    }
+
+    #[test]
+    fn later_values_replace_earlier_ones() {
+        assert_eq!(
+            Secrets::new().with("a", "1").with("a", "2").get("a"),
+            Some("2")
+        );
+    }
+
+    #[test]
+    fn entered_values_overlay_stored_ones() {
+        let stored = Secrets::new().with("password", "old").with("token", "t");
+        let merged = stored.overlaid_with(&Secrets::new().with("password", "new"));
+        assert_eq!(merged.get("password"), Some("new"));
+        assert_eq!(merged.get("token"), Some("t"));
+    }
+
+    #[test]
+    fn blank_entered_values_keep_the_stored_secret() {
+        let merged = Secrets::new()
+            .with("password", "old")
+            .overlaid_with(&Secrets::new().with("password", "").with("extra", ""));
+        assert_eq!(merged.get("password"), Some("old"));
+        assert_eq!(merged.get("extra"), None);
+    }
+
+    #[test]
+    fn blankness_ignores_empty_values() {
+        assert!(Secrets::new().is_blank());
+        assert!(Secrets::new().with("a", "").is_blank());
+        assert!(!Secrets::new().with("a", "").with("b", "x").is_blank());
+    }
+
+    #[test]
+    fn debug_output_lists_names_and_never_values() {
+        let text = format!("{:?}", Secrets::new().with("password", "hunter2"));
+        assert!(text.contains("password"));
+        assert!(!text.contains("hunter2"));
+    }
+
+    #[test]
+    fn secret_error_names_the_keychain() {
+        assert_eq!(SecretError("boom".to_owned()).to_string(), "keychain: boom");
+    }
+}

@@ -294,3 +294,336 @@ fn split_s3_host<'a>(host_labels: &[&str], path: &'a str) -> Option<(String, Str
     let (bucket, key) = path_trimmed.split_once('/').unwrap_or((path_trimmed, ""));
     (!bucket.is_empty()).then(|| (bucket.to_owned(), region, key))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn server(text: &str) -> ServerDraft {
+        match parse_pasted(text) {
+            Some(Pasted::Server(draft)) => draft,
+            other => panic!("expected a server for {text:?}, got {other:?}"),
+        }
+    }
+
+    fn ssh(host_or_alias: &str, port: Option<u16>) -> ServerConfig {
+        ServerConfig::Ssh {
+            host_or_alias: host_or_alias.to_owned(),
+            port,
+        }
+    }
+
+    fn path(text: &str) -> RemotePath {
+        RemotePath::new(text).unwrap()
+    }
+
+    #[test]
+    fn sftp_url_keeps_user_port_and_folder_and_drops_the_password() {
+        let draft = server("sftp://me:secret@example.com:2222/home/me");
+        assert_eq!(draft.config, ssh("me@example.com", Some(2222)));
+        assert_eq!(draft.name, "example.com");
+        assert_eq!(draft.starting_folder, path("/home/me"));
+        assert!(!format!("{draft:?}").contains("secret"));
+    }
+
+    #[test]
+    fn ssh_url_without_user_uses_the_bare_host() {
+        assert_eq!(server("ssh://box.local").config, ssh("box.local", None));
+    }
+
+    #[test]
+    fn user_name_is_percent_decoded() {
+        let draft = server("sftp://me%40corp@host");
+        assert_eq!(draft.config, ssh("me@corp@host", None));
+    }
+
+    #[test]
+    fn folder_is_percent_decoded() {
+        assert_eq!(
+            server("sftp://host/My%20Docs/a%2Fb").starting_folder,
+            path("/My Docs/a/b")
+        );
+    }
+
+    #[test]
+    fn bracketed_ipv6_host_keeps_its_port() {
+        let draft = server("sftp://[::1]:2200/x");
+        assert_eq!(draft.config, ssh("[::1]", Some(2200)));
+    }
+
+    #[test]
+    fn surrounding_whitespace_and_scheme_case_are_ignored() {
+        assert_eq!(server("  SFTP://host  ").config, ssh("host", None));
+    }
+
+    #[test]
+    fn ftp_schemes_pick_the_security_mode() {
+        let security = |text: &str| match server(text).config {
+            ServerConfig::Ftp { security, .. } => security,
+            other => panic!("not ftp: {other:?}"),
+        };
+        assert_eq!(security("ftp://h"), FtpSecurity::Explicit);
+        assert_eq!(security("ftpes://h"), FtpSecurity::Explicit);
+        assert_eq!(security("ftps://h"), FtpSecurity::Implicit);
+    }
+
+    #[test]
+    fn ftp_without_user_or_with_anonymous_is_anonymous() {
+        for (text, expected_user) in [("ftp://h", ""), ("ftp://anonymous@h", "anonymous")] {
+            let ServerConfig::Ftp {
+                anonymous, user, ..
+            } = server(text).config
+            else {
+                panic!("not ftp");
+            };
+            assert_eq!((anonymous, user.as_str()), (true, expected_user));
+        }
+    }
+
+    #[test]
+    fn ftp_named_user_is_not_anonymous() {
+        let draft = server("ftp://bob:pw@h:2121/pub");
+        assert_eq!(
+            draft.config,
+            ServerConfig::Ftp {
+                host: "h".to_owned(),
+                port: Some(2121),
+                security: FtpSecurity::Explicit,
+                user: "bob".to_owned(),
+                anonymous: false,
+                root: String::new(),
+            }
+        );
+        assert_eq!(draft.starting_folder, path("/pub"));
+    }
+
+    #[test]
+    fn dav_schemes_map_to_http_and_https() {
+        let address = |text: &str| match server(text).config {
+            ServerConfig::WebDav { address, .. } => address,
+            other => panic!("not webdav: {other:?}"),
+        };
+        assert_eq!(address("dav://h:8080/files/"), "http://h:8080/files");
+        assert_eq!(address("davs://h/files"), "https://h/files");
+        assert_eq!(address("http://h"), "http://h");
+        assert_eq!(address("https://h/x/y/"), "https://h/x/y");
+    }
+
+    #[test]
+    fn nextcloud_path_selects_the_nextcloud_preset() {
+        let draft = server("https://cloud.example.com/remote.php/dav/files/me");
+        let ServerConfig::WebDav { preset, .. } = draft.config else {
+            panic!("not webdav");
+        };
+        assert_eq!(preset, WebDavPreset::Nextcloud);
+    }
+
+    #[test]
+    fn webdav_user_is_kept_and_password_dropped() {
+        let draft = server("https://me:pw@h/dav");
+        let ServerConfig::WebDav {
+            user,
+            anonymous,
+            address,
+            ..
+        } = draft.config
+        else {
+            panic!("not webdav");
+        };
+        assert_eq!((user.as_str(), anonymous), ("me", false));
+        assert_eq!(address, "https://h/dav");
+    }
+
+    #[test]
+    fn webdav_without_user_is_anonymous() {
+        let ServerConfig::WebDav {
+            anonymous, preset, ..
+        } = server("https://h/dav").config
+        else {
+            panic!("not webdav");
+        };
+        assert!(anonymous);
+        assert_eq!(preset, WebDavPreset::Generic);
+    }
+
+    fn s3(text: &str) -> (S3Preset, String, String, String, String) {
+        match server(text).config {
+            ServerConfig::S3 {
+                preset,
+                bucket,
+                region,
+                account_id,
+                prefix,
+                ..
+            } => (preset, bucket, region, account_id, prefix),
+            other => panic!("not s3: {other:?}"),
+        }
+    }
+
+    fn expected(
+        preset: S3Preset,
+        bucket: &str,
+        region: &str,
+        account: &str,
+        prefix: &str,
+    ) -> (S3Preset, String, String, String, String) {
+        (
+            preset,
+            bucket.to_owned(),
+            region.to_owned(),
+            account.to_owned(),
+            prefix.to_owned(),
+        )
+    }
+
+    #[test]
+    fn s3_scheme_names_bucket_and_prefix() {
+        assert_eq!(
+            s3("s3://my-bucket/photos/2024/"),
+            expected(S3Preset::Aws, "my-bucket", "", "", "photos/2024")
+        );
+    }
+
+    #[test]
+    fn aws_virtual_hosted_url() {
+        assert_eq!(
+            s3("https://my-bucket.s3.eu-west-1.amazonaws.com/photos/"),
+            expected(S3Preset::Aws, "my-bucket", "eu-west-1", "", "photos")
+        );
+    }
+
+    #[test]
+    fn aws_virtual_hosted_url_without_region() {
+        assert_eq!(
+            s3("https://my-bucket.s3.amazonaws.com/"),
+            expected(S3Preset::Aws, "my-bucket", "", "", "")
+        );
+    }
+
+    #[test]
+    fn aws_virtual_hosted_url_keeps_dots_in_the_bucket() {
+        assert_eq!(
+            s3("https://a.b.c.s3.us-east-2.amazonaws.com/k"),
+            expected(S3Preset::Aws, "a.b.c", "us-east-2", "", "k")
+        );
+    }
+
+    #[test]
+    fn aws_path_style_url() {
+        assert_eq!(
+            s3("https://s3.eu-west-1.amazonaws.com/my-bucket/a/b"),
+            expected(S3Preset::Aws, "my-bucket", "eu-west-1", "", "a/b")
+        );
+        assert_eq!(
+            s3("https://s3.amazonaws.com/my-bucket"),
+            expected(S3Preset::Aws, "my-bucket", "", "", "")
+        );
+    }
+
+    #[test]
+    fn backblaze_url() {
+        assert_eq!(
+            s3("https://s3.us-west-002.backblazeb2.com/bkt/dir"),
+            expected(S3Preset::B2, "bkt", "us-west-002", "", "dir")
+        );
+    }
+
+    #[test]
+    fn r2_url_carries_the_account_id() {
+        assert_eq!(
+            s3("https://acct123.r2.cloudflarestorage.com/bkt/dir/x"),
+            expected(S3Preset::R2, "bkt", "", "acct123", "dir/x")
+        );
+    }
+
+    #[test]
+    fn s3_path_style_url_without_bucket_is_not_an_s3_draft() {
+        assert!(matches!(
+            server("https://s3.amazonaws.com/").config,
+            ServerConfig::WebDav { .. }
+        ));
+    }
+
+    #[test]
+    fn unc_path_is_a_network_share() {
+        assert_eq!(
+            parse_pasted(r"\\srv\share\a\b"),
+            Some(Pasted::NetworkShare(r"\\srv\share\a\b".to_owned()))
+        );
+        assert_eq!(
+            parse_pasted(r"\\srv\\share\"),
+            Some(Pasted::NetworkShare(r"\\srv\share".to_owned()))
+        );
+    }
+
+    #[test]
+    fn unc_path_without_share_is_rejected() {
+        assert_eq!(parse_pasted(r"\\srv"), None);
+        assert_eq!(parse_pasted(r"\\"), None);
+    }
+
+    #[test]
+    fn smb_url_is_a_network_share_and_drops_credentials() {
+        assert_eq!(
+            parse_pasted("smb://user:pw@nas/media/films"),
+            Some(Pasted::NetworkShare(r"\\nas\media\films".to_owned()))
+        );
+    }
+
+    #[test]
+    fn smb_url_without_share_is_rejected() {
+        assert_eq!(parse_pasted("smb://nas"), None);
+        assert_eq!(parse_pasted("smb://nas/"), None);
+    }
+
+    #[test]
+    fn unknown_scheme_plain_text_and_empty_host_are_rejected() {
+        for text in [
+            "gopher://h",
+            "just text",
+            "",
+            "sftp://",
+            "sftp://user@/x",
+            "://h",
+        ] {
+            assert_eq!(parse_pasted(text), None, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_folder_that_escapes_the_root_never_leaves_it() {
+        let draft = server("sftp://h/../../etc");
+        assert_eq!(draft.starting_folder, RemotePath::root());
+    }
+
+    #[test]
+    fn user_at_host_splits_user_host_and_port() {
+        let draft = parse_user_at_host("me@host").unwrap();
+        assert_eq!(draft.config, ssh("me@host", None));
+        assert_eq!(draft.name, "host");
+        assert_eq!(draft.starting_folder, RemotePath::root());
+        assert_eq!(
+            parse_user_at_host(" me@host:2200 ").unwrap().config,
+            ssh("me@host", Some(2200))
+        );
+        assert_eq!(
+            parse_user_at_host("me@[::1]:22").unwrap().config,
+            ssh("me@[::1]", Some(22))
+        );
+    }
+
+    #[test]
+    fn user_at_host_rejects_malformed_text() {
+        for text in [
+            "host",
+            "me@",
+            "@host",
+            "me@ho st",
+            "a/b@host",
+            "me@host/dir",
+            "me @host",
+        ] {
+            assert!(parse_user_at_host(text).is_none(), "{text:?}");
+        }
+    }
+}

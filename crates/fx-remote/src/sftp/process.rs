@@ -126,3 +126,109 @@ pub(super) async fn drain_stderr(stderr: ChildStderr) -> String {
     let _ = tokio::time::timeout(STDERR_GRACE, read).await;
     text
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dest(port: Option<u16>) -> Destination {
+        Destination {
+            user: Some("me".to_owned()),
+            host: "box".to_owned(),
+            port,
+        }
+    }
+
+    fn strings(parts: &[&str]) -> Vec<String> {
+        parts.iter().map(|part| (*part).to_owned()).collect()
+    }
+
+    #[test]
+    fn arguments_without_port_or_host_key_policy() {
+        assert_eq!(
+            ssh_args(&dest(None), false),
+            strings(&[
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=15",
+                "-o",
+                "ServerAliveInterval=15",
+                "-s",
+                "me@box",
+                "sftp"
+            ])
+        );
+    }
+
+    #[test]
+    fn arguments_with_port_and_accept_new() {
+        assert_eq!(
+            ssh_args(&dest(Some(2222)), true),
+            strings(&[
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "StrictHostKeyChecking=accept-new",
+                "-o",
+                "ConnectTimeout=15",
+                "-o",
+                "ServerAliveInterval=15",
+                "-p",
+                "2222",
+                "-s",
+                "me@box",
+                "sftp",
+            ])
+        );
+    }
+
+    #[test]
+    fn ssh_never_prompts() {
+        assert!(
+            ssh_args(&dest(None), true)
+                .windows(2)
+                .any(|pair| pair == ["-o", "BatchMode=yes"])
+        );
+    }
+
+    #[test]
+    fn unset_or_ask_policy_needs_accept_new() {
+        for dump in [
+            "",
+            "user me\nport 22\n",
+            "stricthostkeychecking ask\n",
+            "stricthostkeychecking ASK \n",
+            "a b\nstricthostkeychecking ask\nz y",
+        ] {
+            assert!(needs_accept_new(dump), "{dump:?}");
+        }
+    }
+
+    #[test]
+    fn an_explicit_policy_is_left_alone() {
+        for value in ["yes", "no", "accept-new", "off", "true"] {
+            assert!(
+                !needs_accept_new(&format!("hostname h\nstricthostkeychecking {value}\n")),
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_missing_ssh_binary_is_explained() {
+        let error = spawn_error(std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert!(
+            matches!(&error, FsError::Connection(text) if text.contains("install OpenSSH")),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn other_spawn_errors_stay_io_errors() {
+        assert!(matches!(
+            spawn_error(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+            FsError::PermissionDenied
+        ));
+    }
+}

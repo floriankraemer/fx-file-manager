@@ -59,8 +59,15 @@ fn is_folder_marker(line: &str) -> bool {
     facts.contains("type=cdir;") || facts.contains("type=pdir;")
 }
 
+/// The "total N" header many servers put before a LIST answer; the parser would take it for a file.
+fn is_total_header(line: &str) -> bool {
+    line.trim()
+        .strip_prefix("total ")
+        .is_some_and(|count| !count.is_empty() && count.trim().bytes().all(|b| b.is_ascii_digit()))
+}
+
 fn parse_line(line: &str, machine_readable: bool) -> Option<RawEntry> {
-    if machine_readable && is_folder_marker(line) {
+    if machine_readable && is_folder_marker(line) || !machine_readable && is_total_header(line) {
         return None;
     }
     let file = if machine_readable {
@@ -145,5 +152,125 @@ impl Session {
             Err(FsError::NotFound) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lines(text: &[&str]) -> Vec<String> {
+        text.iter().map(|line| (*line).to_owned()).collect()
+    }
+
+    fn names(entries: &[RawEntry]) -> Vec<&str> {
+        entries.iter().map(|entry| entry.name.as_str()).collect()
+    }
+
+    #[test]
+    fn mlsd_lists_files_and_folders_without_dot_entries() {
+        let entries = parse_listing(
+            &lines(&[
+                "type=cdir;modify=20240102030405; .",
+                "type=pdir;modify=20240102030405; ..",
+                "type=file;size=12;modify=20240102030405; a b.txt",
+                "type=dir;modify=20240102030405; sub",
+            ]),
+            true,
+        );
+        assert_eq!(names(&entries), ["a b.txt", "sub"]);
+        assert_eq!(entries[0].meta.kind, EntryKind::File);
+        assert_eq!(entries[0].meta.size, Some(12));
+        assert!(entries[0].meta.modified.is_some());
+        assert_eq!(entries[1].meta.kind, EntryKind::Dir);
+        assert_eq!(entries[1].meta.size, None);
+    }
+
+    #[test]
+    fn folder_markers_are_recognised_whatever_their_case() {
+        assert!(parse_listing(&lines(&["Type=CDir;Modify=20240102030405; ."]), true).is_empty());
+    }
+
+    #[test]
+    fn posix_listing_is_parsed() {
+        let entries = parse_listing(
+            &lines(&[
+                "-rw-r--r-- 1 user group 1234 Jan  2 12:00 file.txt",
+                "drwxr-xr-x 2 user group 4096 Jan  2  2020 dir",
+                "lrwxrwxrwx 1 user group 5 Jan  2  2020 link -> target",
+            ]),
+            false,
+        );
+        assert_eq!(names(&entries), ["file.txt", "dir", "link"]);
+        assert_eq!(entries[0].meta.size, Some(1234));
+        assert_eq!(entries[1].meta.kind, EntryKind::Dir);
+        assert_eq!(entries[2].meta.kind, EntryKind::Symlink);
+    }
+
+    #[test]
+    fn dos_listing_is_parsed() {
+        let entries = parse_listing(
+            &lines(&[
+                "01-02-24  03:04PM  1234 file.txt",
+                "01-02-24  03:04PM  <DIR> folder",
+            ]),
+            false,
+        );
+        assert_eq!(names(&entries), ["file.txt", "folder"]);
+        assert_eq!(entries[0].meta.size, Some(1234));
+        assert_eq!(entries[1].meta.kind, EntryKind::Dir);
+    }
+
+    #[test]
+    fn unparseable_lines_are_skipped() {
+        for line in ["total 12", "total 0", "  ", ""] {
+            let parsed = parse_listing(&lines(&[line]), false);
+            assert!(parsed.is_empty(), "{line:?} -> {parsed:?}");
+        }
+        assert!(parse_listing(&lines(&[""]), true).is_empty());
+    }
+
+    #[test]
+    fn names_that_cannot_be_addressed_again_are_dropped() {
+        let entries = parse_listing(
+            &lines(&[
+                "type=file;size=1; bad\u{FFFD}name",
+                "type=file;size=1; with\ttab",
+                "type=file;size=1; ok",
+            ]),
+            true,
+        );
+        assert_eq!(names(&entries), ["ok"]);
+    }
+
+    #[test]
+    fn dot_entries_in_a_posix_listing_are_dropped() {
+        let entries = parse_listing(
+            &lines(&[
+                "drwxr-xr-x 2 u g 4096 Jan  2  2020 .",
+                "drwxr-xr-x 2 u g 4096 Jan  2  2020 ..",
+                "-rw-r--r-- 1 u g 1 Jan  2  2020 x",
+            ]),
+            false,
+        );
+        assert_eq!(names(&entries), ["x"]);
+    }
+
+    #[test]
+    fn listing_marks_hidden_names_and_carries_metadata() {
+        let entries = parse_listing(
+            &lines(&[
+                "type=file;size=7;modify=20240102030405; .env",
+                "type=dir; src",
+            ]),
+            true,
+        );
+        let listing = to_listing(&entries).unwrap();
+        assert_eq!(listing.len(), 2);
+        assert!(listing.entries[0].hidden);
+        assert!(!listing.entries[1].hidden);
+        assert_eq!(listing.entries[0].size, Some(7));
+        assert_eq!(listing.entries[0].modified, entries[0].meta.modified);
+        assert_eq!(listing.name(&listing.entries[1]), "src");
     }
 }
