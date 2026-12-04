@@ -21,6 +21,8 @@ tar = { version = "0.4", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 zstd = "0.14"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "zstd"] }
+kamadak-exif = "0.6.2"
+id3 = { version = "1.17.4", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

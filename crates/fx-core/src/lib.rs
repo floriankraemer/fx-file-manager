@@ -11,6 +11,7 @@ mod search;
 mod sort;
 mod storage;
 mod sys;
+pub mod tags;
 mod volume;
 mod walk;
 mod watch;
