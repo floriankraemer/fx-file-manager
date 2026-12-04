@@ -198,9 +198,19 @@ mod tests {
 
     #[test]
     fn only_https_googleapis_hosts_get_our_token() {
-        assert!(trusted_upload_url("https://www.googleapis.com/upload/drive/v3/files?upload_id=x"));
+        assert!(trusted_upload_url(
+            "https://www.googleapis.com/upload/drive/v3/files?upload_id=x"
+        ));
         assert!(trusted_upload_url("https://upload.googleapis.com/x"));
-        for url in ["http://www.googleapis.com/x", "https://googleapis.com.evil.com/x", "https://evilgoogleapis.com/x", "https://evil.com/?h=.googleapis.com", "https://googleapis.com/x", "not a url", ""] {
+        for url in [
+            "http://www.googleapis.com/x",
+            "https://googleapis.com.evil.com/x",
+            "https://evilgoogleapis.com/x",
+            "https://evil.com/?h=.googleapis.com",
+            "https://googleapis.com/x",
+            "not a url",
+            "",
+        ] {
             assert!(!trusted_upload_url(url), "{url}");
         }
     }

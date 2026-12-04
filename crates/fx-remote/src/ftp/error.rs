@@ -53,7 +53,8 @@ pub(super) fn from_reply(code: u32, text: &str) -> FsError {
 
 fn from_file_unavailable(text: &str) -> FsError {
     let lower = text.to_ascii_lowercase();
-    if lower.contains("exist") && !lower.contains("not exist") && !lower.contains("no such") {
+    let says_taken = lower.contains("exists") || lower.contains("already");
+    if says_taken && !lower.contains("not exist") && !lower.contains("no such") {
         return FsError::AlreadyExists;
     }
     if lower.contains("not empty") {
@@ -68,56 +69,50 @@ fn from_file_unavailable(text: &str) -> FsError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::label;
+
+    fn labels(codes: &[u32]) -> Vec<&'static str> {
+        codes
+            .iter()
+            .map(|code| label(&from_reply(*code, "x")))
+            .collect()
+    }
 
     #[test]
     fn reply_codes_map_to_error_kinds() {
+        assert_eq!(labels(&[421, 425, 426]), ["connection"; 3]);
+        assert_eq!(labels(&[430, 530, 532, 331, 332]), ["auth"; 5]);
+        assert_eq!(labels(&[500, 502, 504, 202]), ["unsupported"; 4]);
+        assert_eq!(labels(&[553, 451, 200]), ["denied", "protocol", "protocol"]);
+    }
+
+    #[test]
+    fn reply_text_is_trimmed() {
         assert!(matches!(from_reply(421, " closing "), FsError::Connection(t) if t == "closing"));
-        for code in [425, 426] {
-            assert!(from_reply(code, "x").is_connection_lost());
-        }
-        for code in [430, 530, 532, 331, 332] {
-            assert!(matches!(from_reply(code, "x"), FsError::Auth(_)), "{code}");
-        }
-        for code in [500, 502, 504, 202] {
-            assert!(
-                matches!(from_reply(code, "x"), FsError::Unsupported),
-                "{code}"
-            );
-        }
-        assert!(matches!(from_reply(553, "x"), FsError::PermissionDenied));
         assert!(matches!(from_reply(451, " oops "), FsError::Protocol(t) if t == "451 oops"));
     }
 
     #[test]
     fn code_550_is_decided_by_its_text() {
-        let map = |text| from_reply(550, text);
-        assert!(matches!(map("File exists"), FsError::AlreadyExists));
-        assert!(matches!(
-            map("Directory already exists"),
-            FsError::AlreadyExists
-        ));
-        assert!(matches!(map("File does not exist"), FsError::NotFound));
-        assert!(matches!(
-            map("No such file or directory"),
-            FsError::NotFound
-        ));
-        assert!(
-            matches!(map("Directory not empty"), FsError::Protocol(t) if t == "Directory not empty")
-        );
-        assert!(matches!(
-            map("Permission denied"),
-            FsError::PermissionDenied
-        ));
-        assert!(matches!(
-            map("Delete operation not allowed"),
-            FsError::PermissionDenied
-        ));
-        assert!(matches!(map("whatever"), FsError::NotFound));
+        let cases = [
+            ("File exists", "exists"),
+            ("Directory already exists", "exists"),
+            ("File does not exist", "not_found"),
+            ("Can't check for file existence", "not_found"),
+            ("No such file or directory", "not_found"),
+            ("Directory not empty", "protocol"),
+            ("Permission denied", "denied"),
+            ("Delete operation not allowed", "denied"),
+            ("whatever", "not_found"),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(label(&from_reply(550, text)), expected, "{text}");
+        }
     }
 
     fn reply(code: u32, body: &str) -> FtpError {
         FtpError::UnexpectedResponse(suppaftp::types::Response::new(
-            suppaftp::Status::try_from(code).unwrap(),
+            suppaftp::Status::from(code),
             body.as_bytes().to_vec(),
         ))
     }

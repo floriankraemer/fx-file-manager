@@ -96,6 +96,7 @@ pub(super) fn to_io(err: FsError) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::label;
 
     #[test]
     fn the_error_code_is_read_from_the_document() {
@@ -110,51 +111,94 @@ mod tests {
         format!("<Error><Code>{code}</Code></Error>")
     }
 
+    fn status_label(status: u16, code: &str) -> &'static str {
+        label(&from_status(status, &body(code)))
+    }
+
     #[test]
     fn known_codes_win_over_the_status() {
-        for code in ["InvalidAccessKeyId", "SignatureDoesNotMatch", "ExpiredToken", "RequestTimeTooSkewed"] {
-            assert!(matches!(from_status(500, &body(code)), FsError::Auth(c) if c == code), "{code}");
+        let cases = [
+            ("InvalidAccessKeyId", "auth"),
+            ("SignatureDoesNotMatch", "auth"),
+            ("ExpiredToken", "auth"),
+            ("RequestTimeTooSkewed", "auth"),
+            ("AccessDenied", "denied"),
+            ("AllAccessDisabled", "denied"),
+            ("AccountProblem", "denied"),
+            ("NoSuchKey", "not_found"),
+            ("NotFound", "not_found"),
+            ("PreconditionFailed", "exists"),
+            ("ConditionalRequestConflict", "exists"),
+            ("NotImplemented", "unsupported"),
+            ("NoSuchBucket", "protocol"),
+        ];
+        for (code, expected) in cases {
+            assert_eq!(status_label(500, code), expected, "{code}");
         }
-        for code in ["AccessDenied", "AllAccessDisabled", "AccountProblem"] {
-            assert!(matches!(from_status(500, &body(code)), FsError::PermissionDenied), "{code}");
-        }
-        for code in ["NoSuchKey", "NotFound"] {
-            assert!(matches!(from_status(500, &body(code)), FsError::NotFound), "{code}");
-        }
-        for code in ["PreconditionFailed", "ConditionalRequestConflict"] {
-            assert!(matches!(from_status(500, &body(code)), FsError::AlreadyExists), "{code}");
-        }
-        assert!(matches!(from_status(200, &body("NotImplemented")), FsError::Unsupported));
-        assert!(matches!(from_status(404, &body("NoSuchBucket")), FsError::Protocol(t) if t.contains("bucket")));
+    }
+
+    #[test]
+    fn a_missing_bucket_is_named() {
+        assert!(
+            matches!(from_status(404, &body("NoSuchBucket")), FsError::Protocol(t) if t.contains("bucket"))
+        );
     }
 
     #[test]
     fn unknown_codes_fall_back_to_the_status() {
-        assert!(matches!(from_status(401, &body("Weird")), FsError::Auth(_)));
-        assert!(matches!(from_status(403, ""), FsError::PermissionDenied));
-        assert!(matches!(from_status(404, "not xml"), FsError::NotFound));
-        assert!(matches!(from_status(409, ""), FsError::AlreadyExists));
-        assert!(matches!(from_status(412, ""), FsError::AlreadyExists));
-        assert!(matches!(from_status(501, ""), FsError::Unsupported));
-        assert!(matches!(from_status(301, ""), FsError::Protocol(t) if t.contains("redirect")));
-        assert!(matches!(from_status(429, ""), FsError::Protocol(t) if t.contains("busy")));
-        assert!(matches!(from_status(503, ""), FsError::Protocol(t) if t.contains("busy")));
-        assert!(matches!(from_status(418, ""), FsError::Protocol(t) if t.contains("418")));
+        let cases = [
+            (401, "auth"),
+            (403, "denied"),
+            (404, "not_found"),
+            (409, "exists"),
+            (412, "exists"),
+            (501, "unsupported"),
+            (301, "protocol"),
+            (429, "protocol"),
+            (503, "protocol"),
+            (418, "protocol"),
+        ];
+        for (status, expected) in cases {
+            assert_eq!(label(&from_status(status, "not xml")), expected, "{status}");
+        }
+    }
+
+    #[test]
+    fn fallback_messages_name_the_cause() {
+        let text = |status| from_status(status, "").to_string();
+        assert!(text(301).contains("redirect"));
+        assert!(text(429).contains("busy"));
+        assert!(text(418).contains("418"));
     }
 
     #[test]
     fn transport_failures_are_classified_by_their_text() {
-        assert!(matches!(classify_transport("invalid peer certificate", false), FsError::Tls(_)));
-        assert!(matches!(classify_transport("TLS handshake eof", false), FsError::Tls(_)));
-        assert!(matches!(classify_transport("bad url", true), FsError::Protocol(_)));
+        assert!(matches!(
+            classify_transport("invalid peer certificate", false),
+            FsError::Tls(_)
+        ));
+        assert!(matches!(
+            classify_transport("TLS handshake eof", false),
+            FsError::Tls(_)
+        ));
+        assert!(matches!(
+            classify_transport("bad url", true),
+            FsError::Protocol(_)
+        ));
         assert!(classify_transport("connection refused", false).is_connection_lost());
     }
 
     #[test]
     fn io_conversion_keeps_the_kind_readers_rely_on() {
         assert_eq!(to_io(FsError::NotFound).kind(), io::ErrorKind::NotFound);
-        assert_eq!(to_io(FsError::PermissionDenied).kind(), io::ErrorKind::PermissionDenied);
-        assert_eq!(to_io(FsError::Connection("x".into())).kind(), io::ErrorKind::ConnectionReset);
+        assert_eq!(
+            to_io(FsError::PermissionDenied).kind(),
+            io::ErrorKind::PermissionDenied
+        );
+        assert_eq!(
+            to_io(FsError::Connection("x".into())).kind(),
+            io::ErrorKind::ConnectionReset
+        );
         assert_eq!(to_io(FsError::Unsupported).kind(), io::ErrorKind::Other);
     }
 }

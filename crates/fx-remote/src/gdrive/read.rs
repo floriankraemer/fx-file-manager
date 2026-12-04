@@ -152,11 +152,21 @@ mod tests {
         let range = |start, len| ByteRange { start, len };
         assert_eq!(range_header(ByteRange::FULL), None);
         assert_eq!(range_header(range(10, None)).as_deref(), Some("bytes=10-"));
-        assert_eq!(range_header(range(5, Some(3))).as_deref(), Some("bytes=5-7"));
+        assert_eq!(
+            range_header(range(5, Some(3))).as_deref(),
+            Some("bytes=5-7")
+        );
     }
 
     #[test]
     fn an_empty_range_never_underflows() {
-        assert_eq!(range_header(ByteRange { start: 0, len: Some(0) }).as_deref(), Some("bytes=0-0"));
+        assert_eq!(
+            range_header(ByteRange {
+                start: 0,
+                len: Some(0)
+            })
+            .as_deref(),
+            Some("bytes=0-0")
+        );
     }
 }

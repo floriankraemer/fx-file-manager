@@ -132,10 +132,23 @@ mod tests {
     #[test]
     fn rate_limits_and_server_trouble_are_transient() {
         for status in [429, 500, 502, 503, 504] {
-            assert!(matches!(classify(status, ""), Failure::Transient), "{status}");
+            assert!(
+                matches!(classify(status, ""), Failure::Transient),
+                "{status}"
+            );
         }
-        for reason in ["rateLimitExceeded", "userRateLimitExceeded", "sharingRateLimitExceeded"] {
-            assert!(matches!(classify(403, &body(reason, "slow down")), Failure::Transient), "{reason}");
+        for reason in [
+            "rateLimitExceeded",
+            "userRateLimitExceeded",
+            "sharingRateLimitExceeded",
+        ] {
+            assert!(
+                matches!(
+                    classify(403, &body(reason, "slow down")),
+                    Failure::Transient
+                ),
+                "{reason}"
+            );
         }
     }
 
@@ -147,16 +160,31 @@ mod tests {
 
     #[test]
     fn forbidden_depends_on_the_reason() {
-        assert!(matches!(fatal(classify(403, &body("storageQuotaExceeded", "m"))), FsError::Protocol(t) if t.contains("full")));
-        assert!(matches!(fatal(classify(403, &body("authError", "bad scope"))), FsError::Auth(t) if t == "bad scope"));
-        assert!(matches!(fatal(classify(403, &body("insufficientPermissions", "no"))), FsError::Auth(_)));
-        assert!(matches!(fatal(classify(403, &body("forbidden", "no"))), FsError::PermissionDenied));
-        assert!(matches!(fatal(classify(403, "not json")), FsError::PermissionDenied));
+        assert!(
+            matches!(fatal(classify(403, &body("storageQuotaExceeded", "m"))), FsError::Protocol(t) if t.contains("full"))
+        );
+        assert!(
+            matches!(fatal(classify(403, &body("authError", "bad scope"))), FsError::Auth(t) if t == "bad scope")
+        );
+        assert!(matches!(
+            fatal(classify(403, &body("insufficientPermissions", "no"))),
+            FsError::Auth(_)
+        ));
+        assert!(matches!(
+            fatal(classify(403, &body("forbidden", "no"))),
+            FsError::PermissionDenied
+        ));
+        assert!(matches!(
+            fatal(classify(403, "not json")),
+            FsError::PermissionDenied
+        ));
     }
 
     #[test]
     fn other_statuses_carry_the_servers_message() {
-        assert!(matches!(fatal(classify(400, &body("badRequest", "bad field"))), FsError::Protocol(t) if t == "HTTP 400: bad field"));
+        assert!(
+            matches!(fatal(classify(400, &body("badRequest", "bad field"))), FsError::Protocol(t) if t == "HTTP 400: bad field")
+        );
         assert!(matches!(fatal(classify(418, "{}")), FsError::Protocol(t) if t == "HTTP 418: "));
     }
 
@@ -169,8 +197,14 @@ mod tests {
 
     #[test]
     fn io_conversion_keeps_lost_connections_recognisable() {
-        assert_eq!(fs_to_io(FsError::Connection("x".into())).kind(), io::ErrorKind::ConnectionReset);
-        assert_eq!(fs_to_io(FsError::Io(io::Error::from(io::ErrorKind::BrokenPipe))).kind(), io::ErrorKind::BrokenPipe);
+        assert_eq!(
+            fs_to_io(FsError::Connection("x".into())).kind(),
+            io::ErrorKind::ConnectionReset
+        );
+        assert_eq!(
+            fs_to_io(FsError::Io(io::Error::from(io::ErrorKind::BrokenPipe))).kind(),
+            io::ErrorKind::BrokenPipe
+        );
         assert_eq!(fs_to_io(FsError::NotFound).kind(), io::ErrorKind::Other);
     }
 }

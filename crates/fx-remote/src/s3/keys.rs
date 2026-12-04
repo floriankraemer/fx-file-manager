@@ -113,12 +113,16 @@ mod tests {
 
     #[test]
     fn keys_outside_the_folder_are_refused() {
-        assert!(matches!(child_name("a/", "b/x"), Err(FsError::Protocol(t)) if t.contains("outside")));
+        assert!(
+            matches!(child_name("a/", "b/x"), Err(FsError::Protocol(t)) if t.contains("outside"))
+        );
     }
 
     #[test]
     fn keys_that_cannot_be_shown_as_a_name_are_refused() {
-        for key in ["a/", "a/.", "a/..", "a/x/y", "a/ta\tb", "a/./", "a/../", "a/nl\n"] {
+        for key in [
+            "a/", "a/.", "a/..", "a/x/y", "a/ta\tb", "a/./", "a/../", "a/nl\n",
+        ] {
             assert!(child_name("a/", key).is_err(), "{key:?}");
         }
     }

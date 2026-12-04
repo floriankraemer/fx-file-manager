@@ -83,13 +83,18 @@ mod tests {
     #[test]
     fn listing_carries_kind_size_and_times() {
         let items = [
-            item(r#"{"id":"1","name":"a.txt","mimeType":"text/plain","size":"7","createdTime":"2024-01-01T00:00:00Z","modifiedTime":"2024-01-02T00:00:00Z"}"#),
+            item(
+                r#"{"id":"1","name":"a.txt","mimeType":"text/plain","size":"7","createdTime":"2024-01-01T00:00:00Z","modifiedTime":"2024-01-02T00:00:00Z"}"#,
+            ),
             item(r#"{"id":"2","name":"d","mimeType":"application/vnd.google-apps.folder"}"#),
         ];
         let listing = build_listing(&items).unwrap();
         assert_eq!(listing.len(), 2);
         let file = &listing.entries[0];
-        assert_eq!((listing.name(file).to_str(), file.kind, file.size), (Some("a.txt"), EntryKind::File, Some(7)));
+        assert_eq!(
+            (listing.name(file).to_str(), file.kind, file.size),
+            (Some("a.txt"), EntryKind::File, Some(7))
+        );
         assert!(file.created.is_some() && file.modified.is_some());
         assert_eq!(listing.entries[1].kind, EntryKind::Dir);
         assert!(!file.hidden);
@@ -99,6 +104,9 @@ mod tests {
     fn stat_mirrors_the_item() {
         let it = item(r#"{"id":"1","name":"a","mimeType":"text/plain","size":"3"}"#);
         let stat = stat_of(&it);
-        assert_eq!((stat.kind, stat.size, stat.mode), (EntryKind::File, Some(3), None));
+        assert_eq!(
+            (stat.kind, stat.size, stat.mode),
+            (EntryKind::File, Some(3), None)
+        );
     }
 }

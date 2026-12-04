@@ -117,28 +117,48 @@ mod tests {
 
     #[test]
     fn a_request_with_our_state_and_a_code_yields_the_code() {
-        assert_eq!(parse_request(&head("/?state=s1&code=4%2Fabc"), "s1"), Callback::Code("4/abc".to_owned()));
+        assert_eq!(
+            parse_request(&head("/?state=s1&code=4%2Fabc"), "s1"),
+            Callback::Code("4/abc".to_owned())
+        );
     }
 
     #[test]
     fn a_refusal_is_reported() {
-        assert_eq!(parse_request(&head("/?state=s1&error=access_denied"), "s1"), Callback::Denied("access_denied".to_owned()));
+        assert_eq!(
+            parse_request(&head("/?state=s1&error=access_denied"), "s1"),
+            Callback::Denied("access_denied".to_owned())
+        );
     }
 
     #[test]
     fn a_refusal_wins_over_a_code() {
-        assert_eq!(parse_request(&head("/?state=s1&code=c&error=access_denied"), "s1"), Callback::Denied("access_denied".to_owned()));
+        assert_eq!(
+            parse_request(&head("/?state=s1&code=c&error=access_denied"), "s1"),
+            Callback::Denied("access_denied".to_owned())
+        );
     }
 
     #[test]
     fn requests_for_another_sign_in_are_ignored() {
-        assert_eq!(parse_request(&head("/?state=other&code=c"), "s1"), Callback::Ignore);
+        assert_eq!(
+            parse_request(&head("/?state=other&code=c"), "s1"),
+            Callback::Ignore
+        );
         assert_eq!(parse_request(&head("/?code=c"), "s1"), Callback::Ignore);
     }
 
     #[test]
     fn noise_is_ignored() {
-        for text in [head("/favicon.ico"), head("/?state=s1"), head("/other?state=s1&code=c"), "POST /?state=s1&code=c HTTP/1.1\r\n\r\n".to_owned(), String::new(), "GET".to_owned(), "\x00\x01".to_owned()] {
+        for text in [
+            head("/favicon.ico"),
+            head("/?state=s1"),
+            head("/other?state=s1&code=c"),
+            "POST /?state=s1&code=c HTTP/1.1\r\n\r\n".to_owned(),
+            String::new(),
+            "GET".to_owned(),
+            "\x00\x01".to_owned(),
+        ] {
             assert_eq!(parse_request(&text, "s1"), Callback::Ignore, "{text:?}");
         }
     }
@@ -157,8 +177,16 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let waiting = tokio::spawn(async move { wait_for_code(&listener, "s1").await });
-        assert!(request(port, "/favicon.ico").await.starts_with("HTTP/1.1 404"));
-        assert!(request(port, "/?state=s1&code=abc").await.starts_with("HTTP/1.1 200"));
+        assert!(
+            request(port, "/favicon.ico")
+                .await
+                .starts_with("HTTP/1.1 404")
+        );
+        assert!(
+            request(port, "/?state=s1&code=abc")
+                .await
+                .starts_with("HTTP/1.1 200")
+        );
         assert_eq!(waiting.await.unwrap().unwrap(), "abc");
     }
 

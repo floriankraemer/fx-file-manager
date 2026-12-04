@@ -72,19 +72,29 @@ mod tests {
         assert_eq!(within(|| runtime().block_on(async { 7 })), 7);
     }
 
+    async fn slow_nested() -> i32 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        42
+    }
+
     #[test]
     fn block_on_from_a_runtime_worker_does_not_deadlock() {
         let value = within(|| {
             let rt = runtime();
-            let task = rt.handle().spawn(async {
-                runtime().block_on(async {
-                    tokio::time::sleep(Duration::from_millis(20)).await;
-                    42
-                })
-            });
+            let task = rt
+                .handle()
+                .spawn(async { runtime().block_on(slow_nested()) });
             rt.block_on(task).unwrap()
         });
         assert_eq!(value, 42);
+    }
+
+    async fn echo(n: i32) -> i32 {
+        n
+    }
+
+    fn nested(n: i32) -> i32 {
+        runtime().block_on(echo(n))
     }
 
     #[test]
@@ -92,10 +102,7 @@ mod tests {
         let total = within(|| {
             let rt = runtime();
             let tasks: Vec<_> = (0..8)
-                .map(|n| {
-                    rt.handle()
-                        .spawn(async move { runtime().block_on(async move { n }) })
-                })
+                .map(|n| rt.handle().spawn(async move { nested(n) }))
                 .collect();
             tasks
                 .into_iter()

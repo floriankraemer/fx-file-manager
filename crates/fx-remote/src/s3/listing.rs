@@ -239,20 +239,35 @@ mod tests {
     }
 
     fn collected(prefixes: &[&str], objects: Vec<ListObjectsContent>) -> Collected {
-        Collected { objects, prefixes: prefixes.iter().map(|p| (*p).to_owned()).collect() }
+        Collected {
+            objects,
+            prefixes: prefixes.iter().map(|p| (*p).to_owned()).collect(),
+        }
     }
 
     fn shown(listing: &Listing) -> Vec<(String, EntryKind)> {
-        listing.entries.iter().map(|e| (listing.name(e).to_string_lossy().into_owned(), e.kind)).collect()
+        listing
+            .entries
+            .iter()
+            .map(|e| (listing.name(e).to_string_lossy().into_owned(), e.kind))
+            .collect()
     }
 
     #[test]
     fn folders_come_first_then_objects_with_metadata() {
-        let (listing, marker) = build_listing("d/", &collected(&["d/sub/"], vec![object("d/a.txt", 5), object("d/.hid", 1)])).unwrap();
+        let (listing, marker) = build_listing(
+            "d/",
+            &collected(&["d/sub/"], vec![object("d/a.txt", 5), object("d/.hid", 1)]),
+        )
+        .unwrap();
         assert!(!marker);
         assert_eq!(
             shown(&listing),
-            [("sub".into(), EntryKind::Dir), ("a.txt".into(), EntryKind::File), (".hid".into(), EntryKind::File)]
+            [
+                ("sub".into(), EntryKind::Dir),
+                ("a.txt".into(), EntryKind::File),
+                (".hid".into(), EntryKind::File)
+            ]
         );
         assert_eq!(listing.entries[1].size, Some(5));
         assert!(listing.entries[1].modified.is_some());
@@ -262,16 +277,25 @@ mod tests {
 
     #[test]
     fn an_object_named_like_a_folder_gets_the_alias() {
-        let (listing, _) = build_listing("", &collected(&["photo/"], vec![object("photo", 3), object("other", 1)])).unwrap();
+        let (listing, _) = build_listing(
+            "",
+            &collected(&["photo/"], vec![object("photo", 3), object("other", 1)]),
+        )
+        .unwrap();
         assert_eq!(
             shown(&listing),
-            [("photo".into(), EntryKind::Dir), ("photo (object)".into(), EntryKind::File), ("other".into(), EntryKind::File)]
+            [
+                ("photo".into(), EntryKind::Dir),
+                ("photo (object)".into(), EntryKind::File),
+                ("other".into(), EntryKind::File)
+            ]
         );
     }
 
     #[test]
     fn the_folder_marker_is_reported_and_not_listed() {
-        let (listing, marker) = build_listing("d/", &collected(&[], vec![object("d/", 0)])).unwrap();
+        let (listing, marker) =
+            build_listing("d/", &collected(&[], vec![object("d/", 0)])).unwrap();
         assert!(marker);
         assert!(listing.is_empty());
     }
@@ -280,10 +304,24 @@ mod tests {
     fn keys_that_cannot_be_shown_do_not_hide_the_rest() {
         let (listing, _) = build_listing(
             "d/",
-            &collected(&["d/bad\u{1}/", "d/good/"], vec![object("d/x/y", 1), object("d/tab\there", 1), object("elsewhere", 1), object("d/ok", 1)]),
+            &collected(
+                &["d/bad\u{1}/", "d/good/"],
+                vec![
+                    object("d/x/y", 1),
+                    object("d/tab\there", 1),
+                    object("elsewhere", 1),
+                    object("d/ok", 1),
+                ],
+            ),
         )
         .unwrap();
-        assert_eq!(shown(&listing), [("good".into(), EntryKind::Dir), ("ok".into(), EntryKind::File)]);
+        assert_eq!(
+            shown(&listing),
+            [
+                ("good".into(), EntryKind::Dir),
+                ("ok".into(), EntryKind::File)
+            ]
+        );
     }
 
     #[test]
@@ -292,6 +330,9 @@ mod tests {
         bare.size = None;
         bare.last_modified = Some("garbage".to_owned());
         let (listing, _) = build_listing("", &collected(&[], vec![bare])).unwrap();
-        assert_eq!((listing.entries[0].size, listing.entries[0].modified), (None, None));
+        assert_eq!(
+            (listing.entries[0].size, listing.entries[0].modified),
+            (None, None)
+        );
     }
 }

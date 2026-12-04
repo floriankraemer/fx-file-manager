@@ -104,13 +104,22 @@ mod tests {
         let range = |start, len| ByteRange { start, len };
         assert_eq!(range_header(ByteRange::FULL), None);
         assert_eq!(range_header(range(10, None)).as_deref(), Some("bytes=10-"));
-        assert_eq!(range_header(range(5, Some(3))).as_deref(), Some("bytes=5-7"));
-        assert_eq!(range_header(range(0, Some(1))).as_deref(), Some("bytes=0-0"));
+        assert_eq!(
+            range_header(range(5, Some(3))).as_deref(),
+            Some("bytes=5-7")
+        );
+        assert_eq!(
+            range_header(range(0, Some(1))).as_deref(),
+            Some("bytes=0-0")
+        );
     }
 
     #[test]
     fn a_server_that_ignores_range_makes_the_client_skip() {
-        let range = ByteRange { start: 7, len: None };
+        let range = ByteRange {
+            start: 7,
+            len: None,
+        };
         assert_eq!(bytes_to_skip(range, 206), 0);
         assert_eq!(bytes_to_skip(range, 200), 7);
     }

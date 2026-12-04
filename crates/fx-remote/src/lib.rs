@@ -17,6 +17,8 @@ mod s3;
 mod secrets;
 #[cfg(feature = "sftp")]
 mod sftp;
+#[cfg(test)]
+mod test_support;
 #[cfg(feature = "webdav")]
 mod webdav;
 

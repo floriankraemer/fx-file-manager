@@ -152,11 +152,17 @@ mod tests {
             "<DeleteResult xmlns=\"{NS}\"><Error><Key>a/b</Key><Code>AccessDenied</Code><Message>m</Message></Error><Error><Key>c</Key><Code>Other</Code><Message>m</Message></Error></DeleteResult>"
         );
         let error = failed_deletes(&answer, 5).unwrap_err();
-        assert!(matches!(&error, FsError::Protocol(t) if t == "2 of 5 objects could not be deleted, first a/b: AccessDenied"), "{error:?}");
+        assert!(
+            matches!(&error, FsError::Protocol(t) if t == "2 of 5 objects could not be deleted, first a/b: AccessDenied"),
+            "{error:?}"
+        );
     }
 
     #[test]
     fn an_unreadable_answer_is_a_protocol_error() {
-        assert!(matches!(failed_deletes("<not-xml", 1), Err(FsError::Protocol(_))));
+        assert!(matches!(
+            failed_deletes("<not-xml", 1),
+            Err(FsError::Protocol(_))
+        ));
     }
 }

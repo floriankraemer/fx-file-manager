@@ -109,3 +109,106 @@ pub(super) fn open(
     session.block(session.probe_root())?;
     Ok(session)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn secrets(secret: &str, token: &str) -> Secrets {
+        Secrets::new()
+            .with("secret_access_key", secret)
+            .with("session_token", token)
+    }
+
+    #[test]
+    fn signing_regions() {
+        assert_eq!(signing_region(S3Preset::R2, ""), "auto");
+        assert_eq!(signing_region(S3Preset::Aws, " "), "us-east-1");
+        assert_eq!(signing_region(S3Preset::MinIO, ""), "us-east-1");
+        assert_eq!(signing_region(S3Preset::R2, " eu "), "eu");
+    }
+
+    #[test]
+    fn only_plain_aws_buckets_use_virtual_hosts() {
+        assert!(matches!(
+            url_style(S3Preset::Aws, "bucket"),
+            UrlStyle::VirtualHost
+        ));
+        assert!(matches!(
+            url_style(S3Preset::Aws, "my.bucket"),
+            UrlStyle::Path
+        ));
+        for preset in [S3Preset::R2, S3Preset::B2, S3Preset::MinIO, S3Preset::Other] {
+            assert!(
+                matches!(url_style(preset, "bucket"), UrlStyle::Path),
+                "{preset:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn credentials_need_key_and_secret() {
+        assert!(matches!(
+            credentials("", false, &secrets("s", "")),
+            Err(FsError::Auth(_))
+        ));
+        assert!(matches!(
+            credentials("k", false, &secrets("", "")),
+            Err(FsError::Auth(_))
+        ));
+        assert!(credentials(" k ", false, &secrets("s", "")).is_ok());
+    }
+
+    #[test]
+    fn temporary_credentials_need_a_session_token() {
+        assert!(
+            matches!(credentials("k", true, &secrets("s", "")), Err(FsError::Auth(t)) if t.contains("token"))
+        );
+        let creds = credentials("k", true, &secrets("s", "t")).unwrap();
+        assert_eq!(creds.token(), Some("t"));
+    }
+
+    fn s3(preset: S3Preset, bucket: &str, endpoint: &str) -> ServerConfig {
+        ServerConfig::S3 {
+            preset,
+            bucket: bucket.to_owned(),
+            region: String::new(),
+            endpoint: endpoint.to_owned(),
+            account_id: String::new(),
+            access_key_id: String::new(),
+            temporary: false,
+            prefix: String::new(),
+        }
+    }
+
+    #[test]
+    fn the_bucket_is_built_from_the_preset() {
+        let bucket = bucket_of(&s3(S3Preset::Aws, " data ", "")).unwrap();
+        assert_eq!(bucket.name(), "data");
+        assert_eq!(bucket.region(), "us-east-1");
+        assert_eq!(
+            bucket.base_url().as_str(),
+            "https://data.s3.us-east-1.amazonaws.com/"
+        );
+    }
+
+    #[test]
+    fn bucket_errors_name_the_problem() {
+        assert!(
+            matches!(bucket_of(&s3(S3Preset::Aws, " ", "")), Err(FsError::Protocol(t)) if t.contains("empty"))
+        );
+        assert!(
+            matches!(bucket_of(&s3(S3Preset::R2, "b", "")), Err(FsError::Protocol(t)) if t.contains("incomplete"))
+        );
+        assert!(
+            matches!(bucket_of(&s3(S3Preset::Other, "b", "http://[::")), Err(FsError::Protocol(t)) if t.contains("valid URL"))
+        );
+        assert!(matches!(
+            bucket_of(&ServerConfig::Ssh {
+                host_or_alias: "h".into(),
+                port: None
+            }),
+            Err(FsError::Unsupported)
+        ));
+    }
+}

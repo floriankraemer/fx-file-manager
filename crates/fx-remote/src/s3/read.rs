@@ -48,7 +48,9 @@ pub(super) fn open_read(
     if range.len == Some(0) {
         return Ok(Box::new(io::empty()));
     }
-    let response = session.block(get(session, path, range))?;
+    let Some(response) = session.block(get(session, path, range))? else {
+        return Ok(Box::new(io::empty()));
+    };
     Ok(Box::new(ObjectReader {
         session: Arc::clone(session),
         response,
@@ -56,7 +58,8 @@ pub(super) fn open_read(
     }))
 }
 
-async fn get(session: &Session, path: &RemotePath, range: ByteRange) -> FsResult<Response> {
+/// `None` when the range starts at or past the end of the object, which reads as nothing.
+async fn get(session: &Session, path: &RemotePath, range: ByteRange) -> FsResult<Option<Response>> {
     let key = session.object_key(path).await?;
     let action = session.bucket.get_object(Some(&session.creds), &key);
     let mut request = session.request(&action);
@@ -65,12 +68,15 @@ async fn get(session: &Session, path: &RemotePath, range: ByteRange) -> FsResult
         request = request.header(RANGE, header);
     }
     let response = session.send(request).await?;
+    if header.is_some() && response.status().as_u16() == 416 {
+        return Ok(None);
+    }
     if header.is_some() && response.status().as_u16() != 206 {
         return Err(FsError::Protocol(
             "the server ignored the requested byte range".to_owned(),
         ));
     }
-    Ok(response)
+    Ok(Some(response))
 }
 
 #[cfg(test)]
@@ -82,6 +88,9 @@ mod tests {
         let range = |start, len| ByteRange { start, len };
         assert_eq!(range_header(ByteRange::FULL), None);
         assert_eq!(range_header(range(10, None)).as_deref(), Some("bytes=10-"));
-        assert_eq!(range_header(range(5, Some(3))).as_deref(), Some("bytes=5-7"));
+        assert_eq!(
+            range_header(range(5, Some(3))).as_deref(),
+            Some("bytes=5-7")
+        );
     }
 }

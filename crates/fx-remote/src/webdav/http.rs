@@ -198,6 +198,7 @@ fn mentions_tls(detail: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::label;
 
     fn url(text: &str) -> Url {
         Url::parse(text).unwrap()
@@ -239,17 +240,29 @@ mod tests {
 
     #[test]
     fn statuses_map_to_file_errors() {
-        let map = |code: u16| status_error(StatusCode::from_u16(code).unwrap(), None);
-        assert!(matches!(map(401), FsError::Auth(_)));
-        assert!(matches!(map(403), FsError::PermissionDenied));
-        assert!(matches!(map(423), FsError::PermissionDenied));
-        for code in [404, 409, 410] {
-            assert!(matches!(map(code), FsError::NotFound), "{code}");
+        let cases = [
+            (401, "auth"),
+            (403, "denied"),
+            (423, "denied"),
+            (404, "not_found"),
+            (409, "not_found"),
+            (410, "not_found"),
+            (412, "exists"),
+            (501, "unsupported"),
+            (507, "protocol"),
+            (500, "protocol"),
+        ];
+        for (code, expected) in cases {
+            let error = status_error(StatusCode::from_u16(code).unwrap(), None);
+            assert_eq!(label(&error), expected, "{code}");
         }
-        assert!(matches!(map(412), FsError::AlreadyExists));
-        assert!(matches!(map(501), FsError::Unsupported));
-        assert!(matches!(map(507), FsError::Protocol(t) if t.contains("no space")));
-        assert!(matches!(map(500), FsError::Protocol(t) if t.contains("HTTP 500")));
+    }
+
+    #[test]
+    fn protocol_statuses_name_the_cause() {
+        let text = |code| status_error(StatusCode::from_u16(code).unwrap(), None).to_string();
+        assert!(text(507).contains("no space"));
+        assert!(text(500).contains("HTTP 500"));
     }
 
     #[test]
