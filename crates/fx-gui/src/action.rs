@@ -42,8 +42,6 @@ pub enum Action {
     ConnectToServer,
     /// List the saved servers to edit, remove and reorder.
     ManageServers,
-    /// Edit the saved server with this id.
-    EditServer(fx_app::ServerId),
     /// An entry of a server menu; the dialogs it may need are opened by the app.
     ServerMenu(fx_app::ServerId, fx_app::ServerAction),
     OpenCommandPalette,

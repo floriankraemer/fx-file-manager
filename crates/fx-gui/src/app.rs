@@ -265,9 +265,6 @@ impl App {
             Action::ConnectNetworkFolder => self.open_dialog(index, Some(Dialog::network_folder())),
             Action::ConnectToServer => self.open_dialog(index, Some(Dialog::connect())),
             Action::ManageServers => self.open_dialog(index, Some(Dialog::servers())),
-            Action::EditServer(id) => {
-                self.open_dialog(index, Dialog::edit_server(&self.explorer, &id));
-            }
             Action::ServerMenu(id, action) => self.run_server_action(index, &id, action),
             Action::OpenSettings => self.open_settings(ctx, index),
             Action::NewWindow => self.new_window(ctx),

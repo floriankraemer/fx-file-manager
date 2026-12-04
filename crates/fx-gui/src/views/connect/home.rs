@@ -141,15 +141,18 @@ fn tiles(ui: &mut Ui) -> Option<Pick> {
     let mut pick = None;
     ui.spacing_mut().item_spacing = vec2(TILE_GAP, TILE_GAP);
     ui.horizontal_wrapped(|ui| {
-        for kind in kinds_shown {
-            if tile(ui, width, kind) {
-                pick = Some(kind.map_or(Pick::Network(None), |kind| {
-                    Pick::Form(Box::new(FormDraft::new(kind)))
-                }));
-            }
-        }
+        pick = kinds_shown
+            .into_iter()
+            .find(|kind| tile(ui, width, *kind))
+            .map(picked_tile);
     });
     pick
+}
+
+fn picked_tile(kind: Option<FormKind>) -> Pick {
+    kind.map_or(Pick::Network(None), |kind| {
+        Pick::Form(Box::new(FormDraft::new(kind)))
+    })
 }
 
 fn tile(ui: &mut Ui, width: f32, kind: Option<FormKind>) -> bool {
