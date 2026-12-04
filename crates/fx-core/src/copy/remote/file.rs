@@ -6,7 +6,6 @@ use super::route::{Route, route};
 use super::{Ctx, FileJob};
 use crate::copy::plan::Op;
 use crate::copy::progress::{ErrorOp, Progress};
-use crate::fs::RemoveMode;
 use crate::{ByteRange, FsError};
 use std::io::{self, Read, Write};
 use std::sync::atomic::Ordering;
@@ -53,10 +52,7 @@ impl Ctx<'_> {
         let Some(target) = replaces else {
             return Ok(());
         };
-        let fs = at.fs();
-        fs.remove(target.path(), RemoveMode::File)
-            .map_err(io_error)?;
-        fs.rename(at.path(), target.path()).map_err(io_error)
+        self.swap_in(&at, &target)
     }
 
     fn pump(&self, job: &FileJob, writer: &mut dyn Write) -> io::Result<()> {

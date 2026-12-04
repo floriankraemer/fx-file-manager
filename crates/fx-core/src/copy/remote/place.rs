@@ -6,7 +6,8 @@ use crate::copy::Meta;
 use crate::copy::Time;
 use crate::copy::conflict::{self, Conflict, Resolution, keep_both_name, temp_name};
 use crate::copy::plan::Op;
-use crate::fs::{FsWriter, Stat};
+use crate::copy::progress::ErrorOp;
+use crate::fs::{FsWriter, RemoveMode, Stat};
 use crate::{EntryKind, FsError, FsResult};
 use std::io;
 use std::time::SystemTime;
@@ -72,7 +73,10 @@ impl Ctx<'_> {
                 let (writer, at) = first_free(&job.dst, |at| create(at, job.meta.size))?;
                 Ok(Some(fresh(writer, &at)))
             }
-            Resolution::Overwrite => replace(job).map(Some),
+            Resolution::Overwrite => {
+                ensure_replaceable(&job.dst, job.meta.kind)?;
+                replace(job).map(Some)
+            }
         }
     }
 
@@ -133,12 +137,65 @@ impl Ctx<'_> {
     }
 }
 
+/// Replacing a folder with a file, or the reverse, would delete a whole tree or leave a half-merged one.
+fn ensure_replaceable(dst: &Endpoint, source_kind: EntryKind) -> io::Result<()> {
+    let existing = dst.fs().stat(dst.path()).map_err(io_error)?;
+    if existing.kind == source_kind {
+        return Ok(());
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "an entry of another kind is in the way",
+    ))
+}
+
 fn fresh(writer: Box<dyn FsWriter>, at: &Endpoint) -> Placed {
     Placed {
         writer,
         at: at.clone(),
         replaces: None,
     }
+}
+
+impl Ctx<'_> {
+    /// Puts the staged file in the place of `target`. The old file is moved aside first and comes back if the
+    /// swap fails, so no failure loses it; the staging name never outlives a failed swap.
+    pub(super) fn swap_in(&self, staging: &Endpoint, target: &Endpoint) -> io::Result<()> {
+        let swapped = self.swap(staging, target);
+        if swapped.is_err() {
+            self.discard(staging);
+        }
+        swapped
+    }
+
+    fn swap(&self, staging: &Endpoint, target: &Endpoint) -> io::Result<()> {
+        let fs = staging.fs();
+        let backup = target.sibling(&temp_name(target.name()))?;
+        fs.rename(target.path(), backup.path()).map_err(io_error)?;
+        if let Err(e) = fs.rename(staging.path(), target.path()) {
+            return Err(match fs.rename(backup.path(), target.path()) {
+                Ok(()) => io_error(e),
+                Err(_) => stranded(&e, &backup),
+            });
+        }
+        self.discard(&backup);
+        Ok(())
+    }
+
+    /// A leftover is reported, not failed: the copy itself is complete.
+    fn discard(&self, leftover: &Endpoint) {
+        let removed = leftover.fs().remove(leftover.path(), RemoveMode::File);
+        let Err(e) = removed else { return };
+        self.sh
+            .record(&leftover.shown(), ErrorOp::Remove, &io_error(e), true);
+    }
+}
+
+fn stranded(cause: &FsError, backup: &Endpoint) -> io::Error {
+    io::Error::other(format!(
+        "{cause}; the previous file was kept as {}",
+        backup.shown().display()
+    ))
 }
 
 /// Servers have no atomic replace: the new content is staged beside the target and swapped in by rename
