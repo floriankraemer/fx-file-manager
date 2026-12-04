@@ -225,6 +225,7 @@ pub enum Glyph {
     SortAscending,
     SortDescending,
     Copy,
+    Braces,
 }
 
 /// Paints `glyph` centered in `rect` (a 16x16 area).
@@ -298,7 +299,8 @@ pub fn glyph(ui: &Ui, rect: Rect, glyph: Glyph, color: Color32) {
         | Glyph::History
         | Glyph::SortAscending
         | Glyph::SortDescending
-        | Glyph::Copy => {
+        | Glyph::Copy
+        | Glyph::Braces => {
             paint_lucide(ui, rect, glyph, color);
         }
     }
@@ -324,6 +326,7 @@ fn lucide_svg(glyph: Glyph) -> &'static str {
         Glyph::SortAscending => include_str!("../../../../third_party/lucide/chevron-up.svg"),
         Glyph::History => include_str!("../../../../third_party/lucide/history.svg"),
         Glyph::Copy => include_str!("../../../../third_party/lucide/copy.svg"),
+        Glyph::Braces => include_str!("../../../../third_party/lucide/braces.svg"),
         _ => include_str!("../../../../third_party/lucide/refresh-cw.svg"),
     }
 }
@@ -476,6 +479,7 @@ mod tests {
             Glyph::SortAscending,
             Glyph::SortDescending,
             Glyph::Copy,
+            Glyph::Braces,
         ] {
             let svg = lucide_svg(glyph).replace("currentColor", "#fff");
             let icon = icon_theme::rasterise_svg(svg.as_bytes()).unwrap();
