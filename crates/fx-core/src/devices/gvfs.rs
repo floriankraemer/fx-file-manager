@@ -30,6 +30,9 @@ impl Entry {
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 /// The folder GVfs mounts appear in.
 pub(super) fn root() -> PathBuf {
     match std::env::var_os("XDG_RUNTIME_DIR") {

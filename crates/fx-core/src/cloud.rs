@@ -18,6 +18,9 @@ pub enum CloudPin {
     FreeUp,
 }
 
+#[cfg(test)]
+mod tests;
+
 const FILE_ATTRIBUTE_OFFLINE: u32 = 0x0000_1000;
 const FILE_ATTRIBUTE_PINNED: u32 = 0x0008_0000;
 const FILE_ATTRIBUTE_UNPINNED: u32 = 0x0010_0000;

@@ -83,6 +83,9 @@ fn octal_byte(digits: &[u8]) -> Option<u8> {
     u8::try_from(value).ok()
 }
 
+#[cfg(test)]
+mod tests;
+
 fn is_block_source(mount: &Mount) -> bool {
     let node = mount.source.starts_with("/dev/");
     let virtual_node = ["/dev/loop", "/dev/ram", "/dev/zram"]

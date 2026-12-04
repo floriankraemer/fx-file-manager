@@ -178,6 +178,53 @@ mod tests {
     }
 
     #[test]
+    fn a_device_id_that_is_not_made_by_server_id_is_rejected() {
+        let id = |text: &str| ServerId::new(text).unwrap();
+        assert_eq!(device_id(&id("abc")), None);
+        assert_eq!(device_id(&id("zz")), None);
+        assert_eq!(device_id(&id("ff")), None);
+    }
+
+    #[test]
+    fn a_device_root_is_a_portable_location_below_its_server() {
+        let location = device_location("dev");
+        assert_eq!(location.kind, ProviderKind::Portable);
+        assert!(location.path.is_root());
+        assert_eq!(device_id(&location.server).as_deref(), Some("dev"));
+        assert_eq!(
+            device_place_path("dev"),
+            PathBuf::from(location.to_string())
+        );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn opening_a_device_is_unsupported_off_windows() {
+        assert!(matches!(open(&server_id("dev")), Err(FsError::Unsupported)));
+    }
+
+    #[test]
+    fn filetime_keeps_sub_second_ticks() {
+        let epoch = FILETIME_UNIX_OFFSET_SECS * FILETIME_TICKS_PER_SEC;
+        let later = system_time_of_filetime(epoch + 5_000_000).unwrap();
+        assert_eq!(later, UNIX_EPOCH + Duration::from_millis(500));
+    }
+
+    #[test]
+    fn names_without_a_separator_are_unchanged() {
+        assert_eq!(segment_name("DCIM Camera"), "DCIM Camera");
+    }
+
+    #[test]
+    fn denied_exists_and_unknown_hresults_map_to_their_errors() {
+        let map = |code: u32| error_of_hresult(code as i32, "m".into());
+        assert!(matches!(map(0x8007_0005), FsError::PermissionDenied));
+        assert!(matches!(map(0x8007_00B7), FsError::AlreadyExists));
+        assert!(matches!(map(0x8007_0015), FsError::Connection(_)));
+        assert!(matches!(map(0x8000_4005), FsError::Protocol(_)));
+    }
+
+    #[test]
     fn hresults_map_to_errors() {
         assert!(matches!(
             error_of_hresult(0x8007_0002_u32 as i32, String::new()),

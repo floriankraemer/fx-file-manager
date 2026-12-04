@@ -133,6 +133,9 @@ fn actions_for(kind: DeviceKind, offline: bool, system_root: bool, os: Os) -> Ve
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeviceError(String);
 
