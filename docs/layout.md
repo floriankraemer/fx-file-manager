@@ -67,7 +67,32 @@ Behaviour:
 - macOS: `getattrlistbulk`.
 - `std_fs` is the portable baseline and the test oracle.
 
-## Places and drives
+## Places and devices
+
+The Devices group lists the filesystem root, fixed and removable volumes, optical drives and, on Linux, GVfs mounts such as phones.
+The Network group lists mapped drives on Windows and network file systems mounted by the OS elsewhere.
+The old `drives` name in `sidebar_order` and `hidden_sidebar_groups` of `settings.toml` still reads as `devices`.
+
+- Linux reads `/proc/self/mountinfo`.
+  It keeps block devices and removable media, and skips pseudo file systems, loop and snap mounts, system folders and extra mounts of a file system that is already listed.
+  GVfs mounts are the folders in `$XDG_RUNTIME_DIR/gvfs`, listed without opening them.
+- Windows asks each drive letter for its type and, for fixed disks, the bus type, so USB disks count as removable.
+  Mapped drives that are remembered but not connected stay listed as offline.
+- macOS lists the mounts directly below `/Volumes`.
+- Removable devices have an eject button in the sidebar.
+  The context menu of a device offers only what the OS offers for it.
+  Linux unmounts and ejects through UDisks2 on the system bus.
+  A GVfs mount is unmounted with `gio mount -u`, and Reconnect runs `gio mount` again, which makes the shared backend mount it afresh.
+  Windows removes a USB device with `CM_Request_Device_EjectW`, ejects optical media with `IOCTL_STORAGE_EJECT_MEDIA` and disconnects a mapped drive with `WNetCancelConnection2`.
+  macOS runs `diskutil eject` and `diskutil unmount`.
+- The OS runs on a worker thread.
+  When it refuses, for example because the device is busy, the notice names the reason.
+  After a success the sidebar and the free space are probed again.
+- A folder that fails to list on a removable, network or phone device shows a banner above the listing, with Reconnect where the OS offers it.
+- "Connect network folder…" in the folder background menu (Windows only) takes a UNC path or an `smb://server/share` address, an optional drive letter, and the options to reconnect at sign-in and to use other credentials.
+  It calls `WNetAddConnection2`, so Windows keeps the credentials.
+
+## WSL
 
 On Windows, installed WSL distros are listed in their own WSL sidebar group, read from the `Lxss` registry key.
 Each entry opens `\\wsl.localhost\<distro>`.
