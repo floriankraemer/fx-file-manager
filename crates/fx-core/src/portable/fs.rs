@@ -2,7 +2,8 @@
 //! bytes move through a temporary file on this machine in both directions.
 
 use super::com::{
-    Apartment, children, describe, is_folder, item_from_parsing_name, resolve, shell_error,
+    Apartment, child_names, children, describe, find_child, is_folder, item_from_parsing_name,
+    resolve, shell_error,
 };
 use crate::fs::{ByteRange, Caps, FileSystem, FsError, FsResult, FsWriter, RemoveMode, Stat};
 use crate::listing::Listing;
@@ -58,7 +59,8 @@ fn ensure_free(device: &str, path: &RemotePath) -> FsResult<()> {
 }
 
 /// Without `FOF_NOCONFIRMATION` the shell would replace an item that appeared since the check; it renames the
-/// newcomer instead, so a copy, rename or new folder never overwrites.
+/// newcomer instead, so a copy, rename or new folder never overwrites. [`perform_exclusive`] turns that silent
+/// rename into an error.
 const NEVER_OVERWRITE: FILEOPERATION_FLAGS = FILEOPERATION_FLAGS(
     FOF_SILENT.0 | FOF_NOERRORUI.0 | FOF_NOCONFIRMMKDIR.0 | FOF_RENAMEONCOLLISION.0,
 );
@@ -84,6 +86,35 @@ fn perform(op: &IFileOperation) -> FsResult<()> {
         ));
     }
     Ok(())
+}
+
+/// Runs `op`, which must create `name` in `destination`, and fails with `AlreadyExists` instead of leaving the
+/// result under another name. The shell renames on a collision (see [`NEVER_OVERWRITE`]) without saying so, so
+/// a name that appears besides `name` is the renamed result, and is removed again.
+fn perform_exclusive(destination: &IShellItem, name: &str, op: &IFileOperation) -> FsResult<()> {
+    let before = child_names(destination)?;
+    if before.contains(name) {
+        return Err(FsError::AlreadyExists);
+    }
+    perform(op)?;
+    let renamed: Vec<String> = child_names(destination)?
+        .into_iter()
+        .filter(|created| created != name && !before.contains(created))
+        .collect();
+    for stray in &renamed {
+        delete_item(&find_child(destination, stray)?)?;
+    }
+    if renamed.is_empty() {
+        return Ok(());
+    }
+    Err(FsError::AlreadyExists)
+}
+
+fn delete_item(item: &IShellItem) -> FsResult<()> {
+    let op = operation(FOF_NO_UI)?;
+    // SAFETY: plain call on a live item. Without the recycle flag the shell deletes for good.
+    unsafe { op.DeleteItem(item, None::<&IFileOperationProgressSink>) }.map_err(shell_error)?;
+    perform(&op)
 }
 
 fn check_removable(item: &IShellItem, mode: RemoveMode) -> FsResult<()> {
@@ -175,7 +206,6 @@ struct PortableWriter {
     device: String,
     parent: RemotePath,
     name: String,
-    target: RemotePath,
 }
 
 impl Write for PortableWriter {
@@ -192,7 +222,6 @@ impl FsWriter for PortableWriter {
     fn commit(mut self: Box<Self>) -> FsResult<()> {
         self.file.flush()?;
         let _apartment = Apartment::enter();
-        ensure_free(&self.device, &self.target)?;
         let destination = resolve(&self.device, &self.parent)?;
         let source = item_from_parsing_name(&self.staged.to_string_lossy())?;
         let op = operation(NEVER_OVERWRITE)?;
@@ -206,7 +235,7 @@ impl FsWriter for PortableWriter {
             )
         }
         .map_err(shell_error)?;
-        perform(&op)
+        perform_exclusive(&destination, &self.name, &op)
     }
 }
 
@@ -276,7 +305,6 @@ impl FileSystem for PortableFs {
             device: self.device.clone(),
             parent,
             name,
-            target: path.clone(),
         }))
     }
 
@@ -297,7 +325,7 @@ impl FileSystem for PortableFs {
             )
         }
         .map_err(shell_error)?;
-        perform(&op)
+        perform_exclusive(&destination, &name, &op)
     }
 
     fn rename(&self, from: &RemotePath, to: &RemotePath) -> FsResult<()> {
@@ -307,7 +335,7 @@ impl FileSystem for PortableFs {
         if parent != target_parent {
             return Err(FsError::Unsupported);
         }
-        self.ensure_free(to)?;
+        let destination = self.item(&parent)?;
         let item = self.item(from)?;
         let op = operation(NEVER_OVERWRITE)?;
         // SAFETY: plain call on a live item.
@@ -319,18 +347,14 @@ impl FileSystem for PortableFs {
             )
         }
         .map_err(shell_error)?;
-        perform(&op)
+        perform_exclusive(&destination, &name, &op)
     }
 
     fn remove(&self, path: &RemotePath, mode: RemoveMode) -> FsResult<()> {
         let _apartment = Apartment::enter();
         let item = self.item(path)?;
         check_removable(&item, mode)?;
-        let op = operation(FOF_NO_UI)?;
-        // SAFETY: plain call on a live item. Without the recycle flag the shell deletes for good.
-        unsafe { op.DeleteItem(&item, None::<&IFileOperationProgressSink>) }
-            .map_err(shell_error)?;
-        perform(&op)
+        delete_item(&item)
     }
 
     fn keep_alive(&self) -> FsResult<()> {

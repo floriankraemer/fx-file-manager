@@ -5,6 +5,7 @@ use super::{error_of_hresult, is_portable_parsing_name, segment_name, system_tim
 use crate::fs::{FsError, FsResult};
 use crate::listing::EntryKind;
 use crate::remote_path::RemotePath;
+use std::collections::HashSet;
 use std::time::SystemTime;
 use windows::Win32::Storage::EnhancedStorage::{PKEY_DateModified, PKEY_Size};
 use windows::Win32::System::Com::{
@@ -92,6 +93,18 @@ fn kind_of(item: &IShellItem) -> EntryKind {
     EntryKind::File
 }
 
+pub(super) fn child_names(folder: &IShellItem) -> FsResult<HashSet<String>> {
+    children(folder)?
+        .iter()
+        .map(|child| {
+            Ok(segment_name(&display_name(
+                child,
+                SIGDN_PARENTRELATIVEEDITING,
+            )?))
+        })
+        .collect()
+}
+
 pub(super) fn is_folder(item: &IShellItem) -> bool {
     kind_of(item) == EntryKind::Dir
 }
@@ -122,7 +135,7 @@ pub(super) fn describe(item: &IShellItem) -> FsResult<ItemInfo> {
     })
 }
 
-fn find_child(folder: &IShellItem, name: &str) -> FsResult<IShellItem> {
+pub(super) fn find_child(folder: &IShellItem, name: &str) -> FsResult<IShellItem> {
     for child in children(folder)? {
         let child_name = segment_name(&display_name(&child, SIGDN_PARENTRELATIVEEDITING)?);
         if child_name == name {
