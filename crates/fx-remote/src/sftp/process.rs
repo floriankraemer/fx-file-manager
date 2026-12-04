@@ -19,17 +19,16 @@ pub(super) struct SshProcess {
     pub stderr: ChildStderr,
 }
 
-/// Unknown hosts are remembered, a changed key is refused, and `ssh` never prompts.
+/// `ssh` never prompts. `accept_new` lets it remember unknown hosts; see [`needs_accept_new`].
 /// `Destination::parse` already rejected anything `ssh` could take for an option.
-pub(super) fn ssh_args(destination: &Destination) -> Vec<String> {
-    let mut args: Vec<String> = [
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "StrictHostKeyChecking=accept-new",
-    ]
-    .map(str::to_owned)
-    .to_vec();
+pub(super) fn ssh_args(destination: &Destination, accept_new: bool) -> Vec<String> {
+    let mut args: Vec<String> = ["-o", "BatchMode=yes"].map(str::to_owned).to_vec();
+    if accept_new {
+        args.extend([
+            "-o".to_owned(),
+            "StrictHostKeyChecking=accept-new".to_owned(),
+        ]);
+    }
     args.extend([
         "-o".to_owned(),
         format!("ConnectTimeout={CONNECT_TIMEOUT_SECS}"),
@@ -50,16 +49,14 @@ pub(super) fn ssh_args(destination: &Destination) -> Vec<String> {
 }
 
 /// Must run inside the Tokio runtime. The child is killed when `SshProcess::child` is dropped.
-pub(super) fn spawn(destination: &Destination) -> FsResult<SshProcess> {
-    let mut command = Command::new("ssh");
+pub(super) fn spawn(destination: &Destination, accept_new: bool) -> FsResult<SshProcess> {
+    let mut command = ssh_command();
     command
-        .args(ssh_args(destination))
+        .args(ssh_args(destination, accept_new))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW);
     let mut child = command.spawn().map_err(spawn_error)?;
     let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let (Some(stdin), Some(stdout), Some(stderr)) = pipes else {
@@ -71,6 +68,44 @@ pub(super) fn spawn(destination: &Destination) -> FsResult<SshProcess> {
         stdout,
         stderr,
     })
+}
+
+/// BatchMode cannot answer the "unknown host" question, so under the default `ask` the connection
+/// would just fail. Only then is the host remembered automatically; an explicit setting in the
+/// user's ssh configuration (`yes`, `no`, `accept-new`, ...) always wins. A changed key is refused either way.
+pub(super) fn needs_accept_new(config_dump: &str) -> bool {
+    let value = config_dump
+        .lines()
+        .find_map(|line| line.strip_prefix("stricthostkeychecking "));
+    value.is_none_or(|value| value.trim().eq_ignore_ascii_case("ask"))
+}
+
+/// Asks `ssh -G` for the effective configuration of `destination`. When that is unavailable
+/// the default policy applies.
+pub(super) async fn effective_accept_new(destination: &Destination) -> bool {
+    let mut command = ssh_command();
+    command.arg("-G");
+    if let Some(port) = destination.port {
+        command.args(["-p".to_owned(), port.to_string()]);
+    }
+    command.args(["--".to_owned(), destination.ssh_argument()]);
+    command.stdin(Stdio::null()).stderr(Stdio::null());
+    let Ok(output) = command.output().await else {
+        return true;
+    };
+    needs_accept_new(&String::from_utf8_lossy(&output.stdout))
+}
+
+#[cfg(windows)]
+fn ssh_command() -> Command {
+    let mut command = Command::new("ssh");
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
+#[cfg(not(windows))]
+fn ssh_command() -> Command {
+    Command::new("ssh")
 }
 
 #[cfg(windows)]

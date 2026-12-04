@@ -4,6 +4,8 @@ use fx_core::FsError;
 use openssh_sftp_client::Error as SftpError;
 use openssh_sftp_client::error::SftpErrorKind;
 
+const HOST_KEY_UNKNOWN: &str = "the server's host key is not known and your ssh configuration \
+     asks to confirm it first; run ssh once from a terminal to accept it";
 const HOST_KEY_CHANGED: &str = "the server's host key changed and ssh refused the connection; \
      if the change is expected, remove the old entry from ~/.ssh/known_hosts";
 
@@ -39,8 +41,11 @@ fn map_status(kind: SftpErrorKind, message: String) -> FsError {
 pub(super) fn classify_ssh_text(text: &str) -> FsError {
     let lower = text.to_ascii_lowercase();
     let has = |needle: &str| lower.contains(needle);
-    if has("host identification has changed") || has("host key verification failed") {
+    if has("host identification has changed") || has("offending") {
         return FsError::Auth(HOST_KEY_CHANGED.to_owned());
+    }
+    if has("host key verification failed") {
+        return FsError::Auth(HOST_KEY_UNKNOWN.to_owned());
     }
     if has("permission denied") || has("too many authentication failures") {
         return FsError::Auth(text.trim().to_owned());

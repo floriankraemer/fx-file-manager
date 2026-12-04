@@ -2,7 +2,7 @@
 
 use super::error::{classify_ssh_text, map_sftp};
 use super::fs::SftpFs;
-use super::process::{SshProcess, drain_stderr, spawn};
+use super::process::{SshProcess, drain_stderr, effective_accept_new, spawn};
 use super::target::Destination;
 use crate::profile::{ServerConfig, ServerProfile};
 use crate::runtime::RemoteRuntime;
@@ -41,7 +41,7 @@ async fn establish(destination: &Destination) -> FsResult<(Sftp, PathBuf)> {
         stdin,
         stdout,
         stderr,
-    } = spawn(destination)?;
+    } = spawn(destination, effective_accept_new(destination).await)?;
     // The session owns the child: dropping the last handle to the session kills `ssh`.
     let keep_child = SftpAuxiliaryData::Boxed(Box::new(Mutex::new(child)));
     let session = Sftp::new_with_auxiliary(stdin, stdout, SftpOptions::new(), keep_child).await;
