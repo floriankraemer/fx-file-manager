@@ -3,6 +3,31 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - 2026-12-05
+
+### Added
+
+- Remote file systems: SFTP, FTP/FTPS, WebDAV, S3 and Google Drive open as tabs, with a Connect to Server dialog, saved servers and copy and move between local and remote folders (#97).
+  The `fx` console app lists and walks saved servers by location URL.
+- A Devices view in the sidebar with free space bars, and eject, unmount or disconnect per device (#97).
+  Windows also shows cloud placeholder status with pin actions, and browses portable devices.
+- Bulk rename (F2 on two or more items) with a rule chain, EXIF and ID3 tokens, presets and a live preview (#96).
+- Tab tear-off: drop a tab outside every window, or use "Move to new window", to open it in a window of its own (#94).
+- Separate settings for the sidebar free space bar and its value (#98).
+
+### Changed
+
+- fx now runs as a single instance by default, so tabs can move between windows (#94).
+  Use `--multi-instance` for one independent launch, or set `single_instance = false`.
+- The Connect dialog is a closable window with drop-downs for connection types and SSH config hosts (#98).
+- The user guide has pictures of bulk rename, the Connect dialog, saved servers, archives, the tab menu and every settings page.
+- Release binaries are smaller and start faster: symbols are stripped and the glow renderer replaces wgpu (#98).
+
+### Fixed
+
+- The rule cards of the bulk rename window wrapped one letter per line, and its headings had no spacing.
+- The Keyboard settings picture showed the Servers page.
+
 ## [0.15.0] - 2026-12-02
 
 ### Added
