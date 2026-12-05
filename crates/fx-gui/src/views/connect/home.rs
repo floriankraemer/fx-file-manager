@@ -1,19 +1,16 @@
-//! The first screen of the Connect dialog: the connection types, and a search over saved servers, SSH hosts and URLs.
+//! The first screen of the Connect dialog: a drop-down of connection types and of SSH hosts, and a search over saved servers, SSH hosts and URLs.
 
 use super::kinds;
+use super::select::{self, Entry};
 use crate::theme;
-use crate::views::icons::{self, Glyph};
+use crate::views::icons::Glyph;
+use crate::views::modal::button_row;
 use eframe::egui::{
-    Frame, Id, Key, Label, Modifiers, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke,
-    TextEdit, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+    Id, Key, Modifiers, Response, RichText, Role, ScrollArea, Sense, TextEdit, Ui, WidgetInfo, vec2,
 };
 use fx_app::{ConnectRow, ConnectRowKind, ConnectTarget, Explorer, FormDraft, FormKind, t, tr};
 
-const TILE_HEIGHT: f32 = 52.0;
-const TILE_GAP: f32 = 8.0;
-const ROW_HEIGHT: f32 = 40.0;
-const ROW_PAD: f32 = 8.0;
-const ICON: f32 = 16.0;
+const ROW_HEIGHT: f32 = select::ROW_HEIGHT;
 const LIST_HEIGHT: f32 = 220.0;
 
 const TYPES: [FormKind; 5] = [
@@ -22,20 +19,6 @@ const TYPES: [FormKind; 5] = [
     FormKind::GoogleDrive,
     FormKind::WebDav,
     FormKind::S3,
-];
-
-const KEY_HINTS: [(&[&str], &str); 5] = [
-    (
-        &["connect.key.up", "connect.key.down"],
-        "connect.keys.navigate",
-    ),
-    (&["connect.key.enter"], "connect.keys.connect"),
-    (
-        &["connect.key.ctrl", "connect.key.enter"],
-        "connect.keys.new_tab",
-    ),
-    (&["connect.key.delete"], "connect.keys.remove"),
-    (&["connect.key.escape"], "connect.keys.close"),
 ];
 
 pub struct Home {
@@ -80,20 +63,31 @@ fn search_id() -> Id {
 
 pub fn show(ui: &mut Ui, explorer: &mut Explorer, home: &mut Home) -> Pick {
     let keys = take_keys(ui, home.query.is_empty());
-    let rows = rows(explorer, &home.query);
+    let (hosts, rows): (Vec<_>, Vec<_>) = rows(explorer, &home.query)
+        .into_iter()
+        .partition(|row| row.kind == ConnectRowKind::SshHost);
     home.selected = home.selected.min(rows.len().saturating_sub(1));
     move_selection(home, &keys, rows.len());
     ui.label(RichText::new(t("connect.new_connection")).color(theme::dim()));
-    if let Some(pick) = tiles(ui) {
+    if let Some(pick) = type_picker(ui) {
         return pick;
+    }
+    if !hosts.is_empty() {
+        ui.add_space(8.0);
+        ui.label(RichText::new(t("connect.group.ssh")).color(theme::dim()));
+        if let Some(pick) = ssh_picker(ui, explorer, &hosts) {
+            return pick;
+        }
     }
     ui.add_space(8.0);
     ui.label(RichText::new(t("connect.open_server")).color(theme::dim()));
     search(ui, home);
     let clicked = list(ui, explorer, home, &rows);
-    ui.add_space(8.0);
-    key_hints(ui);
-    decide(explorer, home, &rows, &keys, clicked)
+    let pick = decide(explorer, home, &rows, &keys, clicked);
+    if close_button(ui) {
+        return Pick::Close;
+    }
+    pick
 }
 
 fn rows(explorer: &mut Explorer, query: &str) -> Vec<ConnectRow> {
@@ -132,82 +126,53 @@ fn move_selection(home: &mut Home, keys: &Keys, len: usize) {
     }
 }
 
-fn tiles(ui: &mut Ui) -> Option<Pick> {
-    let mut kinds_shown: Vec<Option<FormKind>> = TYPES.into_iter().map(Some).collect();
+fn type_kinds() -> Vec<Option<FormKind>> {
+    let mut kinds: Vec<Option<FormKind>> = TYPES.into_iter().map(Some).collect();
     if cfg!(windows) {
-        kinds_shown.push(None);
+        kinds.push(None);
     }
-    let width = (ui.available_width() - 2.0 * TILE_GAP) / 3.0;
-    let mut pick = None;
-    ui.spacing_mut().item_spacing = vec2(TILE_GAP, TILE_GAP);
-    ui.horizontal_wrapped(|ui| {
-        pick = kinds_shown
-            .into_iter()
-            .find(|kind| tile(ui, width, *kind))
-            .map(picked_tile);
-    });
-    pick
+    kinds
 }
 
-fn picked_tile(kind: Option<FormKind>) -> Pick {
+fn type_entry(kind: Option<FormKind>) -> Entry<'static> {
+    match kind {
+        Some(kind) => Entry {
+            glyph: kinds::glyph(kind),
+            title: kinds::title(kind),
+            detail: kinds::subtitle(kind),
+        },
+        None => Entry {
+            glyph: Glyph::Network,
+            title: t("connect.kind.smb"),
+            detail: t("connect.kind.smb_sub"),
+        },
+    }
+}
+
+fn type_picker(ui: &mut Ui) -> Option<Pick> {
+    let kinds = type_kinds();
+    let entries: Vec<Entry> = kinds.iter().copied().map(type_entry).collect();
+    let index = select::dropdown(ui, t("connect.choose_type"), &entries)?;
+    Some(picked_type(kinds[index]))
+}
+
+fn picked_type(kind: Option<FormKind>) -> Pick {
     kind.map_or(Pick::Network(None), |kind| {
         Pick::Form(Box::new(FormDraft::new(kind)))
     })
 }
 
-fn tile(ui: &mut Ui, width: f32, kind: Option<FormKind>) -> bool {
-    let (title, subtitle, glyph) = match kind {
-        Some(kind) => (
-            kinds::title(kind),
-            kinds::subtitle(kind),
-            kinds::glyph(kind),
-        ),
-        None => (
-            t("connect.kind.smb"),
-            t("connect.kind.smb_sub"),
-            Glyph::Network,
-        ),
-    };
-    let (rect, response) = ui.allocate_exact_size(vec2(width, TILE_HEIGHT), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, title));
-    let fill = if response.hovered() || response.has_focus() {
-        theme::panel_hi()
-    } else {
-        theme::bg()
-    };
-    ui.painter().rect(
-        rect,
-        6,
-        fill,
-        Stroke::new(1.0, theme::border()),
-        eframe::egui::StrokeKind::Inside,
-    );
-    paint_entry(ui, rect, glyph, title, subtitle, false);
-    response.clicked()
-}
-
-/// An icon on the left, a title and a dim second line.
-fn paint_entry(ui: &mut Ui, rect: Rect, glyph: Glyph, title: &str, detail: &str, selected: bool) {
-    let icon = Rect::from_center_size(
-        pos2(rect.left() + ROW_PAD + ICON / 2.0, rect.center().y),
-        vec2(ICON, ICON),
-    );
-    let ink = if selected {
-        theme::selection_text()
-    } else {
-        theme::text()
-    };
-    icons::glyph(ui, icon, glyph, ink);
-    let text = Rect::from_min_max(
-        pos2(icon.right() + 10.0, rect.top() + 4.0),
-        pos2(rect.right() - ROW_PAD, rect.bottom() - 4.0),
-    );
-    ui.scope_builder(UiBuilder::new().max_rect(text), |ui| {
-        ui.spacing_mut().item_spacing.y = 0.0;
-        ui.add(Label::new(RichText::new(title).color(ink)).truncate());
-        let dim = if selected { ink } else { theme::dim() };
-        ui.add(Label::new(RichText::new(detail).small().color(dim)).truncate());
-    });
+fn ssh_picker(ui: &mut Ui, explorer: &mut Explorer, hosts: &[ConnectRow]) -> Option<Pick> {
+    let entries: Vec<Entry> = hosts
+        .iter()
+        .map(|host| Entry {
+            glyph: Glyph::Terminal,
+            title: &host.title,
+            detail: &host.detail,
+        })
+        .collect();
+    let index = select::dropdown(ui, t("connect.choose_ssh"), &entries)?;
+    Some(activate(explorer, &hosts[index], false))
 }
 
 fn search(ui: &mut Ui, home: &mut Home) {
@@ -291,30 +256,13 @@ fn result_row(ui: &mut Ui, explorer: &Explorer, row: &ConnectRow, selected: bool
     let glyph = explorer
         .connect_row_kind(row)
         .map_or(Glyph::Network, kinds::glyph);
-    paint_entry(ui, rect, glyph, &title, &row.detail, selected);
+    let entry = Entry {
+        glyph,
+        title: &title,
+        detail: &row.detail,
+    };
+    select::paint_entry(ui, rect, &entry, selected);
     response
-}
-
-fn key_hints(ui: &mut Ui) {
-    ui.horizontal_wrapped(|ui| {
-        for (keys, action) in KEY_HINTS {
-            for key in keys {
-                key_chip(ui, t(key));
-            }
-            ui.label(RichText::new(t(action)).small().color(theme::dim()));
-            ui.add_space(6.0);
-        }
-    });
-}
-
-fn key_chip(ui: &mut Ui, text: &str) {
-    Frame::new()
-        .stroke(Stroke::new(1.0, theme::border()))
-        .corner_radius(3)
-        .inner_margin(vec2(4.0, 0.0))
-        .show(ui, |ui| {
-            ui.label(RichText::new(text).small().monospace().color(theme::dim()));
-        });
 }
 
 /// What the keys or a click on a row ask for.
@@ -340,6 +288,12 @@ fn decide(
             .map_or(Pick::Stay, |row| activate(explorer, row, keys.new_tab));
     }
     Pick::Stay
+}
+
+fn close_button(ui: &mut Ui) -> bool {
+    let mut closed = false;
+    button_row(ui, |ui| closed = ui.button(t("button.close")).clicked());
+    closed
 }
 
 fn forget_recent(explorer: &mut Explorer, row: Option<&ConnectRow>) {

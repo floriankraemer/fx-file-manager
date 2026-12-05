@@ -6,14 +6,16 @@ mod gdrive;
 mod home;
 mod kinds;
 mod s3;
+mod select;
 mod ssh;
 mod webdav;
 mod widgets;
 
-use crate::views::modal::modal_sized;
-use eframe::egui::{Context, Ui};
+use crate::views::CONTENT_PADDING;
+use crate::views::modal::fit_width;
+use eframe::egui::{Align2, Context, Frame, Id, Key, Popup, Ui, Vec2, Window};
 use form::Form;
-use fx_app::{Explorer, FormDraft, ServerProfile};
+use fx_app::{Explorer, FormDraft, ServerProfile, t};
 use home::{Home, Pick};
 
 pub use widgets::primary;
@@ -100,11 +102,21 @@ impl State {
 /// Draws the dialog.
 pub fn show(ctx: &Context, explorer: &mut Explorer, state: &mut State) -> Outcome {
     let mut outcome = Outcome::Open;
-    let closed = modal_sized(ctx, "connect-dialog", WIDTH, |ui| {
-        outcome = state.content(ui, explorer);
-        !matches!(outcome, Outcome::Open)
-    });
-    if closed && matches!(outcome, Outcome::Open) {
+    let mut open = true;
+    let frame = Frame::window(&ctx.global_style()).inner_margin(CONTENT_PADDING);
+    Window::new(t("connect.command_title"))
+        .id(Id::unique("connect-dialog"))
+        .open(&mut open)
+        .frame(frame)
+        .resizable(false)
+        .collapsible(false)
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ctx, |ui| {
+            ui.set_width(fit_width(WIDTH, ctx.content_rect().width()));
+            outcome = state.content(ui, explorer);
+        });
+    let escaped = ctx.input(|i| i.key_pressed(Key::Escape)) && !Popup::is_any_open(ctx);
+    if (!open || escaped) && matches!(outcome, Outcome::Open) {
         outcome = Outcome::Close;
     }
     if matches!(outcome, Outcome::Close) {

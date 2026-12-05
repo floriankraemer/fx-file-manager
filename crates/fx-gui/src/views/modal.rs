@@ -28,7 +28,7 @@ pub fn modal_sized(
 }
 
 /// Narrower than asked in a narrow window, keeping a margin around the padded frame.
-fn fit_width(width: f32, window: f32) -> f32 {
+pub(super) fn fit_width(width: f32, window: f32) -> f32 {
     width.min(window - 4.0 * f32::from(CONTENT_PADDING))
 }
 
