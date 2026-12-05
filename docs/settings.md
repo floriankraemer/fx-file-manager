@@ -36,8 +36,9 @@ See [translating](translating.md) for how to fix or add a translation.
 
 ## Sidebar
 
-- `show_free_space` (default `true`): show a capacity bar and the free space on local and removable devices.
-  Off, no device is measured at all.
+- `show_free_space` (default `true`): show the free space at the right edge of local and removable devices.
+- `show_free_space_bar` (default `true`): show a capacity bar under local and removable devices.
+  With both off, no device is measured at all.
   Network drives, phones and servers are never measured, see [Devices and network](devices.md#free-space).
 - `sidebar_order` (default `["places", "bookmarks", "servers", "devices", "network", "wsl"]`): top-to-bottom order of the sidebar groups.
   Groups missing from the list are added at the end.

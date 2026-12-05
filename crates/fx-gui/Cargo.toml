@@ -11,7 +11,9 @@ rust-version.workspace = true
 [dependencies]
 arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
 log = "0.4"
-eframe = "0.37.0"
+# OpenGL (glow) instead of the default wgpu: a fraction of the code size and no slow GPU adapter
+# enumeration at startup. Otherwise eframe's defaults (wgpu and the web-only screen reader dropped).
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wayland", "x11"] }
 egui = "0.37.0"
 egui_extras = "0.37.0"
 fontdb = "0.23"
@@ -26,6 +28,8 @@ clipboard-win = "5.4"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+# eframe without default features leaves winit's own defaults off; Linux needs them (X11/Wayland backends).
+winit = "0.30"
 x11rb = "0.13.2"
 clipboard-rs = { version = "0.3.5", default-features = false }
 

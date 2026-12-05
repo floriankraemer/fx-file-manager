@@ -52,6 +52,7 @@ enum Step {
     Save,
     SaveAndConnect,
     Cancel,
+    Back,
     Remove,
     SignIn,
     CancelSignIn,
@@ -158,6 +159,7 @@ impl Form {
                 return self.finish(opened);
             }
             Step::Cancel => return Outcome::Close,
+            Step::Back => return Outcome::Back,
             Step::Remove => return self.remove(explorer),
             Step::SignIn => self.start_sign_in(explorer),
             Step::CancelSignIn => self.cancel_sign_in(explorer),
@@ -232,9 +234,7 @@ pub fn show(ui: &mut Ui, explorer: &mut Explorer, form: &mut Form) -> Outcome {
     if !matches!(polled, Outcome::Open) {
         return polled;
     }
-    if header(ui, form) {
-        return Outcome::Back;
-    }
+    header(ui, form);
     let drive_click = scrolling(ui, |ui| body(ui, form));
     let step = drive_click.or_else(|| footer(ui, form));
     let step = step.or_else(|| submit_step(ui, form));
@@ -263,35 +263,19 @@ fn submit_step(ui: &Ui, form: &Form) -> Option<Step> {
     }
 }
 
-/// Returns true when "back" was clicked.
-fn header(ui: &mut Ui, form: &Form) -> bool {
-    let back = !form.editing() && back_link(ui);
-    let title = if let Some(id) = &form.draft.editing {
-        let _ = id;
-        tr(
+fn header(ui: &mut Ui, form: &Form) {
+    let title = match &form.draft.editing {
+        Some(_) => tr(
             "connect.title_edit",
             &[("name", &form.draft.display_name())],
-        )
-    } else {
-        tr(
+        ),
+        None => tr(
             "connect.title_new",
             &[("kind", kinds::title(form.draft.kind))],
-        )
+        ),
     };
     ui.heading(title);
     ui.add_space(8.0);
-    back
-}
-
-fn back_link(ui: &mut Ui) -> bool {
-    ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(vec2(ICON, ICON), Sense::hover());
-        icons::glyph(ui, rect, Glyph::Back, theme::dim());
-        let link =
-            Button::new(RichText::new(t("connect.back")).color(theme::accent())).frame(false);
-        ui.add(link).clicked()
-    })
-    .inner
 }
 
 fn body(ui: &mut Ui, form: &mut Form) -> Option<Step> {
@@ -359,7 +343,7 @@ fn footer(ui: &mut Ui, form: &Form) -> Option<Step> {
         step = buttons(ui, form);
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             if editing {
-                step = step.or(remove_link(ui, form));
+                step = step.or(remove_button(ui, form));
             } else {
                 show_status(ui, &status);
             }
@@ -377,7 +361,7 @@ fn buttons(ui: &mut Ui, form: &Form) -> Option<Step> {
         }
     };
     match (form.is_drive(), form.editing()) {
-        (true, false) => add(ui, Button::new(t("button.cancel")), Step::Cancel),
+        (true, false) => add(ui, Button::new(t("connect.back")), Step::Back),
         (true, true) | (false, true) => {
             add(ui, primary(t("button.save")), Step::Save);
             add(ui, Button::new(t("button.cancel")), Step::Cancel);
@@ -393,19 +377,20 @@ fn buttons(ui: &mut Ui, form: &Form) -> Option<Step> {
             );
             add(ui, Button::new(t("button.save")), Step::Save);
             add(ui, Button::new(t("connect.test")), Step::Test);
+            add(ui, Button::new(t("connect.back")), Step::Back);
         }
     }
     step
 }
 
-fn remove_link(ui: &mut Ui, form: &Form) -> Option<Step> {
+fn remove_button(ui: &mut Ui, form: &Form) -> Option<Step> {
     let key = if form.is_drive() {
         "connect.remove_and_sign_out"
     } else {
         "connect.remove"
     };
-    let link = Button::new(RichText::new(t(key)).color(theme::error())).frame(false);
-    ui.add(link).clicked().then_some(Step::Remove)
+    let button = Button::new(RichText::new(t(key)).color(theme::error()));
+    ui.add(button).clicked().then_some(Step::Remove)
 }
 
 fn show_status(ui: &mut Ui, status: &Status) {

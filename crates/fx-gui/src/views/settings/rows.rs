@@ -153,6 +153,15 @@ pub(super) const ROWS: &[Row] = &[
     Row {
         category: Category::Appearance,
         group: "settings.group.sidebar",
+        label: "settings.show_free_space_bar",
+        kind: Kind::Check,
+        show: |ui, f, l| {
+            ui.checkbox(&mut f.draft.show_free_space_bar, l);
+        },
+    },
+    Row {
+        category: Category::Appearance,
+        group: "settings.group.sidebar",
         label: "settings.show_free_space",
         kind: Kind::Check,
         show: |ui, f, l| {

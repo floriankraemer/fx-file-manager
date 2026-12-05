@@ -701,8 +701,10 @@ fn the_free_space_of_a_drive_is_hidden_and_forgotten_with_the_setting() {
         }),
     );
     rig.ex.settings.show_free_space = true;
+    rig.ex.settings.show_free_space_bar = true;
     assert_eq!(rig.ex.free_space(&drive).map(|s| s.free), Some(40));
     rig.ex.settings.show_free_space = false;
+    rig.ex.settings.show_free_space_bar = false;
     assert!(rig.ex.free_space(&drive).is_none());
     rig.ex.apply_free_space_setting(true);
     assert!(rig.ex.space.get(&drive).is_none());
@@ -713,6 +715,7 @@ fn nothing_is_probed_while_the_setting_is_off() {
     let mut rig = rig(Caps::LOCAL);
     let drive = rig.dir.path().to_path_buf();
     rig.ex.settings.show_free_space = false;
+    rig.ex.settings.show_free_space_bar = false;
     rig.ex.space.set_drives(vec![drive.clone()]);
     rig.ex.refresh_free_space();
     std::thread::sleep(Duration::from_millis(100));

@@ -6,16 +6,16 @@ use fx_core::SpaceInfo;
 use std::path::{Path, PathBuf};
 
 impl Explorer {
-    /// Free space of the sidebar drive `drive`. `None` for a drive that is not measured, and always when the setting is off.
+    /// Free space of the sidebar drive `drive`. `None` for a drive that is not measured, and always when neither the bar nor the value is shown.
     pub fn free_space(&self, drive: &Path) -> Option<SpaceInfo> {
-        if !self.settings.show_free_space {
+        if !self.settings.measures_free_space() {
             return None;
         }
         self.space.get(drive)
     }
 
     /// Measures every sidebar drive again, at most once per drive every 5 seconds. The GUI calls it when a window gains focus.
-    /// Does nothing when `show_free_space` is off.
+    /// Does nothing when neither the bar nor the value is shown.
     pub fn refresh_free_space(&mut self) {
         let drives = self.space.drives().to_vec();
         self.probe_free_space(&drives);
@@ -56,7 +56,7 @@ impl Explorer {
     }
 
     pub(super) fn probe_free_space(&mut self, drives: &[PathBuf]) {
-        if !self.settings.show_free_space {
+        if !self.settings.measures_free_space() {
             return;
         }
         self.space.probe(drives, &self.wake);

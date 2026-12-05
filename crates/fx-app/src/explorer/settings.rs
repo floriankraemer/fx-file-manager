@@ -29,7 +29,8 @@ impl Explorer {
             }
         }
         self.session_dirty |= settings.restore_session != self.settings.restore_session;
-        let free_space_changed = settings.show_free_space != self.settings.show_free_space;
+        let free_space_changed =
+            settings.measures_free_space() != self.settings.measures_free_space();
         let preload_changed = settings.preload_subfolders != self.settings.preload_subfolders;
         self.settings = settings;
         self.apply_free_space_setting(free_space_changed);
