@@ -40,5 +40,7 @@ file Projects/engine/Cargo.toml 1K "2026-11-02 09:00"
 file .config/fx/.keep 0 "2026-11-01 00:00"
 mkdir -p "$home/Desktop"
 
+cp "$(dirname "$0")/website-backup.zip" "$home/Downloads/website-backup.zip"
+
 # Directory times last, after their contents stopped changing them.
 find "$home" -mindepth 1 -type d -exec touch -d "2026-11-10 12:00" {} +

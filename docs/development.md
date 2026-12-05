@@ -134,5 +134,6 @@ Bump `version` in the workspace `Cargo.toml`, commit, then tag `vX.Y.Z`.
 
 `make screenshots` retakes the pictures of [Features](features.md) into `docs/images/features/`.
 It builds the release GUI in Docker and drives it with `xdotool` under Xvfb, in a container whose home folder and drives are made up, so nothing from your machine appears.
+`docker buildx build --build-arg SECTIONS="bulk_rename settings" …` retakes only those sections of `capture.sh`.
 `scripts/screenshots/capture.sh` clicks at fixed coordinates, so check the pictures after a layout change.
 

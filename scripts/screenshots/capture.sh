@@ -26,6 +26,7 @@ start() {
 	find "$HOME" -mindepth 1 -delete
 	"$here/fixtures.sh" "$HOME"
 	cp "$here/state.toml" "$HOME/.config/fx/state.toml"
+	cp "$here/servers.toml" "$HOME/.config/fx/servers.toml"
 	printf '%s\n' 'restore_session = false' "$@" \
 		>"$HOME/.config/fx/settings.toml"
 	fx-gui "$dir" >/tmp/fx.log 2>&1 &
@@ -71,6 +72,41 @@ browsing() {
 	click 18 210
 	pause
 	shot sidebar 240x520+0+130
+	start "$HOME"
+	shot sidebar-servers 240x340+0+380
+}
+
+network() {
+	start "$HOME"
+	click 217 394
+	pause 1
+	shot connect-dialog
+	start "$HOME"
+	key ctrl+t
+	click 45 49 3
+	shot tab-menu 420x240+0+30
+}
+
+archives() {
+	start "$HOME/Downloads"
+	xdotool mousemove 330 215 click --repeat 2 --delay 80 1
+	pause 1
+	shot archive-browse 1200x330+0+0
+}
+
+bulk_rename() {
+	start "$HOME/Pictures/Holiday" \
+		'[[bulk_rename.last.steps]]' 'enabled = true' \
+		'[bulk_rename.last.steps.rule]' 'type = "insert"' 'text = "Holiday-"' 'at = "start"' \
+		'[[bulk_rename.last.steps]]' 'enabled = true' \
+		'[bulk_rename.last.steps.rule]' 'type = "number"' 'mode = "end"' 'start = 1' 'step = 1' 'digits = 3' 'separator = "_"' \
+		'[[bulk_rename.last.steps]]' 'enabled = true' \
+		'[bulk_rename.last.steps.rule]' 'type = "extension_case"' 'mode = "upper"'
+	click 330 170
+	key ctrl+a
+	key F2
+	pause 1.5
+	shot bulk-rename
 }
 
 listing() {
@@ -197,7 +233,7 @@ unreadable_folders() {
 }
 
 settings() {
-	local names=(general appearance fonts listing behavior copy-and-move search keyboard)
+	local names=(general appearance fonts listing behavior copy-and-move search servers keyboard)
 	local i
 	start "$HOME"
 	key ctrl+comma
@@ -261,6 +297,6 @@ Xvfb :99 -screen 0 1600x1000x24 >/tmp/x.log 2>&1 &
 xpid=$!
 trap 'stop; kill $xpid 2>/dev/null || true' EXIT
 pause 1
-for section in ${SECTIONS:-browsing listing menus file_operations searching settings properties appearance}; do
+for section in ${SECTIONS:-browsing network archives bulk_rename listing menus file_operations searching settings properties appearance}; do
 	"$section"
 done

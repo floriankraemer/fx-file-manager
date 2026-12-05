@@ -17,6 +17,8 @@ Phones and cameras on Windows use the `wpd://` scheme and need no saved server, 
 
 ## Connecting
 
+![Connect to server dialog](images/features/connect-dialog.png)
+
 Open the Connect to Server dialog with Ctrl+Shift+S, with File > Connect to Server…, or with "Connect to server…" in the Servers group of the sidebar.
 The command id is `connect_to_server` in the `[keymap]` table, see [Settings](settings.md#keyboard).
 
@@ -58,6 +60,8 @@ A password in the address is dropped.
 | `smb://server/share`, `\\server\share` | An SMB share, opened as a Windows network folder |
 
 ## Saved servers
+
+![Servers group of the sidebar](images/features/sidebar-servers.png)
 
 A saved server is a profile in `servers.toml`, in the configuration folder next to `settings.toml` (`$XDG_CONFIG_HOME/fx`, `~/.config/fx`, `%APPDATA%\fx` or the macOS equivalent).
 The sidebar lists saved servers in the Servers group, in the order of the file.

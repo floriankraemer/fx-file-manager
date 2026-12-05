@@ -93,7 +93,8 @@ COPY --from=linux-build /out/fx-gui /usr/local/bin/
 COPY scripts/screenshots /shots
 RUN useradd -m demo && mkdir -p /mnt/backup /mnt/media /out && chown demo /out
 USER demo
-RUN HOME=/home/demo /shots/capture.sh /out
+ARG SECTIONS=
+RUN HOME=/home/demo SECTIONS="$SECTIONS" /shots/capture.sh /out
 
 FROM scratch AS screenshots
 COPY --from=screenshots-run /out/ /

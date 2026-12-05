@@ -1,0 +1,29 @@
+[[server]]
+id = "prod-api"
+name = "Production API"
+starting_folder = "/srv"
+
+[server.config]
+kind = "ssh"
+host_or_alias = "deploy@prod.example.com"
+
+[[server]]
+id = "media-archive"
+name = "Media archive"
+starting_folder = "/"
+
+[server.config]
+kind = "s3"
+preset = "aws"
+bucket = "media-archive"
+region = "eu-central-1"
+access_key_id = "AKIAEXAMPLE"
+
+[[server]]
+id = "nas"
+name = "Home NAS"
+starting_folder = "/volume1"
+
+[server.config]
+kind = "ssh"
+host_or_alias = "admin@nas.local"
