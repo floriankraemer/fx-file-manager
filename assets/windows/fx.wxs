@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Built by wixl (msitools) in build.yml. @VERSION@ is numeric X.Y.Z, as MSI requires. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="fx File Manager" Language="1033" Version="@VERSION@"
+           Manufacturer="Florian Krämer" UpgradeCode="02986823-5a8e-4c38-9df0-0848c5038300">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of fx is already installed." />
+    <Media Id="1" Cabinet="fx.cab" EmbedCab="yes" />
+    <Icon Id="fx.ico" SourceFile="assets/icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="fx.ico" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="fx" />
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+    </Directory>
+
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="GuiExe" Guid="89c2400a-e686-401d-a286-82f02287d893" Win64="yes">
+        <File Id="FxGuiExe" Name="fx-gui.exe" Source="dist/windows/fx-gui.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CliExe" Guid="768c82b4-02fd-46a4-add4-f94b180df5c5" Win64="yes">
+        <File Id="FxExe" Name="fx.exe" Source="dist/windows/fx.exe" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut" Guid="2b5b09c6-751e-4d72-8368-34280bf96062" Win64="yes">
+        <Shortcut Id="FxShortcut" Name="fx File Manager" Target="[INSTALLDIR]fx-gui.exe"
+                  WorkingDirectory="INSTALLDIR" Icon="fx.ico" />
+        <RegistryValue Root="HKCU" Key="Software\fx" Name="shortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="Main" Title="fx File Manager" Level="1">
+      <ComponentRef Id="GuiExe" />
+      <ComponentRef Id="CliExe" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Product>
+</Wix>

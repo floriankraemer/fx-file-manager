@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Use `--multi-instance` for one independent launch, or set `single_instance = false`.
 - The Connect dialog is a closable window with drop-downs for connection types and SSH config hosts (#98).
 - The user guide has pictures of bulk rename, the Connect dialog, saved servers, archives, the tab menu and every settings page.
+- Releases include a Windows MSI installer next to the zip: it installs fx and fx-gui to Program Files and adds a Start menu shortcut.
 - Release binaries are smaller and start faster: symbols are stripped and the glow renderer replaces wgpu (#98).
 
 ### Fixed

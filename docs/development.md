@@ -128,7 +128,7 @@ To override locally: `FX_GIT_HASH=abc123 FX_BUILD_DATE=2026-01-01 cargo build -p
 ## Releases
 
 Bump `version` in the workspace `Cargo.toml`, commit, then tag `vX.Y.Z`.
-`.github/workflows/release.yml` refuses a tag that does not match the version and publishes Linux (tar.gz, .deb, AppImage), Windows (zip) and macOS (dmg, unsigned) assets.
+`.github/workflows/release.yml` refuses a tag that does not match the version and publishes Linux (tar.gz, .deb, AppImage), Windows (zip, MSI) and macOS (dmg, unsigned) assets.
 
 ## Documentation screenshots
 
