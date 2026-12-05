@@ -9,6 +9,11 @@ impl Settings {
         out
     }
 
+    /// Drives are only measured while the bar or the value is shown.
+    pub fn measures_free_space(&self) -> bool {
+        self.show_free_space || self.show_free_space_bar
+    }
+
     pub fn sidebar_group_shown(&self, group: PlaceGroup) -> bool {
         !self.hidden_sidebar_groups.contains(&group)
     }

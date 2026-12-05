@@ -372,6 +372,7 @@ fn node(
     if selected && walk.scroll {
         resp.scroll_to_me(None);
     }
+    let space = drive_space(explorer, path, depth, bookmark.is_some());
     let look = RowLook {
         label,
         path,
@@ -382,14 +383,16 @@ fn node(
         expanded,
         has_chevron,
         usable,
-        space: drive_space(explorer, path, depth, bookmark.is_some()),
+        space: space.filter(|_| explorer.settings().show_free_space),
         eject: device.and_then(Device::eject_action).is_some(),
     };
     let chevron = paint_row(ui, rect, row_h, &look);
     row_input(&resp, walk, &target, has_chevron.then_some(chevron));
     eject_button(ui, rect, walk.action, device);
-    if let Some(space) = look.space {
+    if let Some(space) = space {
         resp.clone().on_hover_text(free_space::tooltip(space));
+    }
+    if let Some(space) = space.filter(|_| explorer.settings().show_free_space_bar) {
         free_space::bar(ui, rect, icon_left(rect, 0), space);
     }
 

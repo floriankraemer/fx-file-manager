@@ -35,8 +35,8 @@ A device with less than 10% free shows a warning icon, and the text turns red.
   A dead network mount can therefore not stall the sidebar.
 - Measurements run on worker threads and are refreshed on events only: when the sidebar loads, when a transfer that wrote to the device ends, and when a window gains focus.
   A device is measured at most once every 5 seconds, and not again while a measurement of it is still running.
-- The setting `show_free_space` (default `true`, Settings > Appearance > Sidebar) switches the bars off.
-  Off means that nothing is measured at all, not only that the bars are hidden.
+- The settings `show_free_space_bar` and `show_free_space` (both default `true`, Settings > Appearance > Sidebar) switch the bar and the free space value off separately.
+  With both off, nothing is measured at all, not only hidden.
 
 ## Eject, safely remove, unmount, disconnect
 
