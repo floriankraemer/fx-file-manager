@@ -4,6 +4,8 @@ The sidebar lists the storage that is attached to this computer in two groups, *
 Servers that you connect to by address have their own group, see [Remote servers](remote.md).
 Each group can be moved or hidden in Settings > Appearance > Sidebar, see [Settings](settings.md#sidebar).
 
+![Sidebar with the Devices group](images/features/sidebar-servers.png)
+
 ## What the groups list
 
 | Group | Contents |

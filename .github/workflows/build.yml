@@ -175,12 +175,24 @@ jobs:
           zip -r "$name.zip" "$name"
           sha256sum "$name.zip" > "$name.zip.sha256"
 
+      # MSI versions are numeric X.Y.Z, so a pre-release or build suffix is cut off.
+      - name: Package MSI
+        run: |
+          set -eux
+          sudo apt-get install -y --no-install-recommends wixl
+          name="$PREFIX-windows-x86_64"
+          sed "s/@VERSION@/${VERSION%%[-+]*}/" assets/windows/fx.wxs > fx.wxs
+          wixl -a x64 -o "$name.msi" fx.wxs
+          sha256sum "$name.msi" > "$name.msi.sha256"
+
       - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |
             *.zip
             *.zip.sha256
+            *.msi
+            *.msi.sha256
 
   # Non-blocking, and native: Apple's SDK cannot be used in a Linux container,
   # so this leg builds on a macOS runner (Apple Silicon only).

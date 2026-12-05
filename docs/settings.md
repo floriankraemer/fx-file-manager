@@ -7,8 +7,10 @@ A missing file means defaults.
 
 ## Settings dialog
 
+![General page of the settings window](images/features/settings-general.png)
+
 Settings opens in its own window (960x640, resizable), with a search field and category list on the left.
-The categories are General, Appearance, Fonts, Listing, Behavior, Copy and move, Servers and Keyboard.
+The categories are General, Appearance, Fonts, Listing, Behavior, Copy and move, Search, Servers and Keyboard.
 Pages are made of framed groups with a two-column label/control form.
 Checkboxes carry their own label in the right column.
 OK, Cancel and Apply sit at the bottom right.
@@ -27,6 +29,8 @@ The German, Ukrainian, Spanish, French and Simplified Chinese texts are machine 
 See [translating](translating.md) for how to fix or add a translation.
 
 ## Appearance
+
+![Appearance page with theme, density, columns and sidebar options](images/features/settings-appearance.png)
 
 - `theme` (default `"nord-dark"`): id of the active theme.
   See [themes](themes.md) for the built-in themes and the format of user themes.
@@ -53,6 +57,8 @@ The Devices and Network groups are described in [Devices and network](devices.md
 
 ## Fonts
 
+![Fonts page](images/features/settings-fonts.png)
+
 - `font_family` (optional string): name of a system font used for the whole UI.
   Unset keeps the built-in font.
 - `list_font_size` (default `13.5`): font size of file list rows.
@@ -62,6 +68,8 @@ Font sizes range from 8 to 32.
 Values outside that range are clamped on load.
 
 ## Listing
+
+![Listing page](images/features/settings-listing.png)
 
 `folder_order` sets where folders sort relative to files:
 
@@ -92,11 +100,15 @@ Sizes always use 1024-based steps, and sorting uses raw bytes.
 
 ## Windows
 
+![Behavior page](images/features/settings-behavior.png)
+
 - `single_instance` (default `true`): later launches of `fx-gui` open a window in the running process and exit, see [single-instance mode](features.md#single-instance-mode).
   A change applies at the next start.
   `--single-instance` and `--multi-instance` override it for one launch.
 
 ## Copy and move
+
+![Copy and move page](images/features/settings-copy-and-move.png)
 
 - `conflict_policy` (default `"ask"`): what a paste does when an item with the same name exists.
   Values: `"ask"`, `"skip"`, `"overwrite"`, `"keep-both"`, `"overwrite-if-newer"`, `"skip-identical"`.
@@ -112,6 +124,8 @@ Sizes always use 1024-based steps, and sorting uses raw bytes.
   The label at the pointer shows which one a drop does.
 
 ## Servers
+
+![Servers page](images/features/settings-servers.png)
 
 The `[servers]` table holds the settings of [remote servers](remote.md).
 The Servers page of the settings dialog edits it, and its "Manage saved servers…" button opens the list of saved servers.
@@ -148,6 +162,8 @@ remote_preview_limit_mb = 20
 - `remote_preview_limit_mb` (default `20`): the largest remote file that is downloaded for a preview.
 
 ## Search
+
+![Search page](images/features/settings-search.png)
 
 Recursive search below the current folder lives in the `[search]` table.
 
@@ -240,6 +256,8 @@ mode = "lower"
 - Saving a preset under an existing name replaces it.
 
 ## Keyboard
+
+![Keyboard page](images/features/settings-keyboard.png)
 
 The Keyboard page lists every command with its shortcuts.
 Ctrl+Shift+P, or File > Command palette, opens a list of every command by name.

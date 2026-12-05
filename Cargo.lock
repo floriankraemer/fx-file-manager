@@ -1934,7 +1934,7 @@ dependencies = [
 
 [[package]]
 name = "fx-app"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "fx-core",
  "fx-remote",
@@ -1953,7 +1953,7 @@ dependencies = [
 
 [[package]]
 name = "fx-cli"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "clap",
  "fx-app",
@@ -1963,7 +1963,7 @@ dependencies = [
 
 [[package]]
 name = "fx-core"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "flate2",
  "id3",
@@ -1988,7 +1988,7 @@ dependencies = [
 
 [[package]]
 name = "fx-gui"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "arboard",
  "clipboard-rs",
@@ -2017,7 +2017,7 @@ dependencies = [
 
 [[package]]
 name = "fx-remote"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "bytes",
  "futures-core",
@@ -2046,7 +2046,7 @@ dependencies = [
 
 [[package]]
 name = "fx-thumbs"
-version = "0.15.0"
+version = "0.16.0"
 dependencies = [
  "block2 0.6.2",
  "fast_image_resize",

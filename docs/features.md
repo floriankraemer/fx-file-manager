@@ -21,6 +21,9 @@ Drag a tab to reorder it, or drop it onto the tab strip of another fx window to 
 A line marks where it will land.
 Drop it outside every fx window to tear it off into a window of its own, placed at the pointer.
 "Move to new window" in the tab's context menu does the same, and is the way to do it on Wayland.
+
+![Tab context menu with Add tab to new group, Move to new window and Close tab](images/features/tab-menu.png)
+
 The tab keeps its history, selection and view, and a window that loses its last tab closes.
 A window's only tab is not torn off.
 
@@ -103,6 +106,10 @@ Places, bookmarks, servers, devices and network drives, each expandable as a fol
 
 ![Sidebar with an expanded folder](images/features/sidebar.png)
 
+The Servers group lists saved servers, and the Devices group the volumes of the computer.
+
+![Sidebar with the Servers and Devices groups](images/features/sidebar-servers.png)
+
 Settings can reorder the groups and hide the ones you do not use, see [Settings](settings.md#sidebar).
 
 ### Devices and network
@@ -122,6 +129,9 @@ Type or paste a saved server, an SSH alias, `user@host` or a URL, or pick a conn
 Saved servers appear in the Servers group of the sidebar, with a colour and an icon you choose, and secrets go to the keychain of the OS.
 Copy, move, rename, delete and drag and drop work on servers, also between two servers, and use the server's own copy and move where it has them.
 The path bar shows a chip with the server, and a banner offers Reconnect when a connection drops.
+
+![Connect to server dialog with the connection type list, an address field and the saved servers](images/features/connect-dialog.png)
+
 See [Remote servers](remote.md), which includes the setup of a Google Drive client.
 
 ## File list
@@ -215,6 +225,8 @@ F2 with two or more items selected opens the bulk rename window.
 With one item F2 still opens the single rename dialog.
 The window shows the rule chain on the left and a live preview on the right.
 Nothing touches the disk until you press "Rename N items" or Ctrl+Enter.
+
+![Bulk rename window with three rules and the preview of three renamed photos](images/features/bulk-rename.png)
 
 #### Rules
 

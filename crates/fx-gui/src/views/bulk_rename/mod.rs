@@ -177,13 +177,20 @@ fn body(ui: &mut Ui, state: &mut State) {
     let size = ui.available_size();
     let widest = (size.x - MIN_PREVIEW_WIDTH - DIVIDER_WIDTH).max(MIN_PANEL_WIDTH);
     state.panel_width = state.panel_width.clamp(MIN_PANEL_WIDTH, widest);
+    let spacing = ui.spacing().item_spacing;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         let rules = vec2(state.panel_width, size.y);
-        ui.allocate_ui(rules, |ui| chain::show(ui, &mut state.session));
+        ui.allocate_ui_with_layout(rules, Layout::top_down(Align::Min), |ui| {
+            ui.spacing_mut().item_spacing = spacing;
+            chain::show(ui, &mut state.session);
+        });
         divider(ui, size.y, &mut state.panel_width);
         let preview = vec2(ui.available_width(), size.y);
-        ui.allocate_ui(preview, |ui| preview_column(ui, state));
+        ui.allocate_ui_with_layout(preview, Layout::top_down(Align::Min), |ui| {
+            ui.spacing_mut().item_spacing = spacing;
+            preview_column(ui, state);
+        });
     });
 }
 

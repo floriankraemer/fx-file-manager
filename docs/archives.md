@@ -8,6 +8,8 @@ Encrypted archives are not supported.
 
 ## Browsing
 
+![A zip archive opened as a folder in its own tab](images/features/archive-browse.png)
+
 Opening an archive shows it as a folder, in the same tab or in a new one.
 Inside it everything is read-only: rename, delete, new folder, cut, paste, search, properties, "Open with…" and compression are hidden or disabled.
 Opening a file inside an archive extracts that file into a private temporary folder and hands the copy to the system.
