@@ -1149,8 +1149,10 @@ impl eframe::App for App {
             self.places = places;
             self.retry_failed_listing();
         }
-        // Keep polling while idle so background revalidation results show up.
-        ctx.request_repaint_after(fx_app::REVALIDATE_INTERVAL);
+        // Folders without change notifications are polled, which needs a tick while idle.
+        if self.explorer.needs_idle_tick() {
+            ctx.request_repaint_after(fx_app::REVALIDATE_INTERVAL);
+        }
         if self.explorer.transfers_active() {
             // Progress is sampled, not pushed: 10 Hz is smooth and costs nothing.
             ctx.request_repaint_after(TRANSFER_REFRESH);
