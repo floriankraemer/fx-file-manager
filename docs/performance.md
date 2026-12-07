@@ -37,7 +37,8 @@ Storage kind is detected per path and picks the concurrency strategy.
 - Watches are added and removed on a worker thread, so a folder on a hung mount cannot stall the UI.
 - A change re-lists the folder in the background without clearing the view; a burst of changes, such as a copy of thousands of files, costs at most one listing in flight plus one after it, and wakes the UI once per frame.
 - On Windows, removable drives are not watched, since an open directory handle blocks ejecting them.
-- File systems that deliver no notifications (many network mounts, Windows drives seen from WSL) fall back to a 2 s mtime check of the active folder and a re-list on window focus.
+- Network and remote folders are never watched, and neither is anything when the OS refuses a watcher (no backend, watch limit reached). Those fall back to a 2 s mtime check of the active folder and a re-list on window focus.
+- The GUI requests the 2 s idle repaint only while such a folder is open (`Explorer::needs_idle_tick`), so a watched folder causes no periodic wake-ups.
 
 ## Thumbnails
 
