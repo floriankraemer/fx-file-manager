@@ -17,6 +17,7 @@ mod opener;
 mod places;
 mod portable;
 mod preload;
+mod preview;
 mod previews;
 mod properties;
 mod remote_ops;
@@ -40,6 +41,8 @@ mod windows;
 #[cfg(test)]
 mod bulk_rename_tests;
 #[cfg(test)]
+mod preview_tests;
+#[cfg(test)]
 mod remote_tests;
 #[cfg(test)]
 mod search_tests;
@@ -58,6 +61,7 @@ use crate::clipboard::FileClipboard;
 use crate::free_space::FreeSpace;
 use crate::ops::{Notice, Outcome};
 use crate::places::Place;
+use crate::preview::Previewer;
 use crate::search::SearchRunner;
 use crate::servers::ServerBook;
 use crate::settings::Settings;
@@ -110,6 +114,7 @@ pub struct Explorer {
     /// Bumped when cached children become invalid wholesale; older tree results are dropped.
     tree_generation: u64,
     wake: Arc<dyn Fn() + Send + Sync>,
+    preview: Previewer,
     /// Replaced by tests, which must not start applications.
     system_open: SystemOpen,
     /// Only the running application gets the real ones.
@@ -253,8 +258,7 @@ impl Explorer {
         let (job_tx, job_rx) = mpsc::channel();
         let (error_tx, error_rx) = mpsc::channel();
         let (tree_tx, tree_rx) = mpsc::channel();
-        let (preload_tx, preload_rx) = mpsc::channel();
-        let (stat_tx, stat_rx) = mpsc::channel();
+        let ((preload_tx, preload_rx), (stat_tx, stat_rx)) = (mpsc::channel(), mpsc::channel());
         let (bookmark_tx, bookmark_rx) = mpsc::channel();
         let (open_tx, open_rx) = mpsc::channel();
         let (tab_check_tx, tab_check_rx) = mpsc::channel();
@@ -282,6 +286,7 @@ impl Explorer {
             tree_rx,
             tree_generation: 0,
             wake: Arc::clone(&wake),
+            preview: Previewer::new(Arc::clone(&wake)),
             system_open: SYSTEM_OPEN,
             commands: Arc::new(fx_core::meta::share::NoRunner),
             settings,
@@ -357,6 +362,7 @@ impl Explorer {
         changed |= self.apply_helper_errors();
         changed |= self.poll_transfers();
         changed |= self.apply_remote_events();
+        changed |= self.apply_preview();
         changed
     }
 }

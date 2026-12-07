@@ -16,6 +16,7 @@ mod ops;
 mod path_input;
 mod place_group;
 mod places;
+pub mod preview;
 mod probe;
 mod properties;
 mod remote_ops;
