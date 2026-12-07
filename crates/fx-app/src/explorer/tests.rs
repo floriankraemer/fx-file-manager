@@ -1630,6 +1630,20 @@ fn tick_notices_external_changes() {
 }
 
 #[test]
+fn watched_local_folder_needs_no_idle_tick() {
+    let dir = tempfile::tempdir().unwrap();
+    let explorer = explorer_in(dir.path());
+    let covered = fx_core::DirWatcher::covers(match explorer.active().state() {
+        LoadState::Loaded(view) => view.storage,
+        _ => panic!("not loaded"),
+    });
+    assert_eq!(
+        explorer.needs_idle_tick(),
+        !covered || !explorer.watches.notified()
+    );
+}
+
+#[test]
 fn pasting_into_the_same_folder_duplicates_with_numbers() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

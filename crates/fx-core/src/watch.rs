@@ -5,12 +5,15 @@ use crate::StorageKind;
 use notify::{Config, Event, EventKindMask, PathOp, RecommendedWatcher, Watcher};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 
 /// Watches a set of folders and reports which of them had entries added, removed, renamed or changed.
 pub struct DirWatcher {
     tx: Sender<Vec<PathBuf>>,
+    failed: Arc<AtomicBool>,
 }
 
 impl DirWatcher {
@@ -18,13 +21,32 @@ impl DirWatcher {
     /// the OS dropped events and every watched folder may have changed.
     pub fn new(changed: impl Fn(Option<&Path>) + Send + 'static) -> Self {
         let (tx, rx) = mpsc::channel();
+        let failed = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&failed);
         let spawned = thread::Builder::new()
             .name("fx-watch".into())
-            .spawn(move || run(&rx, changed));
+            .spawn(move || run(&rx, changed, &flag));
         if let Err(err) = spawned {
             log::warn!("cannot start the folder watcher: {err}");
+            failed.store(true, Ordering::Relaxed);
         }
-        Self { tx }
+        Self { tx, failed }
+    }
+
+    /// False once the OS refused to deliver notifications (no backend, watch limit reached);
+    /// callers then poll instead.
+    pub fn available(&self) -> bool {
+        !self.failed.load(Ordering::Relaxed)
+    }
+
+    /// Whether folders on `storage` get change notifications; the others must be polled.
+    pub fn covers(storage: StorageKind) -> bool {
+        match storage {
+            StorageKind::Network | StorageKind::Remote => false,
+            // An open directory handle on Windows keeps a USB drive from being ejected.
+            StorageKind::Removable => !cfg!(windows),
+            _ => true,
+        }
     }
 
     /// Replaces the watched folders. Returns at once: watches are added and removed on a worker
@@ -35,11 +57,18 @@ impl DirWatcher {
     }
 }
 
-fn run(rx: &Receiver<Vec<PathBuf>>, changed: impl Fn(Option<&Path>) + Send + 'static) {
+fn run(
+    rx: &Receiver<Vec<PathBuf>>,
+    changed: impl Fn(Option<&Path>) + Send + 'static,
+    failed: &AtomicBool,
+) {
     let config = Config::default().with_event_kinds(EventKindMask::CORE);
     let mut watcher = match RecommendedWatcher::new(move |event| report(&event, &changed), config) {
         Ok(watcher) => watcher,
-        Err(err) => return log::warn!("folder change notifications unavailable: {err}"),
+        Err(err) => {
+            failed.store(true, Ordering::Relaxed);
+            return log::warn!("folder change notifications unavailable: {err}");
+        }
     };
     let mut watched = HashSet::new();
     while let Ok(mut dirs) = rx.recv() {
@@ -48,7 +77,7 @@ fn run(rx: &Receiver<Vec<PathBuf>>, changed: impl Fn(Option<&Path>) + Send + 'st
             dirs = newer;
         }
         let wanted: HashSet<PathBuf> = dirs.into_iter().filter(|d| watchable(d)).collect();
-        apply(&mut watcher, diff(&watched, &wanted));
+        apply(&mut watcher, diff(&watched, &wanted), failed);
         watched = wanted;
     }
 }
@@ -69,9 +98,8 @@ fn report(event: &notify::Result<Event>, changed: &impl Fn(Option<&Path>)) {
     }
 }
 
-/// An open directory handle on Windows keeps a USB drive from being ejected; its mtime is still polled.
 fn watchable(dir: &Path) -> bool {
-    !cfg!(windows) || crate::sys::native::detect_storage(dir) != StorageKind::Removable
+    DirWatcher::covers(crate::sys::native::detect_storage(dir))
 }
 
 fn diff(watched: &HashSet<PathBuf>, wanted: &HashSet<PathBuf>) -> Vec<PathOp> {
@@ -82,11 +110,14 @@ fn diff(watched: &HashSet<PathBuf>, wanted: &HashSet<PathBuf>) -> Vec<PathOp> {
 
 /// Applies all `ops` in one batch (one FSEvents stream rebuild on macOS), skipping any that fail,
 /// such as a folder deleted meanwhile.
-fn apply(watcher: &mut RecommendedWatcher, mut ops: Vec<PathOp>) {
+fn apply(watcher: &mut RecommendedWatcher, mut ops: Vec<PathOp>, failed: &AtomicBool) {
     while !ops.is_empty() {
         let Err(err) = watcher.update_paths(ops) else {
             return;
         };
+        if matches!(err.source.kind, notify::ErrorKind::MaxFilesWatch) {
+            failed.store(true, Ordering::Relaxed);
+        }
         let Some(op) = &err.origin else {
             return log::debug!("folder watch update failed: {}", err.source);
         };
@@ -132,6 +163,13 @@ mod tests {
     /// macOS reports temp folders under /private/var while tempfile hands out /var.
     fn same_dir(a: &Path, b: &Path) -> bool {
         a == b || fs::canonicalize(a).ok() == fs::canonicalize(b).ok()
+    }
+
+    #[test]
+    fn network_and_remote_folders_are_not_covered() {
+        assert!(!DirWatcher::covers(StorageKind::Network));
+        assert!(!DirWatcher::covers(StorageKind::Remote));
+        assert!(DirWatcher::covers(StorageKind::Ssd));
     }
 
     #[test]

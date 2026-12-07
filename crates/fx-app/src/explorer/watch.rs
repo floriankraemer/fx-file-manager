@@ -36,6 +36,11 @@ impl Changes {
 }
 
 impl Watches {
+    /// False when the OS gave no change notifications, so every folder is polled.
+    pub(super) fn notified(&self) -> bool {
+        self.watcher.available()
+    }
+
     pub(super) fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let changes = Arc::new(Mutex::new(Changes::default()));
         let sink = Arc::clone(&changes);

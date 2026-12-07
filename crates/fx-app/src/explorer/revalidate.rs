@@ -5,6 +5,7 @@ use super::loading::dir_mtime;
 use super::{Explorer, Window, WindowId};
 use crate::tab::LoadState;
 use crate::view::needs_relist;
+use fx_core::DirWatcher;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
@@ -34,15 +35,24 @@ impl Explorer {
         self.relist_tab(tab.id());
     }
 
+    /// True while some window's folder gets no change notifications and so needs the idle tick to be polled.
+    pub fn needs_idle_tick(&self) -> bool {
+        let notified = self.watches.notified();
+        self.windows
+            .iter()
+            .any(|w| StatCheck::of(w, notified).is_some())
+    }
+
     /// Every `REVALIDATE_INTERVAL`, stats window `w`'s active folder on a worker thread and re-lists it if it changed.
     pub(super) fn tick_revalidate(&mut self, w: usize) {
+        let notified = self.watches.notified();
         let window = &mut self.windows[w];
         let now = Instant::now();
         if now < window.next_tick {
             return;
         }
         window.next_tick = now + REVALIDATE_INTERVAL;
-        let Some(check) = StatCheck::of(window) else {
+        let Some(check) = StatCheck::of(window, notified) else {
             return;
         };
         if window.stat_in_flight == Some(check.key()) {
@@ -104,13 +114,16 @@ struct StatCheck {
 }
 
 impl StatCheck {
-    fn of(window: &Window) -> Option<Self> {
+    fn of(window: &Window, notified: bool) -> Option<Self> {
         let tab = &window.tabs[window.active];
         let LoadState::Loaded(view) = tab.state() else {
             return None;
         };
         // Remote folders refresh only on request.
         tab.local_path()?;
+        if notified && DirWatcher::covers(view.storage) {
+            return None;
+        }
         Some(Self {
             window: window.id,
             tab_id: tab.id(),
