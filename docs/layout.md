@@ -13,6 +13,20 @@
 - `crates/icon-theme`: embedded Material icon theme for the GUI.
   Icons the theme lacks come from Lucide, see `icons.md`.
 
+## Preview pane
+
+A pane on the right of the window shows the focused file.
+F11, the View menu and the General page of the settings window toggle it, and the `show_preview` setting remembers the choice.
+It is hidden by default, resizable, and never takes the keyboard focus from the file list.
+
+- Text files show up to 256 KiB as read-only monospace text, UTF-8 and UTF-16 with a byte order mark.
+  A footer names the encoding and says when the text is cut off.
+- Images (PNG, JPEG, GIF, WebP, BMP, TIFF and SVG) are downscaled to at most 1024 px and fitted to the pane without upscaling.
+  The caption gives the original size in pixels and bytes.
+- Files above 64 MiB, binary files and other types show only their name and size.
+- On network storage nothing is read until you press "Load preview".
+- Loading runs in the background and is cancelled when the focus moves on, after a short debounce.
+
 ## Recursive search
 
 Ctrl+F or Ctrl+E opens a search bar between the toolbar and the list and roots a search at the active tab's folder.

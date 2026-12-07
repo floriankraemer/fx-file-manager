@@ -183,6 +183,11 @@ Ctrl+wheel changes the tile size; the arrow keys move through the grid.
 Previews come from the operating system where it has them, so videos, PDFs and documents get one too: the shell thumbnail cache on Windows, QuickLook on macOS, and the shared `~/.cache/thumbnails` on Linux (with the tumbler service for non-images).
 Images without a cached thumbnail are decoded by fx; on Linux the result is written back to the shared cache.
 
+### Preview pane
+
+F11 or View > Preview shows a pane on the right with the focused file: text, images, or its size for anything else.
+Details are in [Layout](layout.md#preview-pane).
+
 ## Menus and commands
 
 
