@@ -1,0 +1,73 @@
+//! Raster and SVG decoding for the preview pane.
+
+use super::{PREVIEW_IMAGE_MAX_FILE, PREVIEW_MAX_DIM, Preview};
+use fx_thumbs::{DecodedImage, ThumbError};
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Vector files are parsed in full, so they get a much lower cap than bitmaps, which are limited by pixels.
+const SVG_MAX_FILE: u64 = 8 * 1024 * 1024;
+
+pub fn is_svg(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+}
+
+pub fn is_image(path: &Path) -> bool {
+    fx_thumbs::can_decode(path) || is_svg(path)
+}
+
+/// `None` when the load was cancelled while decoding.
+pub fn load_image(path: &Path, size: u64, cancel: &AtomicU64, generation: u64) -> Option<Preview> {
+    let limit = if is_svg(path) {
+        SVG_MAX_FILE
+    } else {
+        PREVIEW_IMAGE_MAX_FILE
+    };
+    if size > limit {
+        return Some(Preview::TooLarge { size });
+    }
+    let decoded = if is_svg(path) {
+        decode_svg(path)
+    } else {
+        fx_thumbs::decode_preview(path, PREVIEW_MAX_DIM)
+    };
+    if cancel.load(Ordering::Relaxed) != generation {
+        return None;
+    }
+    Some(match decoded {
+        Ok(image) => Preview::Image {
+            width: image.width,
+            height: image.height,
+            source_width: image.source_width,
+            source_height: image.source_height,
+            rgba: image.rgba,
+            size,
+        },
+        Err(ThumbError::TooLarge) => Preview::TooLarge { size },
+        Err(ThumbError::Unsupported) => Preview::Unsupported { size },
+        Err(e) => Preview::Failed(e.to_string()),
+    })
+}
+
+fn decode_svg(path: &Path) -> Result<DecodedImage, ThumbError> {
+    let bytes = std::fs::read(path)?;
+    let icon = icon_theme::rasterise_svg(&bytes).map_err(|e| ThumbError::Decode(e.to_string()))?;
+    let mut rgba = icon.pixels;
+    unpremultiply(&mut rgba);
+    fx_thumbs::fit_rgba(icon.width, icon.height, rgba, PREVIEW_MAX_DIM)
+}
+
+/// The rasteriser yields premultiplied alpha; the preview contract is straight alpha.
+fn unpremultiply(rgba: &mut [u8]) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
+        let alpha = u16::from(pixel[3]);
+        if alpha == 0 || alpha == 255 {
+            continue;
+        }
+        for channel in &mut pixel[..3] {
+            *channel = (u16::from(*channel) * 255 / alpha).min(255) as u8;
+        }
+    }
+}

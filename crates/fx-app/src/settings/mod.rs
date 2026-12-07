@@ -72,6 +72,8 @@ pub struct Settings {
     pub list_single_click: bool,
     /// List the immediate subfolders in the background so entering one paints instantly.
     pub preload_subfolders: bool,
+    /// Show the preview pane of the focused file on the right of the window.
+    pub show_preview: bool,
     /// Show the network share next to a mapped drive letter in the sidebar (Windows).
     pub show_share_names: bool,
     /// Show the free space value at the right edge of local and removable drives in the sidebar.
@@ -138,6 +140,7 @@ impl Default for Settings {
             tree_single_click: true,
             list_single_click: false,
             preload_subfolders: true,
+            show_preview: false,
             show_share_names: true,
             show_free_space: true,
             show_free_space_bar: true,
@@ -344,6 +347,7 @@ mod tests {
             tree_single_click: false,
             list_single_click: true,
             preload_subfolders: false,
+            show_preview: true,
             show_share_names: false,
             show_free_space: false,
             show_free_space_bar: false,
@@ -564,6 +568,7 @@ mod tests {
         assert!(loaded.confirm_delete, "missing fields keep their defaults");
         assert!(loaded.use_trash);
         assert!(loaded.preload_subfolders);
+        assert!(!loaded.show_preview);
     }
 
     #[test]

@@ -5,6 +5,7 @@
 system = "System default"
 
 [menu]
+preview = "Preview pane"
 file = "File"
 view = "View"
 help = "Help"
@@ -99,6 +100,18 @@ home = "Home"
 
 [table]
 cannot_list = "Cannot list {path}"
+
+[preview]
+empty = "Select a file to preview it."
+network = "Previews of network files are not loaded automatically."
+load = "Load preview"
+binary = "Binary file, no preview."
+too_large = "The file is too large to preview."
+unsupported = "No preview for this type of file."
+failed = "Cannot show the preview: {error}"
+footer = "{encoding}"
+footer_truncated = "{encoding} · truncated"
+image_caption = "{width} × {height} · {size}"
 
 [status]
 summary = "{items} · {counts} · {size} · storage: {storage} · listed in {time}"
@@ -496,6 +509,7 @@ translations = "Translations are machine generated. Corrections are welcome as p
 icons = "Icons: Material Icon Theme (MIT), Lucide (ISC)."
 
 [settings]
+show_preview = "Show the preview pane"
 default_view = "Default view"
 icon_size = "Icon size"
 thumbnails = "Show previews of images and documents"
@@ -998,6 +1012,7 @@ clipboard = "Clipboard"
 application = "Application"
 
 [command]
+toggle_preview = "Show or hide the preview pane"
 extract_here = "Extract here"
 extract_to_folder = "Extract to a new folder"
 compress_zip = "Compress to zip"

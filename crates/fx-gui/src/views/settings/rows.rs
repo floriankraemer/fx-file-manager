@@ -81,6 +81,15 @@ pub(super) const ROWS: &[Row] = &[
         },
     },
     Row {
+        category: Category::General,
+        group: "settings.group.files",
+        label: "settings.show_preview",
+        kind: Kind::Check,
+        show: |ui, f, l| {
+            ui.checkbox(&mut f.draft.show_preview, l);
+        },
+    },
+    Row {
         category: Category::Appearance,
         group: "settings.group.theme",
         label: "settings.theme",

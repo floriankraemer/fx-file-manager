@@ -62,6 +62,9 @@ fn view_menu(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
     if menu::check(ui, t("settings.show_hidden"), settings.show_hidden) {
         actions.push(Action::SetShowHidden(!settings.show_hidden));
     }
+    if menu::check(ui, t("menu.preview"), settings.show_preview) {
+        actions.push(Action::TogglePreview);
+    }
     ui.separator();
     super::commandbar::view_menu(ui, explorer.active().view_mode(), actions);
     ui.separator();

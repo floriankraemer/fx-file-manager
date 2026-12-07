@@ -27,6 +27,7 @@ pub mod network_folder;
 pub mod palette;
 mod path_bar;
 mod path_dropdown;
+pub mod preview;
 pub mod properties;
 pub mod search;
 mod server_look;

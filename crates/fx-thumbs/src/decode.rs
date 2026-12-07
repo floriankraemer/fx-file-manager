@@ -28,18 +28,46 @@ pub(crate) fn supports(path: &Path) -> bool {
 
 /// Decodes the image at `path` and fits it into a `px` square.
 pub(crate) fn thumbnail(path: &Path, px: u32) -> Result<Thumb, ThumbError> {
+    let (image, _) = decode_source(path, px)?;
+    fit(image, px)
+}
+
+/// Like [`thumbnail`], also reporting the size of the oriented source image.
+pub(crate) fn preview(path: &Path, max_dim: u32) -> Result<crate::DecodedImage, ThumbError> {
+    let (image, (source_width, source_height)) = decode_source(path, max_dim)?;
+    let thumb = fit(image, max_dim)?;
+    Ok(crate::DecodedImage {
+        width: thumb.width,
+        height: thumb.height,
+        source_width,
+        source_height,
+        rgba: thumb.rgba,
+    })
+}
+
+/// Decodes at least `px` of the image (JPEGs scaled) and returns it with the full size of the oriented source.
+fn decode_source(path: &Path, px: u32) -> Result<(DynamicImage, (u32, u32)), ThumbError> {
     if !supports(path) {
         return Err(ThumbError::Unsupported);
     }
     if std::fs::metadata(path)?.len() > MAX_FILE_BYTES {
         return Err(ThumbError::TooLarge);
     }
-    let image = if is_jpeg(path) {
-        decode_jpeg(path, px)?
+    if is_jpeg(path) {
+        decode_jpeg(path, px)
     } else {
-        decode_any(path)?
-    };
-    fit(image, px)
+        decode_any(path)
+    }
+}
+
+fn oriented_size(w: u32, h: u32, orientation: Orientation) -> (u32, u32) {
+    match orientation {
+        Orientation::Rotate90
+        | Orientation::Rotate270
+        | Orientation::Rotate90FlipH
+        | Orientation::Rotate270FlipH => (h, w),
+        _ => (w, h),
+    }
 }
 
 fn is_jpeg(path: &Path) -> bool {
@@ -62,20 +90,23 @@ fn decode_error(e: impl std::fmt::Display) -> ThumbError {
 }
 
 /// JPEG through the scaled IDCT: a 24 MP photo decodes at 1/8 size, without ever building the full image.
-fn decode_jpeg(path: &Path, px: u32) -> Result<DynamicImage, ThumbError> {
+fn decode_jpeg(path: &Path, px: u32) -> Result<(DynamicImage, (u32, u32)), ThumbError> {
     let mut decoder = jpeg_decoder::Decoder::new(BufReader::new(File::open(path)?));
     decoder.read_info().map_err(decode_error)?;
     let info = decoder.info().ok_or(ThumbError::Unsupported)?;
-    check_pixels(info.width.into(), info.height.into())?;
+    let (full_w, full_h) = (u32::from(info.width), u32::from(info.height));
+    check_pixels(full_w, full_h)?;
     let target = u16::try_from(px).unwrap_or(u16::MAX);
     decoder.scale(target, target).map_err(decode_error)?;
     let pixels = decoder.decode().map_err(decode_error)?;
     let info = decoder.info().ok_or(ThumbError::Unsupported)?;
     let mut image = jpeg_image(info, pixels)?;
-    if let Some(orientation) = decoder.exif_data().and_then(Orientation::from_exif_chunk) {
-        image.apply_orientation(orientation);
-    }
-    Ok(image)
+    let orientation = decoder
+        .exif_data()
+        .and_then(Orientation::from_exif_chunk)
+        .unwrap_or(Orientation::NoTransforms);
+    image.apply_orientation(orientation);
+    Ok((image, oriented_size(full_w, full_h, orientation)))
 }
 
 fn jpeg_image(info: jpeg_decoder::ImageInfo, pixels: Vec<u8>) -> Result<DynamicImage, ThumbError> {
@@ -119,7 +150,7 @@ fn cmyk_to_rgb(w: u32, h: u32, cmyk: &[u8]) -> Option<image::RgbImage> {
     image::RgbImage::from_raw(w, h, rgb)
 }
 
-fn decode_any(path: &Path) -> Result<DynamicImage, ThumbError> {
+fn decode_any(path: &Path) -> Result<(DynamicImage, (u32, u32)), ThumbError> {
     let mut reader = ImageReader::open(path)?.with_guessed_format()?;
     let mut limits = Limits::default();
     limits.max_alloc = Some(MAX_ALLOC);
@@ -130,7 +161,7 @@ fn decode_any(path: &Path) -> Result<DynamicImage, ThumbError> {
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder).map_err(decode_error)?;
     image.apply_orientation(orientation);
-    Ok(image)
+    Ok((image, oriented_size(w, h, orientation)))
 }
 
 /// Scales `image` down to fit into a `px` square, keeping its aspect ratio. Smaller images stay as they are.
@@ -242,5 +273,52 @@ mod tests {
             Err(ThumbError::TooLarge)
         ));
         assert!(check_pixels(10_000, 10_000).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+    use image::{Rgb, RgbImage};
+
+    fn png(dir: &Path, w: u32, h: u32) -> std::path::PathBuf {
+        let path = dir.join("p.png");
+        RgbImage::from_pixel(w, h, Rgb([1, 2, 3]))
+            .save(&path)
+            .unwrap();
+        path
+    }
+
+    #[test]
+    fn preview_downscales_and_reports_the_source_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = preview(&png(dir.path(), 800, 400), 200).unwrap();
+        assert_eq!((img.width, img.height), (200, 100));
+        assert_eq!((img.source_width, img.source_height), (800, 400));
+        assert_eq!(img.rgba.len(), 200 * 100 * 4);
+    }
+
+    #[test]
+    fn preview_never_upscales() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = preview(&png(dir.path(), 30, 20), 1024).unwrap();
+        assert_eq!((img.width, img.height), (30, 20));
+    }
+
+    #[test]
+    fn preview_rejects_unsupported_extensions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.txt");
+        std::fs::write(&path, "x").unwrap();
+        assert!(matches!(preview(&path, 64), Err(ThumbError::Unsupported)));
+        assert!(!supports(&path));
+    }
+
+    #[test]
+    fn fit_rgba_validates_the_buffer_and_scales() {
+        assert!(crate::fit_rgba(2, 2, vec![0; 3], 64).is_err());
+        let img = crate::fit_rgba(100, 50, vec![255; 100 * 50 * 4], 50).unwrap();
+        assert_eq!((img.width, img.height), (50, 25));
+        assert_eq!((img.source_width, img.source_height), (100, 50));
     }
 }

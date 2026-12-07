@@ -4,6 +4,7 @@
 system = "系统默认"
 
 [menu]
+preview = "预览窗格"
 file = "文件"
 view = "查看"
 help = "帮助"
@@ -98,6 +99,18 @@ home = "主文件夹"
 
 [table]
 cannot_list = "无法列出 {path}"
+
+[preview]
+empty = "选择文件以预览。"
+network = "不会自动加载网络文件的预览。"
+load = "加载预览"
+binary = "二进制文件，无法预览。"
+too_large = "文件过大，无法预览。"
+unsupported = "此类文件没有预览。"
+failed = "无法显示预览：{error}"
+footer = "{encoding}"
+footer_truncated = "{encoding} · 已截断"
+image_caption = "{width} × {height} · {size}"
 
 [status]
 summary = "{items} · {counts} · {size} · 存储：{storage} · 列出用时 {time}"
@@ -469,6 +482,7 @@ translations = "翻译由机器生成。欢迎通过 Pull Request 提交更正�
 icons = "图标：Material Icon Theme (MIT)、Lucide (ISC)。"
 
 [settings]
+show_preview = "显示预览窗格"
 default_view = "默认视图"
 icon_size = "图标大小"
 thumbnails = "显示图片和文档的预览"
@@ -953,6 +967,7 @@ clipboard = "剪贴板"
 application = "应用程序"
 
 [command]
+toggle_preview = "显示或隐藏预览窗格"
 extract_here = "解压到此处"
 extract_to_folder = "解压到新文件夹"
 compress_zip = "压缩为 zip"

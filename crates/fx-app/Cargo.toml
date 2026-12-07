@@ -11,6 +11,7 @@ regex = { version = "1", default-features = false, features = ["std", "perf", "u
 fx-core = { path = "../fx-core" }
 fx-remote = { path = "../fx-remote" }
 fx-thumbs = { path = "../fx-thumbs" }
+icon-theme = { path = "../icon-theme" }
 serde = { version = "1.0.229", features = ["derive"] }
 sys-locale = "0.3"
 toml = "1.1.8"

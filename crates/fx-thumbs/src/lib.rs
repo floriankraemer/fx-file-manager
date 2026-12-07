@@ -42,6 +42,45 @@ pub struct Request<'a> {
     pub px: u32,
 }
 
+/// A decoded image for the preview pane: RGBA8, straight alpha, fitted into a square without upscaling.
+pub struct DecodedImage {
+    pub width: u32,
+    pub height: u32,
+    /// The size of the image in the file, orientation applied.
+    pub source_width: u32,
+    pub source_height: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// True if [`decode_preview`] handles the file, judged by its extension.
+pub fn can_decode(path: &Path) -> bool {
+    decode::supports(path)
+}
+
+/// Decodes the image at `path` in-process, never through an OS thumbnailer.
+pub fn decode_preview(path: &Path, max_dim: u32) -> Result<DecodedImage, ThumbError> {
+    decode::preview(path, max_dim)
+}
+
+/// Fits straight-alpha RGBA pixels (e.g. a rasterised SVG) into a `max_dim` square without upscaling.
+pub fn fit_rgba(
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+    max_dim: u32,
+) -> Result<DecodedImage, ThumbError> {
+    let buffer = image::RgbaImage::from_raw(width, height, rgba)
+        .ok_or_else(|| ThumbError::Decode("pixel buffer does not match the image size".into()))?;
+    let thumb = decode::fit(image::DynamicImage::ImageRgba8(buffer), max_dim)?;
+    Ok(DecodedImage {
+        width: thumb.width,
+        height: thumb.height,
+        source_width: width,
+        source_height: height,
+        rgba: thumb.rgba,
+    })
+}
+
 #[derive(Debug)]
 pub enum ThumbError {
     /// No thumbnailer handles this kind of file.

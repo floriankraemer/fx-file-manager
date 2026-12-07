@@ -285,6 +285,7 @@ impl App {
                 }
             }
             Action::SetShowHidden(show) => self.update_settings(|s| s.show_hidden = show),
+            Action::TogglePreview => self.update_settings(|s| s.show_preview = !s.show_preview),
             Action::SetDensity(density) => self.update_settings(|s| s.density = density),
             Action::SetIconSize(size) => self.update_settings(|s| s.icon_size = size),
             action => dispatch_explorer(ctx, &mut self.explorer, action),
@@ -510,6 +511,7 @@ fn command_action(command: Command) -> Option<Action> {
         Command::CompressZip => Action::CompressZip,
         Command::Compress => Action::Compress,
         Command::NewWindow => Action::NewWindow,
+        Command::TogglePreview => Action::TogglePreview,
         Command::AddTabToNewGroup => Action::NewTabGroup,
         Command::OpenSettings => Action::OpenSettings,
         Command::ConnectToServer => Action::ConnectToServer,
@@ -1029,6 +1031,13 @@ impl App {
                 views::sidebar::show(ui, &mut self.explorer, &self.places, actions);
             });
         focus_on_press(ui, &tree.response, Pane::Tree, actions);
+        if self.explorer.settings().show_preview {
+            egui::Panel::right("preview")
+                .default_size(320.0)
+                .resizable(true)
+                .frame(views::preview::frame())
+                .show(ui, |ui| views::preview::show(ui, &mut self.explorer));
+        }
         let listing = egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::bg()).inner_margin(4))
             .show(ui, |ui| {

@@ -98,6 +98,11 @@ Sizes always use 1024-based steps, and sorting uses raw bytes.
 - `thumbnails` (default `true`): show previews in the Icons view.
 - `thumbnails_on_network` (default `false`): also on network storage, where a preview reads the whole file over the network.
 
+### Preview pane
+
+- `show_preview` (default `false`): show the preview pane on the right of the window, see [Layout](layout.md#preview-pane).
+  F11, the View menu and the General page of the settings window toggle it.
+
 ## Windows
 
 ![Behavior page](images/features/settings-behavior.png)
@@ -312,6 +317,7 @@ On macOS the defaults use `cmd` wherever the table says `ctrl`, except for `next
 | `properties` | `alt+enter` |
 | `view_details` | `ctrl+1` |
 | `view_icons` | `ctrl+2` |
+| `toggle_preview` | `f11` |
 | `new_window` | `ctrl+n` |
 | `open_settings` | `ctrl+comma` |
 | `about` | `f1` |
