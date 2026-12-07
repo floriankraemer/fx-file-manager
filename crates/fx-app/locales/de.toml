@@ -4,6 +4,7 @@
 system = "Systemstandard"
 
 [menu]
+preview = "Vorschaubereich"
 file = "Datei"
 view = "Ansicht"
 help = "Hilfe"
@@ -98,6 +99,18 @@ home = "Persönlicher Ordner"
 
 [table]
 cannot_list = "{path} kann nicht aufgelistet werden"
+
+[preview]
+empty = "Datei auswählen, um sie in der Vorschau zu sehen."
+network = "Vorschauen von Netzwerkdateien werden nicht automatisch geladen."
+load = "Vorschau laden"
+binary = "Binärdatei, keine Vorschau."
+too_large = "Die Datei ist zu groß für eine Vorschau."
+unsupported = "Keine Vorschau für diesen Dateityp."
+failed = "Vorschau nicht möglich: {error}"
+footer = "{encoding}"
+footer_truncated = "{encoding} · gekürzt"
+image_caption = "{width} × {height} · {size}"
 
 [status]
 summary = "{items} · {counts} · {size} · Speicher: {storage} · aufgelistet in {time}"
@@ -495,6 +508,7 @@ translations = "Die Übersetzungen sind maschinell erzeugt. Korrekturen sind als
 icons = "Symbole: Material Icon Theme (MIT), Lucide (ISC)."
 
 [settings]
+show_preview = "Vorschaubereich anzeigen"
 default_view = "Standardansicht"
 icon_size = "Symbolgröße"
 thumbnails = "Vorschauen von Bildern und Dokumenten anzeigen"
@@ -997,6 +1011,7 @@ clipboard = "Zwischenablage"
 application = "Anwendung"
 
 [command]
+toggle_preview = "Vorschaubereich ein- oder ausblenden"
 extract_here = "Hier entpacken"
 extract_to_folder = "In neuen Ordner entpacken"
 compress_zip = "Als ZIP komprimieren"

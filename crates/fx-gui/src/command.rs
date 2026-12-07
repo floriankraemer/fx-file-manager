@@ -44,6 +44,7 @@ pub enum Command {
     Compress,
     ViewDetails,
     ViewIcons,
+    TogglePreview,
     NewWindow,
     OpenSettings,
     ConnectToServer,
@@ -349,6 +350,14 @@ pub const COMMANDS: &[Def] = &[
         "command_group.view",
         &["ctrl+2"],
         true,
+    ),
+    def(
+        Command::TogglePreview,
+        "toggle_preview",
+        "command.toggle_preview",
+        "command_group.view",
+        &["f11"],
+        false,
     ),
     def(
         Command::NewWindow,
@@ -822,6 +831,7 @@ mod tests {
             ("escape", Command::CloseSearch),
             ("ctrl+enter", Command::RevealSearchHit),
             ("f1", Command::About),
+            ("f11", Command::TogglePreview),
             ("ctrl+d", Command::ToggleBookmark),
             ("ctrl+shift+p", Command::Palette),
             ("ctrl+shift+s", Command::ConnectToServer),
@@ -837,7 +847,7 @@ mod tests {
                 "{text} -> {command:?}"
             );
         }
-        assert_eq!(keymap.bindings.len(), 35);
+        assert_eq!(keymap.bindings.len(), 36);
     }
 
     #[test]

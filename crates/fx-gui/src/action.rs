@@ -81,6 +81,8 @@ pub enum Action {
     Search(crate::views::search::SearchAction),
     SetSort(SortSpec),
     SetShowHidden(bool),
+    /// Show or hide the preview pane.
+    TogglePreview,
     SetDensity(Density),
     SetIconSize(u32),
     SetViewMode(ViewMode),

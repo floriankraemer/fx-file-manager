@@ -4,6 +4,7 @@
 system = "Par défaut du système"
 
 [menu]
+preview = "Volet d'aperçu"
 file = "Fichier"
 view = "Affichage"
 help = "Aide"
@@ -98,6 +99,18 @@ home = "Dossier personnel"
 
 [table]
 cannot_list = "Impossible de lister {path}"
+
+[preview]
+empty = "Sélectionnez un fichier pour l'aperçu."
+network = "Les aperçus des fichiers réseau ne sont pas chargés automatiquement."
+load = "Charger l'aperçu"
+binary = "Fichier binaire, pas d'aperçu."
+too_large = "Le fichier est trop volumineux pour un aperçu."
+unsupported = "Pas d'aperçu pour ce type de fichier."
+failed = "Aperçu impossible : {error}"
+footer = "{encoding}"
+footer_truncated = "{encoding} · tronqué"
+image_caption = "{width} × {height} · {size}"
 
 [status]
 summary = "{items} · {counts} · {size} · stockage : {storage} · listé en {time}"
@@ -495,6 +508,7 @@ translations = "Les traductions sont générées automatiquement. Les correction
 icons = "Icônes : Material Icon Theme (MIT), Lucide (ISC)."
 
 [settings]
+show_preview = "Afficher le volet d'aperçu"
 default_view = "Affichage par défaut"
 icon_size = "Taille des icônes"
 thumbnails = "Afficher les aperçus des images et documents"
@@ -997,6 +1011,7 @@ clipboard = "Presse-papiers"
 application = "Application"
 
 [command]
+toggle_preview = "Afficher ou masquer le volet d'aperçu"
 extract_here = "Extraire ici"
 extract_to_folder = "Extraire dans un nouveau dossier"
 compress_zip = "Compresser en zip"

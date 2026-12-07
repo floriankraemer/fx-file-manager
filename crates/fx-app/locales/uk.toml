@@ -4,6 +4,7 @@
 system = "Типова для системи"
 
 [menu]
+preview = "Панель перегляду"
 file = "Файл"
 view = "Вигляд"
 help = "Довідка"
@@ -98,6 +99,18 @@ home = "Домашня папка"
 
 [table]
 cannot_list = "Не вдалося переглянути вміст {path}"
+
+[preview]
+empty = "Виберіть файл, щоб переглянути його."
+network = "Попередній перегляд мережевих файлів не завантажується автоматично."
+load = "Завантажити перегляд"
+binary = "Двійковий файл, перегляд недоступний."
+too_large = "Файл завеликий для перегляду."
+unsupported = "Для цього типу файлу перегляд недоступний."
+failed = "Не вдалося показати перегляд: {error}"
+footer = "{encoding}"
+footer_truncated = "{encoding} · обрізано"
+image_caption = "{width} × {height} · {size}"
 
 [status]
 summary = "{items} · {counts} · {size} · сховище: {storage} · переглянуто за {time}"
@@ -547,6 +560,7 @@ translations = "Переклади створено машинним спосо�
 icons = "Іконки: Material Icon Theme (MIT), Lucide (ISC)."
 
 [settings]
+show_preview = "Показувати панель перегляду"
 default_view = "Типовий вигляд"
 icon_size = "Розмір значків"
 thumbnails = "Показувати мініатюри зображень і документів"
@@ -1085,6 +1099,7 @@ clipboard = "Буфер обміну"
 application = "Застосунок"
 
 [command]
+toggle_preview = "Показати або сховати панель перегляду"
 extract_here = "Видобути сюди"
 extract_to_folder = "Видобути в нову теку"
 compress_zip = "Стиснути в zip"

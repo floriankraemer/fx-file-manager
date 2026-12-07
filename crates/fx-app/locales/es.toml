@@ -4,6 +4,7 @@
 system = "Predeterminado del sistema"
 
 [menu]
+preview = "Panel de vista previa"
 file = "Archivo"
 view = "Ver"
 help = "Ayuda"
@@ -98,6 +99,18 @@ home = "Carpeta personal"
 
 [table]
 cannot_list = "No se puede listar {path}"
+
+[preview]
+empty = "Selecciona un archivo para ver su vista previa."
+network = "Las vistas previas de archivos de red no se cargan automáticamente."
+load = "Cargar vista previa"
+binary = "Archivo binario, sin vista previa."
+too_large = "El archivo es demasiado grande para la vista previa."
+unsupported = "No hay vista previa para este tipo de archivo."
+failed = "No se puede mostrar la vista previa: {error}"
+footer = "{encoding}"
+footer_truncated = "{encoding} · truncado"
+image_caption = "{width} × {height} · {size}"
 
 [status]
 summary = "{items} · {counts} · {size} · almacenamiento: {storage} · listado en {time}"
@@ -495,6 +508,7 @@ translations = "Las traducciones son automáticas. Las correcciones son bienveni
 icons = "Iconos: Material Icon Theme (MIT), Lucide (ISC)."
 
 [settings]
+show_preview = "Mostrar el panel de vista previa"
 default_view = "Vista predeterminada"
 icon_size = "Tamaño de icono"
 thumbnails = "Mostrar vistas previas de imágenes y documentos"
@@ -997,6 +1011,7 @@ clipboard = "Portapapeles"
 application = "Aplicación"
 
 [command]
+toggle_preview = "Mostrar u ocultar el panel de vista previa"
 extract_here = "Extraer aquí"
 extract_to_folder = "Extraer en una carpeta nueva"
 compress_zip = "Comprimir en zip"
