@@ -185,7 +185,7 @@ Images without a cached thumbnail are decoded by fx; on Linux the result is writ
 
 ### Preview pane
 
-F11 or View > Preview shows a pane on the right with the focused file: text, images, or its size for anything else.
+F11 or View > Preview shows a pane on the right with the focused file: text, images, a still of documents and videos from the operating system, or its size for anything else.
 Details are in [Layout](layout.md#preview-pane).
 
 ## Menus and commands
