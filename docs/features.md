@@ -419,10 +419,17 @@ On macOS the shortcuts use Cmd instead of Ctrl.
 Ctrl+Z takes back the latest rename, bulk rename, new folder or move, and Ctrl+Shift+Z or Ctrl+Y does it again.
 The Edit menu names the operation, for example "Undo Rename a.txt to b.txt", and is disabled when there is nothing to undo or redo.
 Undo never replaces anything: if a name was taken in the meantime, the entry is dropped and a notice says why.
-Copies, deletes and remote operations are not recorded yet.
 While a text field has the keyboard, Ctrl+Z belongs to the field and file undo does not fire.
 On macOS the shortcuts use Cmd instead of Ctrl.
 Undo and redo are refused while a file operation or transfer runs.
+
+#### Undo on servers
+
+Renaming, creating a folder and moving items inside one server are recorded and undone through that server's connection, using the server's own rename.
+Undo removes a new folder only while it is empty, and never replaces an entry that took the old name.
+A move is recorded when the server does it in one step; a move that has to copy and delete is not.
+If the connection is lost or read-only, undo and redo are refused with a notice and the entry stays in the history, so it can be replayed after reconnecting.
+Deletes on a server, copies, transfers between this machine and a server or between two servers, and anything inside an archive are not recorded.
 
 #### Undo history
 
