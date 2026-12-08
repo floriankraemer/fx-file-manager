@@ -35,6 +35,7 @@ mod tab_groups;
 mod tabs;
 mod transfers;
 mod tree;
+mod undo_history;
 mod watch;
 mod windows;
 
@@ -110,6 +111,8 @@ pub struct Explorer {
     // ponytail: serial jobs; add a queue if users need to chain operations while one runs
     job_in_flight: bool,
     history: crate::undo::History,
+    replay_run: Option<undo_history::ReplayRun>,
+    undo_failure: Option<String>,
     /// Copies and moves: several at once, queued per HDD/removable volume.
     transfers: Transfers,
     tree_tx: Sender<TreeLoaded>,
@@ -284,6 +287,8 @@ impl Explorer {
             error_rx,
             job_in_flight: false,
             history: crate::undo::History::default(),
+            replay_run: None,
+            undo_failure: None,
             transfers: Transfers::default(),
             tree_tx,
             tree_rx,

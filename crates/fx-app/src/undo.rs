@@ -3,6 +3,7 @@
 mod history;
 
 pub(crate) use history::History;
+pub use history::{HistoryRow, UndoHistoryView};
 
 use crate::recycle::TrashRef;
 use crate::remote_paths::location_of;

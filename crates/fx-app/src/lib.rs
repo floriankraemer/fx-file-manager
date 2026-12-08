@@ -102,4 +102,5 @@ pub use temp::sweep_open_temp_dirs;
 pub use thumbnails::ThumbKey;
 pub use transfers::{TransferInfo, TransferState};
 pub use tree::{Children, FolderTree, TreeNode};
+pub use undo::{HistoryRow, UndoHistoryView};
 pub use view::{DirView, SortColumn, SortSpec};
