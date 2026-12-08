@@ -341,6 +341,16 @@ The renamed items stay selected afterwards.
 Items go to the Trash by default.
 On a server without a trash (all but Google Drive) the confirmation says that the items are deleted permanently.
 
+Undo puts items that went to the local Trash back where they were, and redo moves them to the Trash again.
+Undoing a copy sends the copies to the Trash, and redo restores them.
+Undo never replaces anything: if the original path is taken again, fx reports it and leaves the item in the Trash.
+A copy that was changed after it was created is not sent to the Trash, and redo only moves an item back to the Trash if it is still the one that was restored.
+fx finds the trashed item again by its original path and deletion time.
+If two items with the same original path went to the Trash in the same second, fx cannot tell them apart, so it keeps no undo for that delete and says so.
+Permanent deletes, and deletes on servers, cannot be undone.
+On Linux and Windows fx lists the Trash once per delete to find the items.
+On macOS the system reports where each item landed.
+
 ![Delete confirmation](images/features/delete-confirm.png)
 
 ### Properties

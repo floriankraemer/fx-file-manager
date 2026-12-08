@@ -3,11 +3,14 @@
 use super::{
     Notice, Outcome, bulk_failed, display_name, execute, first_existing_target, parents, plain,
 };
-use crate::undo::{Direction, UndoEntry};
+use crate::recycle::{TrashBackend, TrashRef};
+use crate::undo::{Created, Direction, UndoEntry};
 use fx_core::{ConflictPolicy, Item, Op, Overrides, Request, TransferHandle, rename_no_replace};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+
+mod trash;
 
 /// What a replay achieved. `undo` is the entry that takes it back again, for what succeeded only.
 #[derive(Default)]
@@ -19,10 +22,22 @@ struct Step {
     selected: Vec<PathBuf>,
     removed: Vec<PathBuf>,
     undo: Option<UndoEntry>,
+    /// Items went to the trash but cannot be told apart from others there, so no way back is kept.
+    unreliable: bool,
+}
+
+impl Step {
+    fn fail(&mut self, message: String) {
+        self.first_problem.get_or_insert(message);
+    }
 }
 
 /// Performs the opposite of `entry`, never replacing anything, and reports the entry for the way back.
-pub(crate) fn apply(entry: &UndoEntry, direction: Direction) -> Outcome {
+pub(crate) fn apply(
+    entry: &UndoEntry,
+    direction: Direction,
+    backend: &dyn TrashBackend,
+) -> Outcome {
     let label = replay_label(entry, direction);
     let step = match entry {
         UndoEntry::Rename { from, to } => rename_back(entry, from, to),
@@ -33,16 +48,38 @@ pub(crate) fn apply(entry: &UndoEntry, direction: Direction) -> Outcome {
         UndoEntry::CreatedFolder { path } => remove_folder(entry, path),
         UndoEntry::RemovedFolder { path } => recreate_folder(entry, path),
         UndoEntry::Moved { pairs } => move_back(entry, pairs),
-        UndoEntry::Copied { .. } => return unsupported(&label),
+        UndoEntry::Trashed { items } => trash::restore(items, backend, restored),
+        UndoEntry::Restored { items } => trash::trash(items, backend, trashed),
+        UndoEntry::Copied { created } => trash::trash(created, backend, trashed_copies),
+        UndoEntry::TrashedCopies { items } => trash::restore(items, backend, copied),
     };
-    let notice = notice_for(&step, direction, &label);
+    let mut notice = notice_for(&step, direction, &label);
+    if step.unreliable {
+        notice.text = format!("{} {}", notice.text, crate::t("undo.unreliable"));
+    }
     outcome(step, notice)
+}
+
+fn restored(items: Vec<Created>) -> UndoEntry {
+    UndoEntry::Restored { items }
+}
+
+fn copied(created: Vec<Created>) -> UndoEntry {
+    UndoEntry::Copied { created }
+}
+
+fn trashed(items: Vec<TrashRef>) -> UndoEntry {
+    UndoEntry::Trashed { items }
+}
+
+fn trashed_copies(items: Vec<TrashRef>) -> UndoEntry {
+    UndoEntry::TrashedCopies { items }
 }
 
 fn replay_label(entry: &UndoEntry, direction: Direction) -> String {
     match direction {
         Direction::Undo => entry.label(),
-        Direction::Redo => entry.mirrored().unwrap_or_else(|| entry.clone()).label(),
+        Direction::Redo => entry.redo_label(),
     }
 }
 
@@ -55,11 +92,6 @@ fn outcome(step: Step, notice: Notice) -> Outcome {
         removed: step.removed,
         undo: step.undo,
     }
-}
-
-fn unsupported(label: &str) -> Outcome {
-    let notice = Notice::error(crate::tr("undo.unsupported", &[("label", label)]));
-    outcome(Step::default(), notice)
 }
 
 fn notice_for(step: &Step, direction: Direction, label: &str) -> Notice {

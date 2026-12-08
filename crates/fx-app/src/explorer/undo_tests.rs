@@ -192,7 +192,7 @@ fn a_partly_failed_move_undoes_what_it_can() {
 }
 
 #[test]
-fn a_copy_is_recorded_but_cannot_be_undone_yet() {
+fn a_copy_is_recorded_for_undo() {
     let (_dir, root) = folder_with(&["a.txt"]);
     fs::create_dir(root.join("dst")).unwrap();
     let mut explorer = explorer_in(&root);
@@ -200,12 +200,28 @@ fn a_copy_is_recorded_but_cannot_be_undone_yet() {
     explorer.paste(Some(root.join("dst")));
     settle(&mut explorer);
     assert_eq!(explorer.undo_label().as_deref(), Some("Copy a.txt"));
+}
 
-    let notice = undo(&mut explorer);
-    assert_eq!(notice.kind, NoticeKind::Error);
-    assert_eq!(notice.text, "Undoing Copy a.txt is not supported yet");
-    assert!(root.join("dst/a.txt").exists());
-    assert!(!explorer.can_undo());
+/// Uses the real OS trash, so it leaves the file in the user's trash on purpose.
+#[test]
+#[ignore = "writes into the real OS trash; run with --ignored"]
+fn trashing_a_file_can_be_undone_and_redone_through_the_real_trash() {
+    let (_dir, root) = folder_with(&["bin.txt"]);
+    let mut explorer = explorer_in(&root);
+
+    explorer.delete(&[row_of(&explorer, "bin.txt")], false);
+    settle(&mut explorer);
+    assert!(!root.join("bin.txt").exists());
+    assert_eq!(
+        explorer.undo_label().as_deref(),
+        Some("Move bin.txt to trash")
+    );
+
+    assert_eq!(undo(&mut explorer).text, "Undid: Move bin.txt to trash");
+    assert_eq!(fs::read(root.join("bin.txt")).unwrap(), b"bin.txt");
+
+    assert_eq!(redo(&mut explorer).text, "Redid: Move bin.txt to trash");
+    assert!(!root.join("bin.txt").exists());
 }
 
 #[test]

@@ -1,5 +1,6 @@
 //! Disk-touching file operations. A `Job` runs on a worker thread and yields an `Outcome`; `Explorer` schedules jobs and applies outcomes.
 
+use crate::recycle;
 use crate::rename_order::{Move, fold, order};
 use crate::undo::{Direction, UndoEntry};
 use fx_core::rename_no_replace;
@@ -9,6 +10,7 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use trashing::trash_local;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoticeKind {
@@ -121,14 +123,16 @@ pub(crate) struct Outcome {
 impl Job {
     pub(crate) fn run(self) -> Outcome {
         match self {
-            Self::Delete { paths, permanent } => {
-                delete(&paths, permanent, |p| remove(p, permanent))
-            }
+            Self::Delete {
+                paths,
+                permanent: true,
+            } => delete(&paths, true, remove_permanently),
+            Self::Delete { paths, .. } => trash_local(&paths, recycle::system()),
             Self::Rename { from, to } => rename(&from, &to),
             Self::CreateFolder { path } => create_folder(path),
             Self::BulkRename { items } => bulk_rename(&items),
-            Self::Undo(entry) => apply(&entry, Direction::Undo),
-            Self::Redo(entry) => apply(&entry, Direction::Redo),
+            Self::Undo(entry) => apply(&entry, Direction::Undo, recycle::system()),
+            Self::Redo(entry) => apply(&entry, Direction::Redo, recycle::system()),
             Self::Remote(job) => job(),
         }
     }
@@ -223,10 +227,7 @@ fn delete_failed(path: &Path, permanent: bool, message: &str) -> String {
 }
 
 /// Permanent delete never follows a symlink: the link itself is removed and its target survives.
-fn remove(path: &Path, permanent: bool) -> Result<(), String> {
-    if !permanent {
-        return trash::delete(path).map_err(|err| err.to_string());
-    }
+fn remove_permanently(path: &Path) -> Result<(), String> {
     let meta = fs::symlink_metadata(path).map_err(|err| plain(&err))?;
     let result = if meta.is_dir() {
         fs::remove_dir_all(path)
@@ -521,9 +522,12 @@ pub(crate) fn parents<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Vec<Path
 }
 
 mod replay;
+mod trashing;
 
 #[cfg(test)]
 mod bulk_rename_tests;
+#[cfg(test)]
+mod trash_tests;
 
 #[cfg(test)]
 mod tests {

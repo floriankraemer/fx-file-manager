@@ -4,8 +4,10 @@ mod history;
 
 pub(crate) use history::History;
 
+use crate::recycle::TrashRef;
 use crate::remote_paths::location_of;
 use fx_core::{Op, Summary};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -21,6 +23,17 @@ pub(crate) struct Created {
     pub(crate) path: PathBuf,
     pub(crate) size: u64,
     pub(crate) mtime: Option<SystemTime>,
+}
+
+impl Created {
+    pub(crate) fn of(path: &Path) -> Option<Self> {
+        let meta = fs::symlink_metadata(path).ok()?;
+        Some(Self {
+            path: path.to_path_buf(),
+            size: meta.len(),
+            mtime: meta.modified().ok(),
+        })
+    }
 }
 
 /// A finished operation that can be taken back. Applying an entry yields the entry that takes that back.
@@ -48,6 +61,18 @@ pub(crate) enum UndoEntry {
     Copied {
         created: Vec<Created>,
     },
+    /// Items moved to the trash; taking it back restores them.
+    Trashed {
+        items: Vec<TrashRef>,
+    },
+    /// What undoing `Trashed` leaves behind: the items as they were put back.
+    Restored {
+        items: Vec<Created>,
+    },
+    /// What undoing `Copied` leaves behind: the copies in the trash.
+    TrashedCopies {
+        items: Vec<TrashRef>,
+    },
 }
 
 impl UndoEntry {
@@ -73,7 +98,8 @@ impl UndoEntry {
         })
     }
 
-    /// The operation as the opposite action records it. `None` for a copy: it has no counterpart yet.
+    /// The operation as the opposite action records it. `None` where the counterpart needs state that
+    /// only the replay knows (trash handles, fresh snapshots).
     pub(crate) fn mirrored(&self) -> Option<Self> {
         let swapped = |pairs: &[(PathBuf, PathBuf)]| {
             pairs
@@ -95,8 +121,16 @@ impl UndoEntry {
             Self::Moved { pairs } => Self::Moved {
                 pairs: swapped(pairs),
             },
-            Self::Copied { .. } => return None,
+            Self::Copied { .. }
+            | Self::Trashed { .. }
+            | Self::Restored { .. }
+            | Self::TrashedCopies { .. } => return None,
         })
+    }
+
+    /// What redoing this entry does, in words.
+    pub(crate) fn redo_label(&self) -> String {
+        self.mirrored().unwrap_or_else(|| self.clone()).label()
     }
 
     /// "Rename a.txt to b.txt", "Move 3 items": the operation in words.
@@ -122,6 +156,21 @@ impl UndoEntry {
                 "undo.copy_one",
                 "undo.copies",
                 created.iter().map(|c| &c.path),
+            ),
+            Self::Trashed { items } => counted(
+                "undo.trash_one",
+                "undo.trashes",
+                items.iter().map(|item| &item.original),
+            ),
+            Self::Restored { items } => counted(
+                "undo.trash_one",
+                "undo.trashes",
+                items.iter().map(|c| &c.path),
+            ),
+            Self::TrashedCopies { items } => counted(
+                "undo.copy_one",
+                "undo.copies",
+                items.iter().map(|item| &item.original),
             ),
         }
     }

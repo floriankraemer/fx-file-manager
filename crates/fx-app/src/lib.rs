@@ -19,6 +19,7 @@ mod places;
 pub mod preview;
 mod probe;
 mod properties;
+mod recycle;
 mod remote_ops;
 mod remote_paths;
 mod rename_order;
