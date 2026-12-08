@@ -3,6 +3,7 @@
 use crate::jobs::{self, Finished, Then, Work};
 use crate::ops::{Notice, Outcome};
 use crate::remote_paths::{is_remote_path, remote_of};
+use crate::undo::UndoEntry;
 use fx_core::ServerId;
 use fx_core::{
     Conflict, CopyError, Op, Resolution, RunState, Snapshot, StorageKind, Summary, Transfer,
@@ -111,8 +112,12 @@ struct Entry {
 impl Entry {
     fn finished(&self, summary: &Summary) -> Finished {
         let mut created = None;
+        let mut undo = None;
         let notice = match &self.then {
-            Then::Report => notice(summary, &self.label),
+            Then::Report => {
+                undo = UndoEntry::from_summary(summary);
+                notice(summary, &self.label)
+            }
             Then::Extracted { archive } => jobs::extracted(summary, &self.label, archive),
             Then::Compressed { archive } => {
                 created = jobs::was_created(summary).then(|| archive.clone());
@@ -128,6 +133,7 @@ impl Entry {
             created,
             selected: Vec::new(),
             removed: Vec::new(),
+            undo,
         })
     }
 
@@ -481,6 +487,7 @@ mod tests {
             errors: Arc::default(),
             cancelled: false,
             kept_sources: Vec::new(),
+            completed: Vec::new(),
             plans: Vec::new(),
             elapsed: Duration::ZERO,
         }

@@ -199,5 +199,6 @@ pub(crate) fn opened(s: &Summary, label: &str, folder: &Path, file: PathBuf) -> 
         created: None,
         selected: Vec::new(),
         removed: Vec::new(),
+        undo: None,
     })
 }

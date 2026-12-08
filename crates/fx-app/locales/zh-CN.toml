@@ -1208,3 +1208,20 @@ pin_failed = "无法更改 {name}：{reason}"
 
 [portable]
 device = "手机或相机"
+
+[undo]
+rename = "将{from}重命名为{to}"
+bulk_rename.other = "重命名{n}项"
+create_folder = "创建文件夹{name}"
+remove_folder = "移除文件夹{name}"
+move.other = "移动{n}项"
+copy.other = "复制{n}项"
+undone = "已撤销：{label}"
+redone = "已重做：{label}"
+failed = "无法撤销{label}：{error}"
+redo_failed = "无法重做{label}：{error}"
+partial = "{label}：已撤销{done}/{total}项。第一个问题：{error}"
+redo_partial = "{label}：已重做{done}/{total}项。第一个问题：{error}"
+unsupported = "暂不支持撤销{label}"
+nothing_to_undo = "没有可撤销的操作"
+nothing_to_redo = "没有可重做的操作"
