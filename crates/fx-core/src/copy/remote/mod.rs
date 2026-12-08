@@ -19,7 +19,7 @@ use crate::EntryKind;
 use crate::copy::conflict::ConflictPolicy;
 use crate::copy::plan::Op;
 use crate::copy::progress::{ErrorOp, Shared, is_cancelled};
-use crate::copy::{Item, Meta, Summary, Transfer};
+use crate::copy::{CompletedItem, Completion, Item, Meta, Summary, Transfer};
 use crate::fs::RemoveMode;
 use crate::storage::{StorageKind, Strategy};
 use endpoint::io_error;
@@ -110,8 +110,10 @@ impl Tally {
 /// What the walk left to do for an item.
 #[derive(Clone, Copy)]
 enum Fate {
-    /// Done already (moved by the server, or onto itself) or failed.
+    /// Done already (onto itself) or failed.
     Settled,
+    /// Moved by the server in one step: the item now lives exactly at its destination.
+    Renamed,
     /// Copied by the workers; a move still has to remove the source.
     Streamed(EntryKind),
 }
@@ -157,7 +159,7 @@ pub(crate) fn run(req: &RemoteRequest, sh: &Shared) -> Summary {
     let workers = workers::worker_count(&req.items, req.workers);
     let fates = ctx.copy_all(&req.items, workers);
     let kept_sources = ctx.finish_moves(&req.items, &fates);
-    ctx.summarize(req, kept_sources)
+    ctx.summarize(req, kept_sources, &fates)
 }
 
 impl Ctx<'_> {
@@ -188,7 +190,12 @@ impl Ctx<'_> {
         false
     }
 
-    fn summarize(&self, req: &RemoteRequest, kept_sources: Vec<PathBuf>) -> Summary {
+    fn summarize(
+        &self,
+        req: &RemoteRequest,
+        kept_sources: Vec<PathBuf>,
+        fates: &[Fate],
+    ) -> Summary {
         let cancelled = self.sh.is_cancelled();
         let snapshot = self.sh.snapshot();
         let items_done = self
@@ -207,11 +214,27 @@ impl Ctx<'_> {
             errors: self.sh.final_report(),
             cancelled,
             kept_sources,
-            completed: Vec::new(),
+            completed: renamed_items(&req.items, fates),
             plans: Vec::new(),
             elapsed: snapshot.elapsed,
         }
     }
+}
+
+/// Only moves the server did in one step are reported: their destination is known exactly and the way back is a rename.
+fn renamed_items(items: &[RemoteItem], fates: &[Fate]) -> Vec<CompletedItem> {
+    items
+        .iter()
+        .zip(fates)
+        .filter(|(_, fate)| matches!(fate, Fate::Renamed))
+        .map(|(item, _)| CompletedItem {
+            src: item.src.shown(),
+            dst: item.dst.shown(),
+            how: Completion::Renamed,
+            size: 0,
+            mtime: None,
+        })
+        .collect()
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {

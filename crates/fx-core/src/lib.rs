@@ -42,7 +42,10 @@ pub use devices::{
 };
 #[cfg(windows)]
 pub use devices::{NetworkFolder, connect_network_folder, free_drive_letters};
-pub use fs::{ByteRange, Caps, FileSystem, FsError, FsResult, FsWriter, LocalFs, RemoveMode, Stat};
+pub use fs::{
+    ByteRange, Caps, FileSystem, FsError, FsResult, FsWriter, LocalFs, RemoveMode, Stat,
+    move_no_replace,
+};
 pub use list::{Backend, ListError, ListOptions, Listed, list_dir};
 pub use listing::{Entry, EntryKind, Listing, creation_time};
 pub use location::{Location, LocationError, ProviderKind, RemoteLocation, ServerId};

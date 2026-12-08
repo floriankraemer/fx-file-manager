@@ -6,8 +6,8 @@ use super::route::{Route, route};
 use super::{Ctx, Fate, FileJob, RemoteItem, lock};
 use crate::copy::plan::Op;
 use crate::copy::progress::{ErrorOp, Progress};
-use crate::fs::Stat;
-use crate::{EntryKind, FsError, FsResult};
+use crate::fs::{Stat, move_no_replace};
+use crate::{EntryKind, FsError};
 use std::io;
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
@@ -62,30 +62,35 @@ impl Ctx<'_> {
                 return Fate::Settled;
             }
         };
-        if self.op == Op::Move && (src.is_same_entry(dst) || self.moved_in_place(i, item)) {
-            return Fate::Settled;
+        if self.op == Op::Move {
+            if src.is_same_entry(dst) {
+                return Fate::Settled;
+            }
+            if let Some(fate) = self.moved_in_place(i, item) {
+                return fate;
+            }
         }
         self.walk_entry(i, (src, dst), &stat, tx);
         Fate::Streamed(stat.kind)
     }
 
-    /// One server-side move for the whole item. False when the item has to be copied and deleted instead.
-    fn moved_in_place(&self, i: usize, item: &RemoteItem) -> bool {
+    /// One server-side move for the whole item. `None` when the item has to be copied and deleted instead.
+    fn moved_in_place(&self, i: usize, item: &RemoteItem) -> Option<Fate> {
         let (src, dst) = (&item.src, &item.dst);
         let by_server = route(Op::Move, src.on_same_server(dst), src.fs().caps());
         if by_server != Route::ServerSide {
-            return false;
+            return None;
         }
-        match move_on_server(src, dst) {
+        match move_no_replace(src.fs(), src.path(), dst.path()) {
             Ok(()) => {
                 Progress::add(&self.sh.progress.files_total, 1);
                 Progress::add(&self.sh.progress.files_done, 1);
-                true
+                Some(Fate::Renamed)
             }
-            Err(FsError::AlreadyExists | FsError::Unsupported) => false,
+            Err(FsError::AlreadyExists | FsError::Unsupported) => None,
             Err(e) => {
                 self.fail(i, &src.shown(), ErrorOp::Rename, &io_error(e));
-                true
+                Some(Fate::Settled)
             }
         }
     }
@@ -167,17 +172,4 @@ fn preflight(op: Op, item: &RemoteItem) -> io::Result<Stat> {
         ));
     }
     Ok(stat)
-}
-
-/// Rename never replaces; a server-side move that might replace only runs after the target is seen to be free.
-fn move_on_server(src: &Endpoint, dst: &Endpoint) -> FsResult<()> {
-    let fs = src.fs();
-    if fs.caps().rename {
-        return fs.rename(src.path(), dst.path());
-    }
-    match fs.stat(dst.path()) {
-        Ok(_) => Err(FsError::AlreadyExists),
-        Err(FsError::NotFound) => fs.server_move(src.path(), dst.path()),
-        Err(e) => Err(e),
-    }
 }

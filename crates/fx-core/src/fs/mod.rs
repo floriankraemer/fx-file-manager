@@ -144,3 +144,16 @@ pub trait FileSystem: Send + Sync {
         Err(FsError::Unsupported)
     }
 }
+
+/// Moves within `fs` and never replaces an existing target: a rename where the server has one, else a server-side move
+/// after the target is seen to be free. The free-name check is not atomic.
+pub fn move_no_replace(fs: &dyn FileSystem, from: &RemotePath, to: &RemotePath) -> FsResult<()> {
+    if fs.caps().rename {
+        return fs.rename(from, to);
+    }
+    match fs.stat(to) {
+        Ok(_) => Err(FsError::AlreadyExists),
+        Err(FsError::NotFound) => fs.server_move(from, to),
+        Err(e) => Err(e),
+    }
+}
