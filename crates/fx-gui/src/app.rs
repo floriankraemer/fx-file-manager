@@ -266,6 +266,7 @@ impl App {
             #[cfg(windows)]
             Action::ConnectNetworkFolder => self.open_dialog(index, Some(Dialog::network_folder())),
             Action::ConnectToServer => self.open_dialog(index, Some(Dialog::connect())),
+            Action::OpenUndoHistory => self.open_dialog(index, Some(Dialog::undo_history())),
             Action::ManageServers => self.open_dialog(index, Some(Dialog::servers())),
             Action::ServerMenu(id, action) => self.run_server_action(index, &id, action),
             Action::OpenSettings => self.open_settings(ctx, index),
@@ -504,6 +505,9 @@ fn command_action(command: Command) -> Option<Action> {
         Command::Copy => Action::Copy,
         Command::Cut => Action::Cut,
         Command::Paste => Action::Paste,
+        Command::Undo => Action::Undo,
+        Command::Redo => Action::Redo,
+        Command::UndoHistory => Action::OpenUndoHistory,
         Command::NewFolder => Action::NewFolder,
         Command::Properties => Action::Properties,
         Command::ExtractHere => extract_selection(false),
@@ -604,6 +608,8 @@ fn dispatch_explorer(ctx: &Context, ex: &mut Explorer, action: Action) {
         Action::Copy => ex.copy_to_clipboard(&ex.active().selection(), false),
         Action::Cut => ex.copy_to_clipboard(&ex.active().selection(), true),
         Action::Paste => ex.paste(None),
+        Action::Undo => ex.undo(),
+        Action::Redo => ex.redo(),
         Action::PasteInto(row) => {
             let folder = ex.entry_path(row);
             ex.paste(folder);

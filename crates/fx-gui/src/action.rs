@@ -74,6 +74,9 @@ pub enum Action {
     Cut,
     /// Paste into the active folder.
     Paste,
+    Undo,
+    Redo,
+    OpenUndoHistory,
     /// Paste into the folder at this row of the active tab.
     PasteInto(usize),
     /// Bookmarks the folder at this row, or removes its bookmark.
