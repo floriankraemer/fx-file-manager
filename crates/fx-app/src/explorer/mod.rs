@@ -35,6 +35,7 @@ mod tab_groups;
 mod tabs;
 mod transfers;
 mod tree;
+mod undo_history;
 mod watch;
 mod windows;
 

@@ -313,6 +313,9 @@ On macOS the defaults use `cmd` wherever the table says `ctrl`, except for `next
 | `copy` | `ctrl+c` |
 | `cut` | `ctrl+x` |
 | `paste` | `ctrl+v` |
+| `undo` | `ctrl+z` (not while a text field has the keyboard) |
+| `redo` | `ctrl+shift+z`, `ctrl+y` |
+| `undo_history` | none |
 | `new_folder` | `ctrl+shift+n` |
 | `properties` | `alt+enter` |
 | `view_details` | `ctrl+1` |

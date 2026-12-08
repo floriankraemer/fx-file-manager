@@ -266,6 +266,7 @@ impl App {
             #[cfg(windows)]
             Action::ConnectNetworkFolder => self.open_dialog(index, Some(Dialog::network_folder())),
             Action::ConnectToServer => self.open_dialog(index, Some(Dialog::connect())),
+            Action::OpenUndoHistory => self.open_dialog(index, Some(Dialog::undo_history())),
             Action::ManageServers => self.open_dialog(index, Some(Dialog::servers())),
             Action::ServerMenu(id, action) => self.run_server_action(index, &id, action),
             Action::OpenSettings => self.open_settings(ctx, index),
@@ -504,6 +505,9 @@ fn command_action(command: Command) -> Option<Action> {
         Command::Copy => Action::Copy,
         Command::Cut => Action::Cut,
         Command::Paste => Action::Paste,
+        Command::Undo => Action::Undo,
+        Command::Redo => Action::Redo,
+        Command::UndoHistory => Action::OpenUndoHistory,
         Command::NewFolder => Action::NewFolder,
         Command::Properties => Action::Properties,
         Command::ExtractHere => extract_selection(false),
@@ -604,6 +608,8 @@ fn dispatch_explorer(ctx: &Context, ex: &mut Explorer, action: Action) {
         Action::Copy => ex.copy_to_clipboard(&ex.active().selection(), false),
         Action::Cut => ex.copy_to_clipboard(&ex.active().selection(), true),
         Action::Paste => ex.paste(None),
+        Action::Undo => ex.undo(),
+        Action::Redo => ex.redo(),
         Action::PasteInto(row) => {
             let folder = ex.entry_path(row);
             ex.paste(folder);
@@ -1224,6 +1230,22 @@ fn refused_in_archive(explorer: &mut Explorer, command: Command) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_undo_never_fires_while_a_text_field_has_the_keyboard() {
+        let (keymap, _) = command::resolve(&BTreeMap::new());
+        let undoing = keymap
+            .bindings
+            .iter()
+            .filter(|b| matches!(b.command, Command::Undo | Command::Redo));
+        let mut count = 0;
+        for binding in undoing {
+            assert!(may_fire(binding, false));
+            assert!(!may_fire(binding, true), "{:?}", binding.command);
+            count += 1;
+        }
+        assert_eq!(count, 3);
+    }
 
     #[test]
     fn shortcuts_refused_in_an_archive_say_why() {

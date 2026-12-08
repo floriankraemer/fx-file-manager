@@ -8,6 +8,7 @@ preview = "预览窗格"
 file = "文件"
 view = "查看"
 help = "帮助"
+edit = "编辑"
 about = "关于 fx"
 
 [cmd]
@@ -964,6 +965,7 @@ navigation = "导航"
 selection = "选择"
 file_ops = "文件操作"
 clipboard = "剪贴板"
+edit = "编辑"
 application = "应用程序"
 
 [command]
@@ -999,6 +1001,9 @@ select_all = "全选"
 copy = "复制"
 cut = "剪切"
 paste = "粘贴"
+undo = "撤销"
+redo = "重做"
+undo_history = "显示撤销历史"
 new_folder = "新建文件夹"
 properties = "属性"
 new_window = "新建窗口"
@@ -1206,6 +1211,24 @@ pin_failed = "无法更改 {name}：{reason}"
 
 [portable]
 device = "手机或相机"
+
+[undo_history]
+menu_undo = "撤销{label}"
+menu_redo = "重做{label}"
+menu_undo_none = "撤销"
+menu_redo_none = "重做"
+menu_open = "撤销历史…"
+title = "撤销历史"
+redo_stack = "可重做"
+undo_stack = "可撤销"
+empty = "尚未执行任何操作。"
+undo_to = "撤销到此处"
+redo_to = "重做到此处"
+hint_undo.other = "撤销{n}条记录，直到所选项。"
+hint_redo.other = "重做{n}条记录，直到所选项。"
+hint_select = "请选择一条记录。"
+hint_busy = "请等待当前操作完成。"
+hint_failed = "已提前停止，该记录已丢弃。{error}"
 
 [undo]
 rename = "将{from}重命名为{to}"

@@ -178,7 +178,7 @@ impl Explorer {
         self.history.redo_label()
     }
 
-    fn replay(&mut self, direction: Direction) {
+    pub(super) fn replay(&mut self, direction: Direction) {
         if self.busy() {
             return self.notify(NoticeKind::Error, crate::t("notice.busy"));
         }
@@ -216,7 +216,10 @@ impl Explorer {
         while let Ok(mut outcome) = self.job_rx.try_recv() {
             self.job_in_flight = false;
             outcome.undo = self.history.settle(outcome.undo.take());
+            let failure =
+                (outcome.notice.kind == NoticeKind::Error).then(|| outcome.notice.text.clone());
             self.apply_outcome(outcome);
+            self.after_job(failure);
             changed = true;
         }
         changed

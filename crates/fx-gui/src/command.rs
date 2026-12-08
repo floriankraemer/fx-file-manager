@@ -36,6 +36,9 @@ pub enum Command {
     Copy,
     Cut,
     Paste,
+    Undo,
+    Redo,
+    UndoHistory,
     NewFolder,
     Properties,
     ExtractHere,
@@ -333,6 +336,30 @@ pub const COMMANDS: &[Def] = &[
         "command.paste",
         "command_group.clipboard",
         &["ctrl+v"],
+        false,
+    ),
+    def(
+        Command::Undo,
+        "undo",
+        "command.undo",
+        "command_group.edit",
+        &["ctrl+z"],
+        false,
+    ),
+    def(
+        Command::Redo,
+        "redo",
+        "command.redo",
+        "command_group.edit",
+        &["ctrl+shift+z", "ctrl+y"],
+        false,
+    ),
+    def(
+        Command::UndoHistory,
+        "undo_history",
+        "command.undo_history",
+        "command_group.edit",
+        &[],
         false,
     ),
     def(
@@ -681,6 +708,8 @@ pub fn enabled(command: Command, explorer: &Explorer) -> bool {
         | Command::Compress => selected > 0,
         Command::ExtractHere | Command::ExtractToFolder => can_extract(explorer),
         Command::Paste => explorer.can_paste(),
+        Command::Undo => explorer.can_undo(),
+        Command::Redo => explorer.can_redo(),
         Command::MoveLeft | Command::MoveRight => tab.view_mode() == fx_app::ViewMode::Icons,
         _ => true,
     }
@@ -823,6 +852,9 @@ mod tests {
             ("ctrl+c", Command::Copy),
             ("ctrl+x", Command::Cut),
             ("ctrl+v", Command::Paste),
+            ("ctrl+z", Command::Undo),
+            ("ctrl+shift+z", Command::Redo),
+            ("ctrl+y", Command::Redo),
             ("ctrl+shift+n", Command::NewFolder),
             ("alt+enter", Command::Properties),
             ("ctrl+comma", Command::OpenSettings),
@@ -847,7 +879,35 @@ mod tests {
                 "{text} -> {command:?}"
             );
         }
-        assert_eq!(keymap.bindings.len(), 36);
+        assert_eq!(keymap.bindings.len(), 39);
+    }
+
+    #[test]
+    fn redo_has_two_defaults_and_undo_can_be_rebound() {
+        let defaults = BTreeMap::new();
+        let ids = |c| {
+            shortcuts(c, &defaults)
+                .iter()
+                .map(Shortcut::id)
+                .collect::<Vec<_>>()
+        };
+        let native = |text: &str| platform_default(text, cfg!(target_os = "macos"));
+        assert_eq!(ids(Command::Undo), [native("ctrl+z")]);
+        assert_eq!(
+            ids(Command::Redo),
+            [native("ctrl+shift+z"), native("ctrl+y")]
+        );
+        assert!(ids(Command::UndoHistory).is_empty());
+        let o = map(&[("undo", &["alt+z"])]);
+        let (keymap, problems) = resolve(&o);
+        assert!(problems.is_empty());
+        let undo: Vec<_> = keymap
+            .bindings
+            .iter()
+            .filter(|b| b.command == Command::Undo)
+            .collect();
+        assert_eq!(undo.len(), 1);
+        assert_eq!(undo[0].shortcut.id(), "alt+z");
     }
 
     #[test]

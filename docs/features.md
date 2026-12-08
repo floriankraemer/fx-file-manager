@@ -414,6 +414,25 @@ On Windows and Linux, cut works across programs too: a file cut in fx is moved b
 The macOS pasteboard has no notion of cut, so there it is remembered by fx only: other programs paste a copy.
 On macOS the shortcuts use Cmd instead of Ctrl.
 
+### Undo and redo
+
+Ctrl+Z takes back the latest rename, bulk rename, new folder or move, and Ctrl+Shift+Z or Ctrl+Y does it again.
+The Edit menu names the operation, for example "Undo Rename a.txt to b.txt", and is disabled when there is nothing to undo or redo.
+Undo never replaces anything: if a name was taken in the meantime, the entry is dropped and a notice says why.
+Copies, deletes and remote operations are not recorded yet.
+While a text field has the keyboard, Ctrl+Z belongs to the field and file undo does not fire.
+On macOS the shortcuts use Cmd instead of Ctrl.
+Undo and redo are refused while a file operation or transfer runs.
+
+#### Undo history
+
+Edit > Undo history (command `undo_history`, no default shortcut) lists the last 50 operations of this session, newest first.
+The redo stack is shown above the blue marker, in grey italics; the undo stack is below it, and the marker sits on the next entry to undo.
+Click a row, then use **Undo to here** (an entry of the undo stack) or **Redo to here** (an entry of the redo stack).
+The entries run one job at a time and stop at the first failure.
+The failed entry is dropped and the reason is shown in the window.
+The buttons are disabled while a job or transfer runs.
+
 ### Drag and drop
 
 Dropping moves; hold Ctrl (Option on macOS) to copy.
