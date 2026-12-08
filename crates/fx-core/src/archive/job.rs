@@ -34,6 +34,7 @@ fn summary(handle: &TransferHandle, items: usize, complete: bool) -> Summary {
         errors: shared.final_report(),
         cancelled: shared.is_cancelled(),
         kept_sources: Vec::new(),
+        completed: Vec::new(),
         plans: Vec::new(),
         elapsed: handle.snapshot().elapsed,
     }

@@ -7,6 +7,7 @@
 //! via temp + rename), and a move deletes a source only after its copy finished without errors or skips and
 //! the destination passed the durability barrier.
 
+mod completed;
 mod conflict;
 pub(crate) mod pipeline;
 pub(crate) mod plan;
@@ -14,6 +15,7 @@ pub(crate) mod progress;
 mod remote;
 mod verify;
 
+pub use completed::{CompletedItem, Completion};
 pub(crate) use conflict::temp_name;
 pub use conflict::{Conflict, ConflictPolicy, Resolution, keep_both_name};
 pub use plan::{CopyPlan, Durability, Method, Op, Order, Os, Overrides, Schedule};
@@ -161,6 +163,8 @@ pub struct Summary {
     pub cancelled: bool,
     /// Move sources left in place because their copy was incomplete.
     pub kept_sources: Vec<PathBuf>,
+    /// The local top-level items that finished completely and can be undone, in request order.
+    pub completed: Vec<CompletedItem>,
     /// One per distinct volume pair, for reporting.
     pub plans: Vec<CopyPlan>,
     pub elapsed: Duration,
@@ -316,6 +320,7 @@ impl TransferHandle {
             errors: self.0.final_report(),
             cancelled: false,
             kept_sources: Vec::new(),
+            completed: Vec::new(),
             plans: Vec::new(),
             elapsed: Duration::ZERO,
         }

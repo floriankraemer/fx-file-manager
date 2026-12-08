@@ -31,9 +31,10 @@ pub use archive::{
 };
 pub use cloud::{CloudPin, CloudStatus, pinned_attributes, status_from_attributes};
 pub use copy::{
-    Conflict, ConflictPolicy, CopyError, CopyPlan, Durability, Endpoint, ErrorOp, Item, Method, Op,
-    Order, Os, Overrides, RemoteItem, RemoteRequest, Request, Resolution, RunState, Schedule,
-    Snapshot, Summary, Transfer, TransferHandle, keep_both_name, rename_no_replace,
+    CompletedItem, Completion, Conflict, ConflictPolicy, CopyError, CopyPlan, Durability, Endpoint,
+    ErrorOp, Item, Method, Op, Order, Os, Overrides, RemoteItem, RemoteRequest, Request,
+    Resolution, RunState, Schedule, Snapshot, Summary, Transfer, TransferHandle, keep_both_name,
+    rename_no_replace,
 };
 pub use devices::{
     Device, DeviceAction, DeviceError, DeviceKind, ShareError, discover as discover_devices,

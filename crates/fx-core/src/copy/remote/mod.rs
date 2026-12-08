@@ -207,6 +207,7 @@ impl Ctx<'_> {
             errors: self.sh.final_report(),
             cancelled,
             kept_sources,
+            completed: Vec::new(),
             plans: Vec::new(),
             elapsed: snapshot.elapsed,
         }

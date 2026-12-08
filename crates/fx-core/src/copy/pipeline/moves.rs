@@ -1,6 +1,7 @@
 //! Moves: same-volume renames that merge into existing folders, and the source deletion after a
 //! cross-volume copy, behind one durability barrier and a per-entry match check.
 
+use super::completed::Landing;
 use super::conflicts::first_free;
 use super::preflight::Top;
 use super::{Job, lock, os, same_inode};
@@ -25,6 +26,7 @@ impl Job<'_> {
         match os::rename_no_replace(src, dst) {
             Ok(()) => {
                 self.count_top(top);
+                self.land_top(top, item, dst);
                 return Ok(());
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
@@ -70,7 +72,11 @@ impl Job<'_> {
             )),
             // rename(2) replaces the target atomically.
             Resolution::Overwrite => fs::rename(src, dst),
-            Resolution::KeepBoth => rename_beside(src, dst),
+            Resolution::KeepBoth => {
+                let placed = rename_beside(src, dst)?;
+                self.land_top(top, item, &placed);
+                Ok(())
+            }
         }
     }
 
@@ -90,6 +96,12 @@ impl Job<'_> {
             log::debug!("{} stays after the merge: {e}", src.display());
         }
         Ok(())
+    }
+
+    fn land_top(&self, top: bool, item: usize, dst: &Path) {
+        if top {
+            self.items[item].land(Landing::Renamed(dst.to_path_buf()));
+        }
     }
 
     fn count_top(&self, top: bool) {
@@ -219,13 +231,13 @@ fn kept(src: &Path, reason: &str) -> bool {
 }
 
 /// Renames `src` to the first free `name (n)` next to `dst`.
-fn rename_beside(src: &Path, dst: &Path) -> io::Result<()> {
+fn rename_beside(src: &Path, dst: &Path) -> io::Result<PathBuf> {
     let parent = dst.parent().unwrap_or(dst);
     let name = dst.file_name().unwrap_or_default();
     first_free(name, Beside::Numbered, |n| {
         os::rename_no_replace(src, &parent.join(n))
     })
-    .map(drop)
+    .map(|((), name)| parent.join(name))
 }
 
 /// A Windows junction whose target inside the moved tree was rewritten onto the copy.
