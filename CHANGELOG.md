@@ -3,6 +3,18 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.17.0] - 2026-12-08
+
+### Added
+
+- Undo and redo for local file operations, trash deletes and copies, and operations on servers (#104, #105, #107).
+- Undo shortcuts, an Edit menu and an undo history window (#106).
+- An asynchronous, cancellable preview pane for text and images (#101).
+
+### Changed
+
+- Folders without change notifications are polled; folders with notifications are not (#100).
+
 ## [0.16.0] - 2026-12-05
 
 ### Added
