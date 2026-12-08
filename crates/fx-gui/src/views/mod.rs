@@ -44,5 +44,6 @@ pub mod thumbs;
 pub mod toast;
 pub mod toolbar;
 pub mod transfers;
+pub mod undo_history;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub mod xdnd;

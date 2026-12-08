@@ -1,11 +1,11 @@
-//! Top menu bar: File and View.
+//! Top menu bar: File, Edit, View and Help.
 
 use super::menu::{self, bar_style};
 use super::search::SearchAction;
 use crate::action::Action;
 use crate::command::{Command, hint};
 use eframe::egui::{self, Ui};
-use fx_app::{Density, Explorer, t};
+use fx_app::{Density, Explorer, t, tr};
 
 pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
     egui::MenuBar::new().style(bar_style).ui(ui, |ui| {
@@ -47,6 +47,7 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
                 ui.close();
             }
         });
+        ui.menu_button(t("menu.edit"), |ui| edit_menu(ui, explorer, actions));
         ui.menu_button(t("menu.view"), |ui| view_menu(ui, explorer, actions));
         ui.menu_button(t("menu.help"), |ui| {
             if menu::item(ui, t("menu.about"), &hint(Command::About), true) {
@@ -55,6 +56,31 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
             }
         });
     });
+}
+
+fn edit_menu(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
+    let undo = explorer.undo_label().map_or_else(
+        || t("undo_history.menu_undo_none").to_owned(),
+        |label| tr("undo_history.menu_undo", &[("label", &label)]),
+    );
+    if menu::item(ui, &undo, &hint(Command::Undo), explorer.can_undo()) {
+        actions.push(Action::Undo);
+        ui.close();
+    }
+    let redo = explorer.redo_label().map_or_else(
+        || t("undo_history.menu_redo_none").to_owned(),
+        |label| tr("undo_history.menu_redo", &[("label", &label)]),
+    );
+    if menu::item(ui, &redo, &hint(Command::Redo), explorer.can_redo()) {
+        actions.push(Action::Redo);
+        ui.close();
+    }
+    ui.separator();
+    let history = t("undo_history.menu_open");
+    if menu::item(ui, history, &hint(Command::UndoHistory), true) {
+        actions.push(Action::OpenUndoHistory);
+        ui.close();
+    }
 }
 
 fn view_menu(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {

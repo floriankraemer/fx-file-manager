@@ -10,6 +10,7 @@ use super::modal::{button_row, default_focus, modal, name_field};
 use super::network_folder;
 use super::search;
 use super::servers_list;
+use super::undo_history;
 use crate::theme;
 use eframe::egui::{self, Button, Context, RichText, Ui};
 use fx_app::{
@@ -53,6 +54,8 @@ pub enum Dialog {
     Connect(connect::State),
     /// The saved servers.
     Servers(servers_list::State),
+    /// Both undo stacks, to go back or forward several steps at once.
+    UndoHistory(undo_history::State),
     /// Disconnecting this server stops transfers or closes the connection of other tabs.
     Disconnect(fx_core::ServerId),
     /// Searching from a filesystem root; the explorer holds the query that waits for the answer.
@@ -129,6 +132,10 @@ impl Dialog {
         Self::Servers(servers_list::State::new())
     }
 
+    pub fn undo_history() -> Self {
+        Self::UndoHistory(undo_history::State::new())
+    }
+
     pub fn disconnect(id: fx_core::ServerId) -> Self {
         Self::Disconnect(id)
     }
@@ -175,6 +182,7 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, explorer: &mut Explorer) -> bool
             let outcome = servers_list::show(ctx, explorer, state);
             follow_connect(dialog, outcome)
         }
+        Dialog::UndoHistory(state) => undo_history::show(ctx, explorer, state),
         Dialog::Disconnect(id) => disconnect::show(ctx, explorer, id),
         Dialog::SearchRoot => search::root_notice(ctx, explorer),
         Dialog::Conflict {
