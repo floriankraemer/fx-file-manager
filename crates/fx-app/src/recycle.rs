@@ -41,6 +41,9 @@ pub(crate) fn system() -> &'static dyn TrashBackend {
     return &os_limited::System;
 }
 
+#[cfg(test)]
+pub(crate) mod fake;
+
 struct Newest {
     item: TrashRef,
     ties: usize,

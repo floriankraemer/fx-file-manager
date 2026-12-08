@@ -52,7 +52,7 @@ impl History {
     }
 
     pub(crate) fn redo_label(&self) -> Option<String> {
-        self.redo.last()?.mirrored().map(|entry| entry.label())
+        self.redo.last().map(UndoEntry::redo_label)
     }
 
     fn stack(&mut self, direction: Direction) -> &mut Vec<UndoEntry> {

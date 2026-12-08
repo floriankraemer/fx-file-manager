@@ -1,10 +1,10 @@
 //! Windows and freedesktop trashes: list what is there after deleting and match it to the deleted paths.
 
 use super::{TrashBackend, TrashRef, Trashed, resolve};
+use ::trash::{TrashItem, os_limited};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-use ::trash::{TrashItem, os_limited};
 
 pub(super) struct System;
 
@@ -85,7 +85,11 @@ fn trash_item(item: &TrashRef) -> TrashItem {
     TrashItem {
         id: item.id.clone(),
         name: item.original.file_name().unwrap_or_default().to_owned(),
-        original_parent: item.original.parent().unwrap_or(Path::new("")).to_path_buf(),
+        original_parent: item
+            .original
+            .parent()
+            .unwrap_or(Path::new(""))
+            .to_path_buf(),
         time_deleted: item.deleted_at,
     }
 }
