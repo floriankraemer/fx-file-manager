@@ -76,3 +76,46 @@ fn push_capped(stack: &mut Vec<UndoEntry>, entry: UndoEntry) {
     }
     stack.push(entry);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn entry(n: usize) -> UndoEntry {
+        UndoEntry::CreatedFolder {
+            path: PathBuf::from(format!("/f{n}")),
+        }
+    }
+
+    #[test]
+    fn only_the_newest_fifty_are_kept() {
+        let mut history = History::default();
+        for n in 0..CAPACITY + 5 {
+            history.record(entry(n));
+        }
+        assert_eq!(history.undo.len(), CAPACITY);
+        assert_eq!(history.undo.first(), Some(&entry(5)));
+        assert_eq!(history.undo.last(), Some(&entry(CAPACITY + 4)));
+    }
+
+    #[test]
+    fn a_replay_moves_its_result_to_the_other_stack_and_a_new_record_clears_redo() {
+        let mut history = History::default();
+        history.record(entry(1));
+        let taken = history.begin(Direction::Undo).unwrap();
+        assert_eq!(history.settle(taken.mirrored()), None);
+        assert!(!history.can_undo() && history.can_redo());
+        history.record(entry(2));
+        assert!(!history.can_redo());
+    }
+
+    #[test]
+    fn a_failed_replay_drops_the_entry() {
+        let mut history = History::default();
+        history.record(entry(1));
+        history.begin(Direction::Undo).unwrap();
+        assert_eq!(history.settle(None), None);
+        assert!(!history.can_undo() && !history.can_redo());
+    }
+}

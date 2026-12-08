@@ -50,6 +50,8 @@ mod search_tests;
 mod tab_groups_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod undo_tests;
 
 pub use opener::open_with_system;
 pub use revalidate::REVALIDATE_INTERVAL;
