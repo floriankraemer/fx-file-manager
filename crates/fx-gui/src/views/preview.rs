@@ -145,9 +145,10 @@ fn image_view(ui: &mut Ui, texture: &TextureHandle, source: [u32; 2], caption: &
         ui.available_width(),
         (ui.available_height() - CAPTION_HEIGHT).max(1.0),
     );
-    let fit = (room.x / source.x).min(room.y / source.y).min(1.0);
+    let size = source * (room.x / source.x).min(room.y / source.y).min(1.0);
     ui.vertical_centered(|ui| {
-        ui.add(egui::Image::new((texture.id(), source * fit)));
+        ui.add_space(((room.y - size.y) / 2.0).max(0.0));
+        ui.add(egui::Image::new((texture.id(), size)));
         ui.add_space(4.0);
         ui.colored_label(theme::dim(), caption);
     });
@@ -159,10 +160,12 @@ fn card(ui: &mut Ui, explorer: &Explorer, size: u64, message: &'static str) {
         .and_then(|p| p.file_name())
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    ui.add(egui::Label::new(RichText::new(name).strong().color(theme::text())).wrap());
-    ui.colored_label(theme::dim(), format_size(size));
-    ui.add_space(8.0);
-    ui.add(egui::Label::new(RichText::new(t(message)).color(theme::dim())).wrap());
+    centered(ui, |ui| {
+        ui.add(egui::Label::new(RichText::new(name).strong().color(theme::text())).wrap());
+        ui.colored_label(theme::dim(), format_size(size));
+        ui.add_space(8.0);
+        ui.add(egui::Label::new(RichText::new(t(message)).color(theme::dim())).wrap());
+    });
 }
 
 /// Uploads the image once per preview; later frames reuse the texture.
