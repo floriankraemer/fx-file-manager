@@ -891,8 +891,12 @@ mod tests {
                 .map(Shortcut::id)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(ids(Command::Undo), ["ctrl+z"]);
-        assert_eq!(ids(Command::Redo), ["ctrl+shift+z", "ctrl+y"]);
+        let native = |text: &str| platform_default(text, cfg!(target_os = "macos"));
+        assert_eq!(ids(Command::Undo), [native("ctrl+z")]);
+        assert_eq!(
+            ids(Command::Redo),
+            [native("ctrl+shift+z"), native("ctrl+y")]
+        );
         assert!(ids(Command::UndoHistory).is_empty());
         let o = map(&[("undo", &["alt+z"])]);
         let (keymap, problems) = resolve(&o);
