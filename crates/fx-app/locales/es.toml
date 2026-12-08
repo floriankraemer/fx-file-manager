@@ -8,6 +8,7 @@ preview = "Panel de vista previa"
 file = "Archivo"
 view = "Ver"
 help = "Ayuda"
+edit = "Editar"
 about = "Acerca de fx"
 
 [cmd]
@@ -1008,6 +1009,7 @@ navigation = "Navegación"
 selection = "Selección"
 file_ops = "Operaciones con archivos"
 clipboard = "Portapapeles"
+edit = "Editar"
 application = "Aplicación"
 
 [command]
@@ -1043,6 +1045,9 @@ select_all = "Seleccionar todo"
 copy = "Copiar"
 cut = "Cortar"
 paste = "Pegar"
+undo = "Deshacer"
+redo = "Rehacer"
+undo_history = "Mostrar el historial de acciones"
 new_folder = "Nueva carpeta"
 properties = "Propiedades"
 new_window = "Nueva ventana"
@@ -1257,6 +1262,26 @@ pin_failed = "No se puede cambiar {name}: {reason}"
 
 [portable]
 device = "Teléfono o cámara"
+
+[undo_history]
+menu_undo = "Deshacer {label}"
+menu_redo = "Rehacer {label}"
+menu_undo_none = "Deshacer"
+menu_redo_none = "Rehacer"
+menu_open = "Historial de acciones…"
+title = "Historial de acciones"
+redo_stack = "Para rehacer"
+undo_stack = "Para deshacer"
+empty = "Aún no se ha hecho nada."
+undo_to = "Deshacer hasta aquí"
+redo_to = "Rehacer hasta aquí"
+hint_undo.one = "Deshacer {n} entrada, hasta la selección."
+hint_undo.other = "Deshacer {n} entradas, hasta la selección."
+hint_redo.one = "Rehacer {n} entrada, hasta la selección."
+hint_redo.other = "Rehacer {n} entradas, hasta la selección."
+hint_select = "Selecciona una entrada."
+hint_busy = "Espera a que termine la operación en curso."
+hint_failed = "Se detuvo antes de tiempo y se descartó la entrada. {error}"
 
 [undo]
 rename = "Renombrar {from} a {to}"

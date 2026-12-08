@@ -9,6 +9,7 @@ preview = "Preview pane"
 file = "File"
 view = "View"
 help = "Help"
+edit = "Edit"
 about = "About fx"
 
 [cmd]
@@ -1009,6 +1010,7 @@ navigation = "Navigation"
 selection = "Selection"
 file_ops = "File operations"
 clipboard = "Clipboard"
+edit = "Edit"
 application = "Application"
 
 [command]
@@ -1044,6 +1046,9 @@ select_all = "Select all"
 copy = "Copy"
 cut = "Cut"
 paste = "Paste"
+undo = "Undo"
+redo = "Redo"
+undo_history = "Show undo history"
 new_folder = "New folder"
 properties = "Properties"
 new_window = "New window"
@@ -1258,6 +1263,26 @@ pin_failed = "Cannot change {name}: {reason}"
 
 [portable]
 device = "Phone or camera"
+
+[undo_history]
+menu_undo = "Undo {label}"
+menu_redo = "Redo {label}"
+menu_undo_none = "Undo"
+menu_redo_none = "Redo"
+menu_open = "Undo history…"
+title = "Undo history"
+redo_stack = "Redo stack"
+undo_stack = "Undo stack"
+empty = "Nothing has been done yet."
+undo_to = "Undo to here"
+redo_to = "Redo to here"
+hint_undo.one = "Undo {n} entry, down to the selection."
+hint_undo.other = "Undo {n} entries, down to the selection."
+hint_redo.one = "Redo {n} entry, up to the selection."
+hint_redo.other = "Redo {n} entries, up to the selection."
+hint_select = "Select an entry."
+hint_busy = "Wait for the running operation to finish."
+hint_failed = "Stopped early, the entry was dropped. {error}"
 
 [undo]
 rename = "Rename {from} to {to}"

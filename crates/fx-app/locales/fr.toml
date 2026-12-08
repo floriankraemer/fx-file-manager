@@ -8,6 +8,7 @@ preview = "Volet d'aperçu"
 file = "Fichier"
 view = "Affichage"
 help = "Aide"
+edit = "Édition"
 about = "À propos de fx"
 
 [cmd]
@@ -1008,6 +1009,7 @@ navigation = "Navigation"
 selection = "Sélection"
 file_ops = "Opérations sur les fichiers"
 clipboard = "Presse-papiers"
+edit = "Édition"
 application = "Application"
 
 [command]
@@ -1043,6 +1045,9 @@ select_all = "Tout sélectionner"
 copy = "Copier"
 cut = "Couper"
 paste = "Coller"
+undo = "Annuler"
+redo = "Rétablir"
+undo_history = "Afficher l'historique des actions"
 new_folder = "Nouveau dossier"
 properties = "Propriétés"
 new_window = "Nouvelle fenêtre"
@@ -1257,6 +1262,26 @@ pin_failed = "Impossible de modifier {name} : {reason}"
 
 [portable]
 device = "Téléphone ou appareil photo"
+
+[undo_history]
+menu_undo = "Annuler {label}"
+menu_redo = "Rétablir {label}"
+menu_undo_none = "Annuler"
+menu_redo_none = "Rétablir"
+menu_open = "Historique des actions…"
+title = "Historique des actions"
+redo_stack = "À rétablir"
+undo_stack = "À annuler"
+empty = "Rien n'a encore été fait."
+undo_to = "Annuler jusqu'ici"
+redo_to = "Rétablir jusqu'ici"
+hint_undo.one = "Annuler {n} entrée, jusqu'à la sélection."
+hint_undo.other = "Annuler {n} entrées, jusqu'à la sélection."
+hint_redo.one = "Rétablir {n} entrée, jusqu'à la sélection."
+hint_redo.other = "Rétablir {n} entrées, jusqu'à la sélection."
+hint_select = "Sélectionnez une entrée."
+hint_busy = "Attendez la fin de l'opération en cours."
+hint_failed = "Arrêt prématuré, l'entrée a été abandonnée. {error}"
 
 [undo]
 rename = "Renommer {from} en {to}"

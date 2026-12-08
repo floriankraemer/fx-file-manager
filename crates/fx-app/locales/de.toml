@@ -8,6 +8,7 @@ preview = "Vorschaubereich"
 file = "Datei"
 view = "Ansicht"
 help = "Hilfe"
+edit = "Bearbeiten"
 about = "Über fx"
 
 [cmd]
@@ -1008,6 +1009,7 @@ navigation = "Navigation"
 selection = "Auswahl"
 file_ops = "Dateioperationen"
 clipboard = "Zwischenablage"
+edit = "Bearbeiten"
 application = "Anwendung"
 
 [command]
@@ -1043,6 +1045,9 @@ select_all = "Alles auswählen"
 copy = "Kopieren"
 cut = "Ausschneiden"
 paste = "Einfügen"
+undo = "Rückgängig"
+redo = "Wiederholen"
+undo_history = "Verlauf der Aktionen anzeigen"
 new_folder = "Neuer Ordner"
 properties = "Eigenschaften"
 new_window = "Neues Fenster"
@@ -1257,6 +1262,26 @@ pin_failed = "{name} kann nicht geändert werden: {reason}"
 
 [portable]
 device = "Smartphone oder Kamera"
+
+[undo_history]
+menu_undo = "{label} rückgängig machen"
+menu_redo = "{label} wiederholen"
+menu_undo_none = "Rückgängig"
+menu_redo_none = "Wiederholen"
+menu_open = "Aktionsverlauf…"
+title = "Aktionsverlauf"
+redo_stack = "Wiederholbar"
+undo_stack = "Rückgängig machbar"
+empty = "Noch nichts ausgeführt."
+undo_to = "Bis hierher rückgängig"
+redo_to = "Bis hierher wiederholen"
+hint_undo.one = "{n} Eintrag bis zur Auswahl rückgängig machen."
+hint_undo.other = "{n} Einträge bis zur Auswahl rückgängig machen."
+hint_redo.one = "{n} Eintrag bis zur Auswahl wiederholen."
+hint_redo.other = "{n} Einträge bis zur Auswahl wiederholen."
+hint_select = "Wähle einen Eintrag."
+hint_busy = "Warte, bis der laufende Vorgang fertig ist."
+hint_failed = "Vorzeitig gestoppt, der Eintrag wurde verworfen. {error}"
 
 [undo]
 rename = "{from} in {to} umbenennen"
