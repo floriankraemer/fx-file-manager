@@ -93,12 +93,12 @@ fn list(ui: &mut Ui, state: &mut State, redo: &[HistoryRow], undo: &[HistoryRow]
         .auto_shrink([false, true])
         .show(ui, |ui| {
             if !redo.is_empty() {
-                section(ui, &t("undo_history.redo_stack"));
+                section(ui, t("undo_history.redo_stack"));
             }
             for (row, entry) in redo.iter().enumerate() {
                 entry_row(ui, state, Pick::Redo(row), entry);
             }
-            section(ui, &t("undo_history.undo_stack"));
+            section(ui, t("undo_history.undo_stack"));
             for (row, entry) in undo.iter().enumerate() {
                 entry_row(ui, state, Pick::Undo(row), entry);
             }

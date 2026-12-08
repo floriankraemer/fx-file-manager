@@ -27,8 +27,18 @@ struct Recorded {
     at: SystemTime,
 }
 
+/// Entries still to replay in one direction; the next one starts when the job in flight finishes.
+pub(crate) struct ReplayRun {
+    pub(crate) direction: Direction,
+    pub(crate) remaining: usize,
+}
+
 #[derive(Default)]
 pub(crate) struct History {
+    /// The multi-step replay under way, if any.
+    pub(crate) run: Option<ReplayRun>,
+    /// Why the last multi-step replay stopped early.
+    pub(crate) failure: Option<String>,
     undo: Vec<Recorded>,
     redo: Vec<Recorded>,
     /// The direction and recording time of the one undo or redo job in flight, if it is one.
