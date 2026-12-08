@@ -221,3 +221,44 @@ fn buttons(ui: &mut Ui, picked: Option<Pick>, busy: bool) -> Option<Step> {
     });
     step
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_hint_counts_the_entries_a_button_would_replay() {
+        assert_eq!(hint_text(None, 0, false), t("undo_history.hint_select"));
+        assert_eq!(
+            hint_text(Some(Pick::Undo(0)), 0, false),
+            "Undo 1 entry, down to the selection."
+        );
+        assert_eq!(
+            hint_text(Some(Pick::Undo(2)), 0, false),
+            "Undo 3 entries, down to the selection."
+        );
+        assert_eq!(
+            hint_text(Some(Pick::Redo(0)), 3, false),
+            "Redo 3 entries, up to the selection."
+        );
+        assert_eq!(
+            hint_text(Some(Pick::Redo(2)), 3, false),
+            "Redo 1 entry, up to the selection."
+        );
+        assert_eq!(
+            hint_text(Some(Pick::Undo(0)), 0, true),
+            t("undo_history.hint_busy")
+        );
+    }
+
+    #[test]
+    fn a_pick_beyond_the_lists_is_dropped() {
+        let mut state = State {
+            picked: Some(Pick::Undo(2)),
+        };
+        keep_pick(&mut state, 5, 3);
+        assert_eq!(state.picked, Some(Pick::Undo(2)));
+        keep_pick(&mut state, 5, 2);
+        assert_eq!(state.picked, None);
+    }
+}

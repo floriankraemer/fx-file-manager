@@ -1232,6 +1232,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn file_undo_never_fires_while_a_text_field_has_the_keyboard() {
+        let (keymap, _) = command::resolve(&BTreeMap::new());
+        let undoing = keymap
+            .bindings
+            .iter()
+            .filter(|b| matches!(b.command, Command::Undo | Command::Redo));
+        let mut count = 0;
+        for binding in undoing {
+            assert!(may_fire(binding, false));
+            assert!(!may_fire(binding, true), "{:?}", binding.command);
+            count += 1;
+        }
+        assert_eq!(count, 3);
+    }
+
+    #[test]
     fn shortcuts_refused_in_an_archive_say_why() {
         let (mut explorer, dir) = crate::test_support::archive_explorer("shortcuts");
         assert!(!refused_in_archive(&mut explorer, Command::Delete));

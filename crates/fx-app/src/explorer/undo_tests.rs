@@ -260,3 +260,106 @@ fn undo_and_redo_are_refused_while_busy_and_say_so_when_empty() {
     settle(&mut explorer);
     assert!(root.join("b.txt").exists(), "nothing was undone");
 }
+
+fn chain_of_renames(explorer: &mut Explorer, names: &[&str]) {
+    for pair in names.windows(2) {
+        explorer.rename(row_of(explorer, pair[0]), pair[1]);
+        settle(explorer);
+    }
+}
+
+fn exists(root: &Path, names: &[&str]) -> Vec<bool> {
+    names.iter().map(|n| root.join(n).exists()).collect()
+}
+
+#[test]
+fn the_history_lists_both_stacks_newest_first() {
+    let (_dir, root) = folder_with(&["a.txt"]);
+    let mut explorer = explorer_in(&root);
+    chain_of_renames(&mut explorer, &["a.txt", "b.txt", "c.txt"]);
+    let view = explorer.undo_history();
+    assert!(view.redo.is_empty());
+    let recorded = view.undo[0].at;
+    assert_eq!(view.undo[0].label, "Rename b.txt to c.txt");
+    assert_eq!(view.undo[1].label, "Rename a.txt to b.txt");
+    explorer.undo();
+    settle(&mut explorer);
+    let view = explorer.undo_history();
+    assert_eq!(view.redo[0].label, "Rename b.txt to c.txt");
+    assert_eq!(view.undo.len(), 1);
+    assert_eq!(view.redo[0].at, recorded);
+}
+
+#[test]
+fn undo_to_takes_back_every_entry_down_to_the_row_one_job_at_a_time() {
+    let (_dir, root) = folder_with(&["a.txt"]);
+    let mut explorer = explorer_in(&root);
+    chain_of_renames(&mut explorer, &["a.txt", "b.txt", "c.txt", "d.txt"]);
+    explorer.undo_to(1);
+    settle(&mut explorer);
+    assert_eq!(
+        exists(&root, &["a.txt", "b.txt", "c.txt", "d.txt"]),
+        [false, true, false, false]
+    );
+    assert_eq!(explorer.undo_history().undo.len(), 1);
+    assert_eq!(explorer.undo_history().redo.len(), 2);
+    assert_eq!(
+        last_notice(&mut explorer).text,
+        "Undid: Rename b.txt to c.txt"
+    );
+    assert_eq!(explorer.undo_failure(), None);
+}
+
+#[test]
+fn redo_to_does_again_every_entry_up_to_the_row() {
+    let (_dir, root) = folder_with(&["a.txt"]);
+    let mut explorer = explorer_in(&root);
+    chain_of_renames(&mut explorer, &["a.txt", "b.txt", "c.txt", "d.txt"]);
+    explorer.undo_to(2);
+    settle(&mut explorer);
+    assert!(root.join("a.txt").exists());
+    explorer.redo_to(1);
+    settle(&mut explorer);
+    assert_eq!(
+        exists(&root, &["a.txt", "b.txt", "c.txt", "d.txt"]),
+        [false, false, true, false]
+    );
+    assert_eq!(explorer.undo_history().redo.len(), 1);
+}
+
+#[test]
+fn a_run_stops_at_the_first_failure_and_names_it() {
+    let (_dir, root) = folder_with(&["a.txt"]);
+    let mut explorer = explorer_in(&root);
+    chain_of_renames(&mut explorer, &["a.txt", "b.txt", "c.txt"]);
+    fs::write(root.join("b.txt"), "in the way").unwrap();
+    explorer.undo_to(1);
+    settle(&mut explorer);
+    assert!(root.join("c.txt").exists() && root.join("b.txt").exists());
+    assert!(
+        explorer
+            .undo_failure()
+            .is_some_and(|reason| reason.contains("b.txt"))
+    );
+    let view = explorer.undo_history();
+    assert_eq!((view.undo.len(), view.redo.len()), (1, 0));
+}
+
+#[test]
+fn a_run_is_refused_while_busy_and_out_of_range_rows_do_nothing() {
+    let (_dir, root) = folder_with(&["a.txt"]);
+    fs::create_dir(root.join("dst")).unwrap();
+    let mut explorer = explorer_in(&root);
+    chain_of_renames(&mut explorer, &["a.txt", "b.txt"]);
+    while explorer.take_notice().is_some() {}
+    explorer.undo_to(7);
+    explorer.redo_to(0);
+    assert!(explorer.take_notice().is_none());
+    explorer.copy_to_clipboard(&[row_of(&explorer, "b.txt")], false);
+    explorer.paste(Some(root.join("dst")));
+    assert!(explorer.busy());
+    explorer.undo_to(0);
+    assert_eq!(last_notice(&mut explorer).text, crate::t("notice.busy"));
+    settle(&mut explorer);
+    assert!(root.join("b.txt").exists() && explorer.can_undo());
+}

@@ -883,6 +883,30 @@ mod tests {
     }
 
     #[test]
+    fn redo_has_two_defaults_and_undo_can_be_rebound() {
+        let defaults = BTreeMap::new();
+        let ids = |c| {
+            shortcuts(c, &defaults)
+                .iter()
+                .map(Shortcut::id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(Command::Undo), ["ctrl+z"]);
+        assert_eq!(ids(Command::Redo), ["ctrl+shift+z", "ctrl+y"]);
+        assert!(ids(Command::UndoHistory).is_empty());
+        let o = map(&[("undo", &["alt+z"])]);
+        let (keymap, problems) = resolve(&o);
+        assert!(problems.is_empty());
+        let undo: Vec<_> = keymap
+            .bindings
+            .iter()
+            .filter(|b| b.command == Command::Undo)
+            .collect();
+        assert_eq!(undo.len(), 1);
+        assert_eq!(undo[0].shortcut.id(), "alt+z");
+    }
+
+    #[test]
     fn a_connection_that_is_not_live_blocks_everything_that_changes_or_reads_the_tree() {
         for command in [
             Command::Rename,
