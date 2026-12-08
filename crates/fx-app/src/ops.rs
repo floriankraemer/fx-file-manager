@@ -1,8 +1,9 @@
 //! Disk-touching file operations. A `Job` runs on a worker thread and yields an `Outcome`; `Explorer` schedules jobs and applies outcomes.
 
 use crate::rename_order::{Move, fold, order};
-use crate::undo::{Direction, UndoEntry, apply};
+use crate::undo::{Direction, UndoEntry};
 use fx_core::rename_no_replace;
+use replay::apply;
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use std::fs;
@@ -518,6 +519,8 @@ pub(crate) fn parents<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Vec<Path
         .map(Path::to_path_buf)
         .collect()
 }
+
+mod replay;
 
 #[cfg(test)]
 mod bulk_rename_tests;

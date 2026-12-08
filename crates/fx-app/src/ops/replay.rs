@@ -1,9 +1,9 @@
 //! Takes an entry back (or forward again): the one function behind both undo and redo.
 
-use super::{Direction, UndoEntry};
-use crate::ops::{
+use super::{
     Notice, Outcome, bulk_failed, display_name, execute, first_existing_target, parents, plain,
 };
+use crate::undo::{Direction, UndoEntry};
 use fx_core::{ConflictPolicy, Item, Op, Overrides, Request, TransferHandle, rename_no_replace};
 use std::fs;
 use std::io;

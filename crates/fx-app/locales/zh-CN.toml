@@ -1017,8 +1017,6 @@ shift = "Shift"
 alt = "Alt（macOS 上为 Option）"
 
 [drag]
-move.other = "移动 {n} 个项目"
-copy.other = "复制 {n} 个项目"
 
 [search]
 col_folder = "文件夹"
@@ -1214,8 +1212,10 @@ rename = "将{from}重命名为{to}"
 bulk_rename.other = "重命名{n}项"
 create_folder = "创建文件夹{name}"
 remove_folder = "移除文件夹{name}"
-move.other = "移动{n}项"
-copy.other = "复制{n}项"
+move_one = "移动{name}"
+moves.other = "移动{n}项"
+copy_one = "复制{name}"
+copies.other = "复制{n}项"
 undone = "已撤销：{label}"
 redone = "已重做：{label}"
 failed = "无法撤销{label}：{error}"

@@ -1,14 +1,12 @@
 //! Undo and redo of local file operations: what each operation records and how it is taken back.
 
-mod apply;
 mod history;
 
-pub(crate) use apply::apply;
 pub(crate) use history::History;
 
-use crate::ops::display_name;
+use crate::remote_paths::location_of;
 use fx_core::{Op, Summary};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,24 +104,41 @@ impl UndoEntry {
         match self {
             Self::Rename { from, to } => crate::tr(
                 "undo.rename",
-                &[("from", &display_name(from)), ("to", &display_name(to))],
+                &[("from", &name_of(from)), ("to", &name_of(to))],
             ),
             Self::BulkRename { pairs } => crate::tn("undo.bulk_rename", pairs.len() as u64, &[]),
             Self::CreatedFolder { path } => {
-                crate::tr("undo.create_folder", &[("name", &display_name(path))])
+                crate::tr("undo.create_folder", &[("name", &name_of(path))])
             }
             Self::RemovedFolder { path } => {
-                crate::tr("undo.remove_folder", &[("name", &display_name(path))])
+                crate::tr("undo.remove_folder", &[("name", &name_of(path))])
             }
-            Self::Moved { pairs } => counted("undo.move", pairs.iter().map(|(from, _)| from)),
-            Self::Copied { created } => counted("undo.copy", created.iter().map(|c| &c.path)),
+            Self::Moved { pairs } => counted(
+                "undo.move_one",
+                "undo.moves",
+                pairs.iter().map(|(from, _)| from),
+            ),
+            Self::Copied { created } => counted(
+                "undo.copy_one",
+                "undo.copies",
+                created.iter().map(|c| &c.path),
+            ),
         }
     }
 }
 
-/// A plural label that names the item when there is only one.
-fn counted<'a>(key: &'static str, paths: impl ExactSizeIterator<Item = &'a PathBuf>) -> String {
-    let count = paths.len() as u64;
-    let first = paths.map(|p| display_name(p)).next().unwrap_or_default();
-    crate::tn(key, count, &[("name", &first)])
+/// The item's name when there is only one, else the count.
+fn counted<'a>(
+    one: &'static str,
+    many: &'static str,
+    mut paths: impl ExactSizeIterator<Item = &'a PathBuf>,
+) -> String {
+    match (paths.len(), paths.next()) {
+        (1, Some(path)) => crate::tr(one, &[("name", &name_of(path))]),
+        (count, _) => crate::tn(many, count as u64, &[]),
+    }
+}
+
+fn name_of(path: &Path) -> String {
+    location_of(path).title()
 }
