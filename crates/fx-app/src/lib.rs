@@ -21,6 +21,7 @@ mod probe;
 mod properties;
 mod remote_ops;
 mod remote_paths;
+mod recycle;
 mod rename_order;
 mod search;
 mod servers;
