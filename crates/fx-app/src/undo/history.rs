@@ -56,6 +56,15 @@ impl History {
         push_capped(&mut self.undo, recorded);
     }
 
+    /// The entry that `begin` would take, left in place.
+    pub(crate) fn peek(&self, direction: Direction) -> Option<&UndoEntry> {
+        let stack = match direction {
+            Direction::Undo => &self.undo,
+            Direction::Redo => &self.redo,
+        };
+        stack.last().map(|recorded| &recorded.entry)
+    }
+
     /// Takes the entry to replay and remembers where its counterpart belongs.
     pub(crate) fn begin(&mut self, direction: Direction) -> Option<UndoEntry> {
         let recorded = self.stack(direction).pop()?;

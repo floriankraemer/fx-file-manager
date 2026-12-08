@@ -1,3 +1,5 @@
+mod undo;
+
 use super::ServerFollowUp;
 use super::tests::{settle, with_state_in};
 use super::*;
