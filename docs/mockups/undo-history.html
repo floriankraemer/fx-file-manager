@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>fx: Undo history wireframe</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#1b1d21;color:#d8dbe0;font:13px system-ui,sans-serif;padding:24px}
+h1{font-size:15px;margin:0 0 4px}p.n{margin:0 0 16px;color:#8b909a}
+.win{width:960px;height:560px;border:1px solid #3a3e46;background:#23262b;display:flex;flex-direction:column;position:relative}
+.bar{height:34px;border-bottom:1px solid #3a3e46;display:flex;align-items:center;padding:0 10px;gap:12px;color:#8b909a}
+.bar .path{flex:1;background:#1b1d21;border:1px solid #3a3e46;padding:4px 8px;color:#d8dbe0}
+.menu span{margin-right:12px}.menu .on{color:#fff;border-bottom:2px solid #5b9dff}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 12px;border-bottom:1px solid #2c3036}th{color:#8b909a;font-weight:500}
+tr.new td{color:#9ad59a}
+.dlg{position:absolute;right:16px;top:56px;width:380px;background:#2b2f36;border:1px solid #4a505a;box-shadow:0 8px 24px #0008}
+.dlg h2{margin:0;padding:10px 14px;font-size:13px;border-bottom:1px solid #3a3e46;display:flex;justify-content:space-between}
+.dlg .body{padding:14px}
+.list{border:1px solid #3a3e46;background:#23262b}
+.row{display:flex;gap:8px;padding:6px 10px;border-bottom:1px solid #2c3036;cursor:pointer}
+.row:last-child{border-bottom:0}.row:hover{background:#30353d}
+.row .t{flex:1}.row .w{color:#8b909a}
+.row.redo{color:#707680;font-style:italic}
+.row.cur{border-left:3px solid #5b9dff;background:#2a3446}
+.row.err{color:#e8a0a0}
+.sep{padding:3px 10px;color:#8b909a;font-size:11px;background:#1f2226;text-transform:uppercase;letter-spacing:.05em}
+.btns{display:flex;gap:8px;margin-top:12px;justify-content:flex-end}
+button{background:#363b44;color:#d8dbe0;border:1px solid #4a505a;padding:5px 12px;font:inherit}
+button.p{background:#3b6fd0;border-color:#3b6fd0;color:#fff}button[disabled]{opacity:.4}
+.hint{margin-top:10px;color:#8b909a;font-size:12px}
+.note{margin-top:16px;max-width:960px;color:#8b909a;line-height:1.5}
+</style></head><body>
+<h1>Undo history (follow-up to #12)</h1>
+<p class="n">Wireframe at true size. Click a row to see the selection state. Not final styling.</p>
+<div class="win">
+ <div class="bar"><div class="menu"><span>File</span><span class="on">Edit</span><span>View</span><span>Go</span></div><div class="path">/home/user/projects</div></div>
+ <table><tr><th>Name</th><th>Size</th><th>Modified</th></tr>
+ <tr><td>docs</td><td>-</td><td>today 10:02</td></tr>
+ <tr class="new"><td>report (2).txt</td><td>12 KB</td><td>today 10:14</td></tr>
+ <tr><td>notes.md</td><td>3 KB</td><td>today 09:40</td></tr></table>
+ <div class="dlg">
+  <h2><span>Undo history</span><span>x</span></h2>
+  <div class="body">
+   <div class="list" id="l"></div>
+   <div class="hint" id="h"></div>
+   <div class="btns"><button id="u">Undo to here</button><button id="r">Redo to here</button><button class="p">Close</button></div>
+  </div>
+ </div>
+</div>
+<div class="note"><b>Behaviour.</b> Newest entry on top. Rows above the blue marker are undone and can be redone (grey italic); a new operation clears them. Clicking a row selects it. "Undo to here" undoes every entry between the marker and the selection, one job at a time. A failed entry stays in the list in red with the reason in the hint line. Same list opens from Edit &gt; Undo history. Max 50 entries, session only. Buttons are disabled while a job or transfer is running. Window padding uses CONTENT_PADDING. All strings come from the i18n catalogs.</div>
+<script>
+var E=[["redo","Trash 3 items","10:21"],["redo","Rename a.txt to b.txt","10:20"],["cur","Copy 2 items to /backup","10:14"],["","Move report.txt to docs","10:09"],["","Create folder docs","10:02"],["err","Rename old.txt to new.txt (target exists)","09:58"]];
+var sel=2,l=document.getElementById("l"),h=document.getElementById("h"),u=document.getElementById("u"),r=document.getElementById("r");
+function draw(){l.innerHTML="";E.forEach(function(e,i){var d=document.createElement("div");d.className="row "+e[0]+(i==sel?" cur":"");if(i==sel&&e[0]=="redo")d.className="row redo cur";
+d.innerHTML='<span class="t">'+e[1]+'</span><span class="w">'+e[2]+'</span>';d.onclick=function(){sel=i;draw()};
+if(i==3){var s=document.createElement("div");s.className="sep";s.textContent="Undo stack";l.appendChild(s)}
+if(i==0){var s0=document.createElement("div");s0.className="sep";s0.textContent="Redo stack";l.appendChild(s0)}
+l.appendChild(d)});
+var isRedo=E[sel][0]=="redo";u.disabled=isRedo||sel==2&&false;r.disabled=!isRedo;
+h.textContent=E[sel][0]=="err"?"Cannot undo: target exists. Entry dropped.":isRedo?"Redo "+(E.length-sel>0?(2-sel+1):1)+" entries up to the selection.":"Undo entries down to the selection.";}
+draw();
+</script></body></html>

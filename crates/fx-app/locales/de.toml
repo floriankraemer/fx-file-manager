@@ -1061,10 +1061,6 @@ shift = "Umschalt"
 alt = "Alt (Wahltaste unter macOS)"
 
 [drag]
-move.one = "{n} Element verschieben"
-move.other = "{n} Elemente verschieben"
-copy.one = "{n} Element kopieren"
-copy.other = "{n} Elemente kopieren"
 
 [search]
 col_folder = "Ordner"
@@ -1261,3 +1257,25 @@ pin_failed = "{name} kann nicht geändert werden: {reason}"
 
 [portable]
 device = "Smartphone oder Kamera"
+
+[undo]
+rename = "{from} in {to} umbenennen"
+bulk_rename.one = "{n} Element umbenennen"
+bulk_rename.other = "{n} Elemente umbenennen"
+create_folder = "Ordner {name} erstellen"
+remove_folder = "Ordner {name} entfernen"
+move_one = "{name} verschieben"
+moves.one = "{n} Element verschieben"
+moves.other = "{n} Elemente verschieben"
+copy_one = "{name} kopieren"
+copies.one = "{n} Element kopieren"
+copies.other = "{n} Elemente kopieren"
+undone = "Rückgängig gemacht: {label}"
+redone = "Wiederholt: {label}"
+failed = "{label} konnte nicht rückgängig gemacht werden: {error}"
+redo_failed = "{label} konnte nicht wiederholt werden: {error}"
+partial = "{done} von {total} rückgängig gemacht für {label}. Erstes Problem: {error}"
+redo_partial = "{done} von {total} wiederholt für {label}. Erstes Problem: {error}"
+unsupported = "{label} kann noch nicht rückgängig gemacht werden"
+nothing_to_undo = "Nichts rückgängig zu machen"
+nothing_to_redo = "Nichts zu wiederholen"

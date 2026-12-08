@@ -1061,10 +1061,6 @@ shift = "Mayús"
 alt = "Alt (Opción en macOS)"
 
 [drag]
-move.one = "Mover {n} elemento"
-move.other = "Mover {n} elementos"
-copy.one = "Copiar {n} elemento"
-copy.other = "Copiar {n} elementos"
 
 [search]
 col_folder = "Carpeta"
@@ -1261,3 +1257,25 @@ pin_failed = "No se puede cambiar {name}: {reason}"
 
 [portable]
 device = "Teléfono o cámara"
+
+[undo]
+rename = "Renombrar {from} a {to}"
+bulk_rename.one = "Renombrar {n} elemento"
+bulk_rename.other = "Renombrar {n} elementos"
+create_folder = "Crear la carpeta {name}"
+remove_folder = "Quitar la carpeta {name}"
+move_one = "Mover {name}"
+moves.one = "Mover {n} elemento"
+moves.other = "Mover {n} elementos"
+copy_one = "Copiar {name}"
+copies.one = "Copiar {n} elemento"
+copies.other = "Copiar {n} elementos"
+undone = "Deshecho: {label}"
+redone = "Rehecho: {label}"
+failed = "No se pudo deshacer {label}: {error}"
+redo_failed = "No se pudo rehacer {label}: {error}"
+partial = "Se deshicieron {done} de {total} para {label}. Primer problema: {error}"
+redo_partial = "Se rehicieron {done} de {total} para {label}. Primer problema: {error}"
+unsupported = "Aún no se puede deshacer {label}"
+nothing_to_undo = "Nada que deshacer"
+nothing_to_redo = "Nada que rehacer"

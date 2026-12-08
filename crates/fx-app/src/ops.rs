@@ -1,7 +1,9 @@
 //! Disk-touching file operations. A `Job` runs on a worker thread and yields an `Outcome`; `Explorer` schedules jobs and applies outcomes.
 
 use crate::rename_order::{Move, fold, order};
+use crate::undo::{Direction, UndoEntry};
 use fx_core::rename_no_replace;
+use replay::apply;
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use std::fs;
@@ -95,6 +97,8 @@ pub(crate) enum Job {
     BulkRename {
         items: Vec<(PathBuf, PathBuf)>,
     },
+    Undo(UndoEntry),
+    Redo(UndoEntry),
     /// A delete, rename or new folder on a server, prepared by the caller.
     Remote(Box<dyn FnOnce() -> Outcome + Send>),
 }
@@ -110,6 +114,8 @@ pub(crate) struct Outcome {
     pub selected: Vec<PathBuf>,
     /// Paths that no longer exist; tabs showing them or anything below move up.
     pub removed: Vec<PathBuf>,
+    /// How to take the operation back; only local operations that finished set it.
+    pub(crate) undo: Option<UndoEntry>,
 }
 
 impl Job {
@@ -121,6 +127,8 @@ impl Job {
             Self::Rename { from, to } => rename(&from, &to),
             Self::CreateFolder { path } => create_folder(path),
             Self::BulkRename { items } => bulk_rename(&items),
+            Self::Undo(entry) => apply(&entry, Direction::Undo),
+            Self::Redo(entry) => apply(&entry, Direction::Redo),
             Self::Remote(job) => job(),
         }
     }
@@ -193,6 +201,7 @@ pub(crate) fn delete(
         created: None,
         selected: Vec::new(),
         removed,
+        undo: None,
     }
 }
 
@@ -245,7 +254,14 @@ fn unlink_symlink(path: &Path) -> io::Result<()> {
 }
 
 fn rename(from: &Path, to: &Path) -> Outcome {
-    rename_with(from, to, rename_no_replace)
+    let mut outcome = rename_with(from, to, rename_no_replace);
+    if outcome.notice.kind == NoticeKind::Info {
+        outcome.undo = Some(UndoEntry::Rename {
+            from: from.to_path_buf(),
+            to: to.to_path_buf(),
+        });
+    }
+    outcome
 }
 
 pub(crate) fn rename_with(
@@ -281,11 +297,12 @@ pub(crate) fn rename_with(
         created: None,
         selected: Vec::new(),
         removed: Vec::new(),
+        undo: None,
     }
 }
 
 /// A batch that stopped half way: `applied` steps were done, `stuck` lists the current paths that could not be undone.
-struct Failure {
+pub(crate) struct Failure {
     failed: PathBuf,
     error: io::Error,
     applied: usize,
@@ -293,7 +310,7 @@ struct Failure {
 }
 
 /// Runs the ordered moves, never replacing anything. The first error stops the batch and undoes finished steps in reverse.
-fn execute(renames: &[(PathBuf, PathBuf)]) -> Result<(), Failure> {
+pub(crate) fn execute(renames: &[(PathBuf, PathBuf)]) -> Result<(), Failure> {
     let moves = order(renames, |path| fs::symlink_metadata(path).is_err());
     for (index, step) in moves.iter().enumerate() {
         let Err(error) = rename_no_replace(&step.from, &step.to) else {
@@ -318,7 +335,7 @@ fn roll_back(done: &[Move]) -> Vec<PathBuf> {
 }
 
 /// No target outside the batch may exist yet. Checked on the worker so the UI thread never stats.
-fn first_existing_target(items: &[(PathBuf, PathBuf)]) -> Option<&Path> {
+pub(crate) fn first_existing_target(items: &[(PathBuf, PathBuf)]) -> Option<&Path> {
     let sources: HashSet<String> = items
         .iter()
         .filter_map(|(from, _)| from.file_name().map(fold))
@@ -339,6 +356,7 @@ fn bulk_rename(items: &[(PathBuf, PathBuf)]) -> Outcome {
         created: None,
         selected: Vec::new(),
         removed: Vec::new(),
+        undo: None,
     };
     if let Some(existing) = first_existing_target(items) {
         let name = display_name(existing);
@@ -348,6 +366,7 @@ fn bulk_rename(items: &[(PathBuf, PathBuf)]) -> Outcome {
     outcome.notice = match execute(items) {
         Ok(()) => {
             outcome.selected = items.iter().map(|(_, to)| to.clone()).collect();
+            outcome.undo = bulk_undo(items);
             Notice::info(crate::tn("notice.bulk_renamed", items.len() as u64, &[]))
         }
         Err(failure) => bulk_failed(&failure),
@@ -355,9 +374,18 @@ fn bulk_rename(items: &[(PathBuf, PathBuf)]) -> Outcome {
     outcome
 }
 
+fn bulk_undo(items: &[(PathBuf, PathBuf)]) -> Option<UndoEntry> {
+    let pairs: Vec<_> = items
+        .iter()
+        .filter(|(from, to)| from != to)
+        .cloned()
+        .collect();
+    (!pairs.is_empty()).then_some(UndoEntry::BulkRename { pairs })
+}
+
 const LISTED_LEFTOVERS: usize = 5;
 
-fn bulk_failed(failure: &Failure) -> Notice {
+pub(crate) fn bulk_failed(failure: &Failure) -> Notice {
     log::warn!(
         "bulk rename stopped at {}: {}",
         failure.failed.display(),
@@ -402,7 +430,12 @@ fn bulk_failed(failure: &Failure) -> Notice {
 }
 
 fn create_folder(path: PathBuf) -> Outcome {
-    create_folder_with(path, |path| fs::create_dir(path))
+    let mut outcome = create_folder_with(path, |path| fs::create_dir(path));
+    outcome.undo = outcome
+        .created
+        .clone()
+        .map(|path| UndoEntry::CreatedFolder { path });
+    outcome
 }
 
 pub(crate) fn create_folder_with(
@@ -424,6 +457,7 @@ pub(crate) fn create_folder_with(
             created: Some(path),
             selected: Vec::new(),
             removed: Vec::new(),
+            undo: None,
         },
         Err(err) => Outcome {
             notice: Notice::error(if err.kind() == io::ErrorKind::AlreadyExists {
@@ -438,6 +472,7 @@ pub(crate) fn create_folder_with(
             created: None,
             selected: Vec::new(),
             removed: Vec::new(),
+            undo: None,
         },
     }
 }
@@ -475,7 +510,7 @@ pub fn display_name(path: &Path) -> String {
 }
 
 /// Distinct parent directories, in first-seen order.
-fn parents<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Vec<PathBuf> {
+pub(crate) fn parents<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Vec<PathBuf> {
     let mut seen = BTreeSet::new();
     paths
         .into_iter()
@@ -484,6 +519,8 @@ fn parents<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Vec<PathBuf> {
         .map(Path::to_path_buf)
         .collect()
 }
+
+mod replay;
 
 #[cfg(test)]
 mod bulk_rename_tests;

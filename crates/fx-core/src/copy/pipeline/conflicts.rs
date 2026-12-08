@@ -1,6 +1,7 @@
 //! Name clashes: exclusive creates, the conflict policy, candidate names beside a clash and overwrite via
 //! temp + rename.
 
+use super::completed::Landing;
 use super::dirs::Entry;
 use super::errors::{At, Failure};
 use super::{Job, lock, os, same_inode};
@@ -120,6 +121,7 @@ impl Job<'_> {
                 .at(op);
         }
         if let Some(t) = created(create(dst_name)).at(op)? {
+            self.note_landing(src_path, dst_dir, dst_name, true);
             return Ok(Placed::Done(t, dst_name.to_os_string()));
         }
         let dst_path = dst_dir.path().join(dst_name);
@@ -132,7 +134,11 @@ impl Job<'_> {
             Resolution::KeepBoth => self
                 .place_beside(dst_dir, dst_name, src_path, Beside::Numbered, create)
                 .at(op),
-            Resolution::Overwrite => place_over(dst_dir, dst_name, create).at(op),
+            Resolution::Overwrite => {
+                let placed = place_over(dst_dir, dst_name, create).at(op)?;
+                self.note_landing(src_path, dst_dir, dst_name, false);
+                Ok(placed)
+            }
         }
     }
 
@@ -146,6 +152,7 @@ impl Job<'_> {
     ) -> io::Result<Placed<T>> {
         let (t, name) = first_free(dst_name, beside, create)?;
         self.note_rename(src_path, &dst_dir.path().join(&name));
+        self.note_landing(src_path, dst_dir, &name, true);
         Ok(Placed::Done(t, name))
     }
 
@@ -200,6 +207,21 @@ impl Job<'_> {
         let (dir, name) = first_free(dst_name, beside, |n| parent.create_child(n))?;
         self.note_rename(src_path, &parent.path().join(&name));
         Ok(Some((dir, true)))
+    }
+
+    /// Tells a top-level item (not a nested entry) where its copy now sits; `fresh` is false for an overwrite.
+    pub(super) fn note_landing(&self, src: &Path, dst_dir: &os::Dir, name: &OsStr, fresh: bool) {
+        let Some(parents) = self.tops.get(src) else {
+            return;
+        };
+        let Some((_, item)) = parents.iter().find(|(parent, _)| parent == dst_dir.path()) else {
+            return;
+        };
+        let landing = match fresh {
+            true => Landing::Fresh(dst_dir.path().join(name)),
+            false => Landing::Replaced,
+        };
+        self.items[*item].land(landing);
     }
 
     fn note_rename(&self, src: &Path, dst: &Path) {

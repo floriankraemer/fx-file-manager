@@ -5,6 +5,7 @@
 //! plan. The submodules each own one concern of a job.
 
 mod backend;
+mod completed;
 mod conflicts;
 mod dirs;
 mod entry;
@@ -125,6 +126,17 @@ impl Group {
     }
 }
 
+fn top_index(tops: &[Top]) -> HashMap<PathBuf, Vec<(PathBuf, usize)>> {
+    let mut index: HashMap<PathBuf, Vec<(PathBuf, usize)>> = HashMap::new();
+    for top in tops {
+        index
+            .entry(top.src_path())
+            .or_default()
+            .push((top.dst_parent.clone(), top.item));
+    }
+    index
+}
+
 /// One group per distinct (pair, plan): usually exactly one.
 fn group_by_plan(copies: Vec<Top>) -> Vec<Group> {
     let mut groups: Vec<Group> = Vec::new();
@@ -161,6 +173,7 @@ fn copy_groups(
             gi == last,
         );
         job.roots = group.tops.iter().map(Top::src_path).collect();
+        job.tops = top_index(&group.tops);
         log::info!(
             "copy group: {} item(s), {} workers, {:?}, methods {:?}, verify {}, {:?}, {}",
             group.tops.len(),
@@ -199,6 +212,7 @@ fn summarize(
             .count()
     };
     let summary = Summary {
+        completed: completed::completed(req, items, cancelled),
         op: req.op,
         items: req.items.len(),
         items_done,
@@ -239,6 +253,7 @@ fn log_summary(s: &Summary) {
 struct ItemState {
     errors: AtomicU64,
     skipped: AtomicU64,
+    landing: Mutex<completed::Landing>,
 }
 
 impl ItemState {
@@ -267,6 +282,9 @@ struct Job<'a> {
     dst_devices: Mutex<HashMap<u64, PathBuf>>,
     /// Source path of each top-level item of the job, for links whose target lies inside the copied tree.
     roots: Vec<PathBuf>,
+    /// Top-level items by source path, each with its destination folder and item index, so the
+    /// places that create destinations can tell a top-level item from a nested one.
+    tops: HashMap<PathBuf, Vec<(PathBuf, usize)>>,
     /// The volume pair in words, for the log.
     pair: String,
 }
@@ -294,6 +312,7 @@ impl<'a> Job<'a> {
             renamed: Mutex::default(),
             dst_devices: Mutex::default(),
             roots: Vec::new(),
+            tops: HashMap::new(),
             pair: format!(
                 "{:?}/{:?} -> {:?}/{:?}",
                 src.fs, src.storage, dst.fs, dst.storage

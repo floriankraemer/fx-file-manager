@@ -33,6 +33,7 @@ mod thumbnails;
 mod transfers;
 mod tree;
 mod type_ahead;
+mod undo;
 mod view;
 #[cfg(windows)]
 mod wsl;

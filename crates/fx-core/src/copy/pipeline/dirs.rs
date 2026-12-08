@@ -127,6 +127,8 @@ impl Job<'_> {
                 }
             };
         self.note_device(&dst);
+        let landed_as = dst.path().file_name().unwrap_or(dst_name);
+        self.note_landing(&src_path, &parent.dst, landed_as, created);
         // A merged folder keeps its own metadata, except when resuming: then the destination
         // is an earlier run of this very copy and should end up like the source.
         if !created && self.policy != ConflictPolicy::SkipIdentical {

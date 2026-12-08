@@ -1062,10 +1062,6 @@ shift = "Shift"
 alt = "Alt (Option on macOS)"
 
 [drag]
-move.one = "Move {n} item"
-move.other = "Move {n} items"
-copy.one = "Copy {n} item"
-copy.other = "Copy {n} items"
 
 [search]
 col_folder = "Folder"
@@ -1262,3 +1258,25 @@ pin_failed = "Cannot change {name}: {reason}"
 
 [portable]
 device = "Phone or camera"
+
+[undo]
+rename = "Rename {from} to {to}"
+bulk_rename.one = "Rename {n} item"
+bulk_rename.other = "Rename {n} items"
+create_folder = "Create folder {name}"
+remove_folder = "Remove folder {name}"
+move_one = "Move {name}"
+moves.one = "Move {n} item"
+moves.other = "Move {n} items"
+copy_one = "Copy {name}"
+copies.one = "Copy {n} item"
+copies.other = "Copy {n} items"
+undone = "Undid: {label}"
+redone = "Redid: {label}"
+failed = "Could not undo {label}: {error}"
+redo_failed = "Could not redo {label}: {error}"
+partial = "Undid {done} of {total} for {label}. First problem: {error}"
+redo_partial = "Redid {done} of {total} for {label}. First problem: {error}"
+unsupported = "Undoing {label} is not supported yet"
+nothing_to_undo = "Nothing to undo"
+nothing_to_redo = "Nothing to redo"

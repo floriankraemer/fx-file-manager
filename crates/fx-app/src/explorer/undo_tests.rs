@@ -1,0 +1,246 @@
+use super::Explorer;
+use super::tests::{row_of, settle};
+use crate::ops::{Notice, NoticeKind};
+use fx_core::Resolution;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+fn explorer_in(root: &Path) -> Explorer {
+    let mut explorer = Explorer::new(root.to_path_buf(), || {});
+    settle(&mut explorer);
+    explorer
+}
+
+fn last_notice(explorer: &mut Explorer) -> Notice {
+    let mut last = None;
+    while let Some(notice) = explorer.take_notice() {
+        last = Some(notice);
+    }
+    last.expect("expected a notice")
+}
+
+fn undo(explorer: &mut Explorer) -> Notice {
+    explorer.undo();
+    settle(explorer);
+    last_notice(explorer)
+}
+
+fn redo(explorer: &mut Explorer) -> Notice {
+    explorer.redo();
+    settle(explorer);
+    last_notice(explorer)
+}
+
+fn folder_with(names: &[&str]) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    for name in names {
+        fs::write(root.join(name), name).unwrap();
+    }
+    (dir, root)
+}
+
+fn move_into(explorer: &mut Explorer, name: &str, dest: &Path) {
+    explorer.copy_to_clipboard(&[row_of(explorer, name)], true);
+    explorer.paste(Some(dest.to_path_buf()));
+}
+
+fn answer_keep_both(explorer: &mut Explorer) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        explorer.poll();
+        let waiting = explorer
+            .transfers()
+            .into_iter()
+            .find_map(|t| t.conflict.map(|c| (t.id, c.id)));
+        if let Some((transfer, conflict)) = waiting {
+            return explorer.answer_conflict(transfer, conflict, Resolution::KeepBoth, false);
+        }
+        assert!(std::time::Instant::now() < deadline, "no conflict arrived");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn a_rename_is_undone_and_redone() {
+    let (_dir, root) = folder_with(&["a.txt"]);
+    let mut explorer = explorer_in(&root);
+    assert!(!explorer.can_undo() && !explorer.can_redo());
+    explorer.rename(row_of(&explorer, "a.txt"), "b.txt");
+    settle(&mut explorer);
+    assert_eq!(
+        explorer.undo_label().as_deref(),
+        Some("Rename a.txt to b.txt")
+    );
+
+    let notice = undo(&mut explorer);
+    assert_eq!(notice.text, "Undid: Rename a.txt to b.txt");
+    assert!(root.join("a.txt").exists() && !root.join("b.txt").exists());
+    assert!(!explorer.can_undo() && explorer.can_redo());
+    assert_eq!(
+        explorer.redo_label().as_deref(),
+        Some("Rename a.txt to b.txt")
+    );
+
+    assert_eq!(redo(&mut explorer).text, "Redid: Rename a.txt to b.txt");
+    assert!(root.join("b.txt").exists() && !root.join("a.txt").exists());
+    assert!(explorer.can_undo() && !explorer.can_redo());
+}
+
+#[test]
+fn a_bulk_rename_is_undone_as_a_whole() {
+    let (_dir, root) = folder_with(&["a", "b"]);
+    let mut explorer = explorer_in(&root);
+    explorer.bulk_rename(vec![
+        (root.join("a"), root.join("b")),
+        (root.join("b"), root.join("a")),
+    ]);
+    settle(&mut explorer);
+    assert_eq!(fs::read(root.join("a")).unwrap(), b"b");
+
+    assert_eq!(undo(&mut explorer).text, "Undid: Rename 2 items");
+    assert_eq!(fs::read(root.join("a")).unwrap(), b"a");
+    redo(&mut explorer);
+    assert_eq!(fs::read(root.join("a")).unwrap(), b"b");
+}
+
+#[test]
+fn a_created_folder_is_removed_and_created_again() {
+    let (_dir, root) = folder_with(&[]);
+    let mut explorer = explorer_in(&root);
+    explorer.create_folder("New");
+    settle(&mut explorer);
+    assert!(root.join("New").is_dir());
+
+    assert_eq!(undo(&mut explorer).text, "Undid: Create folder New");
+    assert!(!root.join("New").exists());
+    assert_eq!(redo(&mut explorer).text, "Redid: Create folder New");
+    assert!(root.join("New").is_dir());
+}
+
+#[test]
+fn a_folder_that_got_content_is_kept_and_the_entry_dropped() {
+    let (_dir, root) = folder_with(&[]);
+    let mut explorer = explorer_in(&root);
+    explorer.create_folder("New");
+    settle(&mut explorer);
+    fs::write(root.join("New/f"), b"x").unwrap();
+
+    let notice = undo(&mut explorer);
+    assert_eq!(notice.kind, NoticeKind::Error);
+    assert!(
+        notice.text.starts_with("Could not undo Create folder New"),
+        "{}",
+        notice.text
+    );
+    assert!(root.join("New/f").exists());
+    assert!(!explorer.can_undo() && !explorer.can_redo());
+}
+
+#[test]
+fn a_move_goes_back_and_forth_under_its_conflict_name() {
+    let (_dir, root) = folder_with(&["a.txt"]);
+    fs::create_dir(root.join("dst")).unwrap();
+    fs::write(root.join("dst/a.txt"), b"other").unwrap();
+    let mut explorer = explorer_in(&root);
+    move_into(&mut explorer, "a.txt", &root.join("dst"));
+    answer_keep_both(&mut explorer);
+    settle(&mut explorer);
+    assert_eq!(fs::read(root.join("dst/a (2).txt")).unwrap(), b"a.txt");
+
+    assert_eq!(undo(&mut explorer).text, "Undid: Move a.txt");
+    assert_eq!(fs::read(root.join("a.txt")).unwrap(), b"a.txt");
+    assert_eq!(fs::read(root.join("dst/a.txt")).unwrap(), b"other");
+    assert!(!root.join("dst/a (2).txt").exists());
+
+    redo(&mut explorer);
+    assert!(root.join("dst/a (2).txt").exists() && !root.join("a.txt").exists());
+}
+
+#[test]
+fn undoing_a_move_never_overwrites_what_took_its_place() {
+    let (_dir, root) = folder_with(&["a.txt"]);
+    fs::create_dir(root.join("dst")).unwrap();
+    let mut explorer = explorer_in(&root);
+    move_into(&mut explorer, "a.txt", &root.join("dst"));
+    settle(&mut explorer);
+    fs::write(root.join("a.txt"), b"new").unwrap();
+
+    let notice = undo(&mut explorer);
+    assert_eq!(notice.kind, NoticeKind::Error);
+    assert!(notice.text.contains("a.txt"), "{}", notice.text);
+    assert_eq!(fs::read(root.join("a.txt")).unwrap(), b"new");
+    assert!(root.join("dst/a.txt").exists());
+    assert!(!explorer.can_undo() && !explorer.can_redo());
+}
+
+#[test]
+fn a_partly_failed_move_undoes_what_it_can() {
+    let (_dir, root) = folder_with(&["a", "b"]);
+    fs::create_dir(root.join("dst")).unwrap();
+    let mut explorer = explorer_in(&root);
+    explorer.copy_to_clipboard(&[row_of(&explorer, "a"), row_of(&explorer, "b")], true);
+    explorer.paste(Some(root.join("dst")));
+    settle(&mut explorer);
+    fs::remove_file(root.join("dst/a")).unwrap();
+
+    let notice = undo(&mut explorer);
+    assert_eq!(notice.kind, NoticeKind::Error);
+    assert!(notice.text.starts_with("Undid 1 of 2"), "{}", notice.text);
+    assert!(root.join("b").exists() && !root.join("a").exists());
+    assert_eq!(explorer.redo_label().as_deref(), Some("Move b"));
+}
+
+#[test]
+fn a_copy_is_recorded_but_cannot_be_undone_yet() {
+    let (_dir, root) = folder_with(&["a.txt"]);
+    fs::create_dir(root.join("dst")).unwrap();
+    let mut explorer = explorer_in(&root);
+    explorer.copy_to_clipboard(&[row_of(&explorer, "a.txt")], false);
+    explorer.paste(Some(root.join("dst")));
+    settle(&mut explorer);
+    assert_eq!(explorer.undo_label().as_deref(), Some("Copy a.txt"));
+
+    let notice = undo(&mut explorer);
+    assert_eq!(notice.kind, NoticeKind::Error);
+    assert_eq!(notice.text, "Undoing Copy a.txt is not supported yet");
+    assert!(root.join("dst/a.txt").exists());
+    assert!(!explorer.can_undo());
+}
+
+#[test]
+fn a_new_operation_clears_redo_and_a_delete_records_nothing() {
+    let (_dir, root) = folder_with(&["a", "b"]);
+    let mut explorer = explorer_in(&root);
+    explorer.rename(row_of(&explorer, "a"), "c");
+    settle(&mut explorer);
+    undo(&mut explorer);
+    assert!(explorer.can_redo());
+
+    explorer.delete(&[row_of(&explorer, "b")], true);
+    settle(&mut explorer);
+    assert!(explorer.can_redo() && !explorer.can_undo());
+
+    explorer.create_folder("New");
+    settle(&mut explorer);
+    assert!(!explorer.can_redo() && explorer.can_undo());
+}
+
+#[test]
+fn undo_and_redo_are_refused_while_busy_and_say_so_when_empty() {
+    let (_dir, root) = folder_with(&["a.txt"]);
+    fs::create_dir(root.join("dst")).unwrap();
+    let mut explorer = explorer_in(&root);
+    assert_eq!(undo(&mut explorer).text, "Nothing to undo");
+    assert_eq!(redo(&mut explorer).text, "Nothing to redo");
+
+    explorer.rename(row_of(&explorer, "a.txt"), "b.txt");
+    settle(&mut explorer);
+    explorer.copy_to_clipboard(&[row_of(&explorer, "b.txt")], false);
+    explorer.paste(Some(root.join("dst")));
+    assert!(explorer.busy());
+    explorer.undo();
+    assert_eq!(last_notice(&mut explorer).text, crate::t("notice.busy"));
+    settle(&mut explorer);
+    assert!(root.join("b.txt").exists(), "nothing was undone");
+}

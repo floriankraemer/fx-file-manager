@@ -50,6 +50,8 @@ mod search_tests;
 mod tab_groups_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod undo_tests;
 
 pub use opener::open_with_system;
 pub use revalidate::REVALIDATE_INTERVAL;
@@ -107,6 +109,7 @@ pub struct Explorer {
     /// One delete/rename/create at a time: a second request is refused while this is set.
     // ponytail: serial jobs; add a queue if users need to chain operations while one runs
     job_in_flight: bool,
+    history: crate::undo::History,
     /// Copies and moves: several at once, queued per HDD/removable volume.
     transfers: Transfers,
     tree_tx: Sender<TreeLoaded>,
@@ -255,8 +258,7 @@ impl Explorer {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Self {
         let (tx, rx) = mpsc::channel();
-        let (job_tx, job_rx) = mpsc::channel();
-        let (error_tx, error_rx) = mpsc::channel();
+        let ((job_tx, job_rx), (error_tx, error_rx)) = (mpsc::channel(), mpsc::channel());
         let (tree_tx, tree_rx) = mpsc::channel();
         let ((preload_tx, preload_rx), (stat_tx, stat_rx)) = (mpsc::channel(), mpsc::channel());
         let (bookmark_tx, bookmark_rx) = mpsc::channel();
@@ -281,6 +283,7 @@ impl Explorer {
             error_tx,
             error_rx,
             job_in_flight: false,
+            history: crate::undo::History::default(),
             transfers: Transfers::default(),
             tree_tx,
             tree_rx,

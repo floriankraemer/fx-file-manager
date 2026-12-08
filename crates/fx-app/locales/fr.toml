@@ -1061,10 +1061,6 @@ shift = "Maj"
 alt = "Alt (Option sous macOS)"
 
 [drag]
-move.one = "Déplacer {n} élément"
-move.other = "Déplacer {n} éléments"
-copy.one = "Copier {n} élément"
-copy.other = "Copier {n} éléments"
 
 [search]
 col_folder = "Dossier"
@@ -1261,3 +1257,25 @@ pin_failed = "Impossible de modifier {name} : {reason}"
 
 [portable]
 device = "Téléphone ou appareil photo"
+
+[undo]
+rename = "Renommer {from} en {to}"
+bulk_rename.one = "Renommer {n} élément"
+bulk_rename.other = "Renommer {n} éléments"
+create_folder = "Créer le dossier {name}"
+remove_folder = "Supprimer le dossier {name}"
+move_one = "Déplacer {name}"
+moves.one = "Déplacer {n} élément"
+moves.other = "Déplacer {n} éléments"
+copy_one = "Copier {name}"
+copies.one = "Copier {n} élément"
+copies.other = "Copier {n} éléments"
+undone = "Annulé : {label}"
+redone = "Rétabli : {label}"
+failed = "Impossible d'annuler {label} : {error}"
+redo_failed = "Impossible de rétablir {label} : {error}"
+partial = "{done} sur {total} annulés pour {label}. Premier problème : {error}"
+redo_partial = "{done} sur {total} rétablis pour {label}. Premier problème : {error}"
+unsupported = "L'annulation de {label} n'est pas encore prise en charge"
+nothing_to_undo = "Rien à annuler"
+nothing_to_redo = "Rien à rétablir"

@@ -4,6 +4,7 @@ use super::Explorer;
 use crate::ops::{Job, NoticeKind, Outcome, unique_name, validate_name};
 use crate::remote_paths::{is_remote_path, location_of};
 use crate::tab::LoadState;
+use crate::undo::Direction;
 use std::collections::{BTreeSet, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -149,6 +150,51 @@ impl Explorer {
         self.job_in_flight || self.transfers.active()
     }
 
+    /// Takes back the latest undoable operation. Refused while a job or transfer runs.
+    pub fn undo(&mut self) {
+        self.replay(Direction::Undo);
+    }
+
+    /// Does again what the latest undo took back.
+    pub fn redo(&mut self) {
+        self.replay(Direction::Redo);
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.history.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.history.can_redo()
+    }
+
+    /// The operation undo would take back, e.g. "Rename a.txt to b.txt".
+    pub fn undo_label(&self) -> Option<String> {
+        self.history.undo_label()
+    }
+
+    /// The operation redo would do again.
+    pub fn redo_label(&self) -> Option<String> {
+        self.history.redo_label()
+    }
+
+    fn replay(&mut self, direction: Direction) {
+        if self.busy() {
+            return self.notify(NoticeKind::Error, crate::t("notice.busy"));
+        }
+        let Some(entry) = self.history.begin(direction) else {
+            let key = match direction {
+                Direction::Undo => "undo.nothing_to_undo",
+                Direction::Redo => "undo.nothing_to_redo",
+            };
+            return self.notify(NoticeKind::Info, crate::t(key));
+        };
+        self.submit(match direction {
+            Direction::Undo => Job::Undo(entry),
+            Direction::Redo => Job::Redo(entry),
+        });
+    }
+
     pub(super) fn submit(&mut self, job: Job) {
         if self.job_in_flight {
             return self.notify(NoticeKind::Error, crate::t("notice.busy"));
@@ -167,8 +213,9 @@ impl Explorer {
     /// Applies finished jobs. Returns true if any finished.
     pub(super) fn apply_job_outcomes(&mut self) -> bool {
         let mut changed = false;
-        while let Ok(outcome) = self.job_rx.try_recv() {
+        while let Ok(mut outcome) = self.job_rx.try_recv() {
             self.job_in_flight = false;
+            outcome.undo = self.history.settle(outcome.undo.take());
             self.apply_outcome(outcome);
             changed = true;
         }
@@ -176,7 +223,10 @@ impl Explorer {
     }
 
     /// Shows the notice and reloads every listing the operation touched, in all windows.
-    pub(super) fn apply_outcome(&mut self, outcome: Outcome) {
+    pub(super) fn apply_outcome(&mut self, mut outcome: Outcome) {
+        if let Some(entry) = outcome.undo.take() {
+            self.history.record(entry);
+        }
         self.drop_touched_preloads(&outcome);
         self.refresh_free_space_of(&outcome.touched);
         self.reload_touched_trees(&outcome);
