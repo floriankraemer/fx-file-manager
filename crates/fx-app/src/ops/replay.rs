@@ -5,11 +5,14 @@ use super::{
 };
 use crate::recycle::{TrashBackend, TrashRef};
 use crate::undo::{Created, Direction, UndoEntry};
-use fx_core::{ConflictPolicy, Item, Op, Overrides, Request, TransferHandle, rename_no_replace};
+use fx_core::{
+    ConflictPolicy, FileSystem, Item, Op, Overrides, Request, TransferHandle, rename_no_replace,
+};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+mod remote;
 mod trash;
 
 /// What a replay achieved. `undo` is the entry that takes it back again, for what succeeded only.
@@ -40,14 +43,18 @@ pub(crate) fn apply(
 ) -> Outcome {
     let label = replay_label(entry, direction);
     let step = match entry {
-        UndoEntry::Rename { from, to } => rename_back(entry, from, to),
+        UndoEntry::Rename { from, to } => rename_back(entry, from, to, rename_no_replace),
         UndoEntry::BulkRename { pairs } => match bulk_back(entry, pairs) {
             Ok(step) => step,
             Err(notice) => return outcome(Step::default(), notice),
         },
-        UndoEntry::CreatedFolder { path } => remove_folder(entry, path),
-        UndoEntry::RemovedFolder { path } => recreate_folder(entry, path),
-        UndoEntry::Moved { pairs } => move_back(entry, pairs),
+        UndoEntry::CreatedFolder { path } => {
+            remove_folder(entry, path, |path| fs::remove_dir(path))
+        }
+        UndoEntry::RemovedFolder { path } => {
+            recreate_folder(entry, path, |path| fs::create_dir(path))
+        }
+        UndoEntry::Moved { pairs } => move_back(entry, pairs, restore),
         UndoEntry::Trashed { items } => trash::restore(items, backend, restored),
         UndoEntry::Restored { items } => trash::trash(items, backend, trashed),
         UndoEntry::Copied { created } => trash::trash(created, backend, trashed_copies),
@@ -57,6 +64,18 @@ pub(crate) fn apply(
     if step.unreliable {
         notice.text = format!("{} {}", notice.text, crate::t("undo.unreliable"));
     }
+    outcome(step, notice)
+}
+
+/// Like [`apply`], for an entry on a server, through the file system of its connection.
+pub(crate) fn apply_remote(
+    entry: &UndoEntry,
+    direction: Direction,
+    fs: &dyn FileSystem,
+) -> Outcome {
+    let label = replay_label(entry, direction);
+    let step = remote::replay(entry, fs);
+    let notice = notice_for(&step, direction, &label);
     outcome(step, notice)
 }
 
@@ -140,8 +159,13 @@ fn single(entry: &UndoEntry, result: Result<(), String>, paths: [&Path; 2]) -> S
     }
 }
 
-fn rename_back(entry: &UndoEntry, from: &Path, to: &Path) -> Step {
-    let result = rename_no_replace(to, from).map_err(|err| problem(to, &err));
+fn rename_back(
+    entry: &UndoEntry,
+    from: &Path,
+    to: &Path,
+    rename: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> Step {
+    let result = rename(to, from).map_err(|err| problem(to, &err));
     let mut step = single(entry, result, [from, to]);
     if step.done == 1 {
         step.selected.push(from.to_path_buf());
@@ -173,8 +197,12 @@ fn bulk_back(entry: &UndoEntry, pairs: &[(PathBuf, PathBuf)]) -> Result<Step, No
     })
 }
 
-fn remove_folder(entry: &UndoEntry, path: &Path) -> Step {
-    let result = fs::remove_dir(path).map_err(|err| problem(path, &err));
+fn remove_folder(
+    entry: &UndoEntry,
+    path: &Path,
+    remove: impl FnOnce(&Path) -> io::Result<()>,
+) -> Step {
+    let result = remove(path).map_err(|err| problem(path, &err));
     let mut step = single(entry, result, [path, path]);
     if step.done == 1 {
         step.removed.push(path.to_path_buf());
@@ -182,8 +210,12 @@ fn remove_folder(entry: &UndoEntry, path: &Path) -> Step {
     step
 }
 
-fn recreate_folder(entry: &UndoEntry, path: &Path) -> Step {
-    let result = fs::create_dir(path).map_err(|err| problem(path, &err));
+fn recreate_folder(
+    entry: &UndoEntry,
+    path: &Path,
+    create: impl FnOnce(&Path) -> io::Result<()>,
+) -> Step {
+    let result = create(path).map_err(|err| problem(path, &err));
     let mut step = single(entry, result, [path, path]);
     if step.done == 1 {
         step.selected.push(path.to_path_buf());
@@ -192,7 +224,11 @@ fn recreate_folder(entry: &UndoEntry, path: &Path) -> Step {
 }
 
 /// Moves each item back; the ones that cannot go are reported, the others still go.
-fn move_back(entry: &UndoEntry, pairs: &[(PathBuf, PathBuf)]) -> Step {
+fn move_back(
+    entry: &UndoEntry,
+    pairs: &[(PathBuf, PathBuf)],
+    restore: impl Fn(&Path, &Path) -> Result<(), String>,
+) -> Step {
     let mut step = Step {
         total: pairs.len(),
         ..Step::default()
@@ -222,14 +258,16 @@ fn restore(from: &Path, to: &Path) -> Result<(), String> {
     match rename_no_replace(from, to) {
         Ok(()) => Ok(()),
         Err(err) if err.kind() == io::ErrorKind::CrossesDevices => transfer_back(from, to),
-        Err(err) => Err(problem(
-            if err.kind() == io::ErrorKind::NotFound {
-                from
-            } else {
-                to
-            },
-            &err,
-        )),
+        Err(err) => Err(problem(blamed(&err, from, to), &err)),
+    }
+}
+
+/// A missing entry is the source's fault, any other refusal the target's.
+fn blamed<'a>(err: &io::Error, from: &'a Path, to: &'a Path) -> &'a Path {
+    if err.kind() == io::ErrorKind::NotFound {
+        from
+    } else {
+        to
     }
 }
 

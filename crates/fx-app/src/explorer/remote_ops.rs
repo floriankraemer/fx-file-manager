@@ -5,6 +5,7 @@ use crate::jobs::Work;
 use crate::ops::{Job, NoticeKind, display_name, plain};
 use crate::remote_ops;
 use crate::remote_paths::{child_of, is_remote_path, location_of, path_of, remote_of};
+use crate::undo::Direction;
 use fx_core::{Endpoint, FileSystem, Location, Op, RemoteRequest, ServerId};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -37,6 +38,37 @@ impl Explorer {
             return None;
         }
         Some(fs)
+    }
+
+    /// The connection an undo or redo of the next entry runs on. Without a live, writable one the entry stays
+    /// in the history, so it can be replayed after reconnecting.
+    pub(super) fn replay_fs(
+        &mut self,
+        server: &ServerId,
+        direction: Direction,
+    ) -> Option<Arc<dyn FileSystem>> {
+        let fs = self.remotes.connections.live(server);
+        let reason = match &fs {
+            None => "error.not_connected",
+            Some(fs) if !fs.caps().writable => "notice.server_read_only",
+            Some(_) => return fs,
+        };
+        let (key, label) = match direction {
+            Direction::Undo => ("undo.failed", self.history.undo_label()),
+            Direction::Redo => ("undo.redo_failed", self.history.redo_label()),
+        };
+        let text = crate::tr(
+            key,
+            &[
+                ("label", &label.unwrap_or_default()),
+                ("error", crate::t(reason)),
+            ],
+        );
+        if self.history.run.is_some() {
+            self.history.failure = Some(text.clone());
+        }
+        self.notify(NoticeKind::Error, text);
+        None
     }
 
     /// Whether changes to `path` are allowed: always on this machine, on a server only while it is live and writable.

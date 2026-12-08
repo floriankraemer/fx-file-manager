@@ -5,6 +5,7 @@ use crate::rename_order::{Move, fold, order};
 use crate::undo::{Direction, UndoEntry};
 use fx_core::rename_no_replace;
 use replay::apply;
+pub(crate) use replay::apply_remote;
 use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use std::fs;
@@ -255,14 +256,7 @@ fn unlink_symlink(path: &Path) -> io::Result<()> {
 }
 
 fn rename(from: &Path, to: &Path) -> Outcome {
-    let mut outcome = rename_with(from, to, rename_no_replace);
-    if outcome.notice.kind == NoticeKind::Info {
-        outcome.undo = Some(UndoEntry::Rename {
-            from: from.to_path_buf(),
-            to: to.to_path_buf(),
-        });
-    }
-    outcome
+    rename_with(from, to, rename_no_replace)
 }
 
 pub(crate) fn rename_with(
@@ -292,13 +286,17 @@ pub(crate) fn rename_with(
             ))
         }
     };
+    let undo = (notice.kind == NoticeKind::Info).then(|| UndoEntry::Rename {
+        from: from.to_path_buf(),
+        to: to.to_path_buf(),
+    });
     Outcome {
         notice,
         touched,
         created: None,
         selected: Vec::new(),
         removed: Vec::new(),
-        undo: None,
+        undo,
     }
 }
 
@@ -431,12 +429,7 @@ pub(crate) fn bulk_failed(failure: &Failure) -> Notice {
 }
 
 fn create_folder(path: PathBuf) -> Outcome {
-    let mut outcome = create_folder_with(path, |path| fs::create_dir(path));
-    outcome.undo = outcome
-        .created
-        .clone()
-        .map(|path| UndoEntry::CreatedFolder { path });
-    outcome
+    create_folder_with(path, |path| fs::create_dir(path))
 }
 
 pub(crate) fn create_folder_with(
@@ -455,10 +448,10 @@ pub(crate) fn create_folder_with(
         Ok(()) => Outcome {
             notice: Notice::info(crate::tr("notice.folder_created", &[("name", &name)])),
             touched,
+            undo: Some(UndoEntry::CreatedFolder { path: path.clone() }),
             created: Some(path),
             selected: Vec::new(),
             removed: Vec::new(),
-            undo: None,
         },
         Err(err) => Outcome {
             notice: Notice::error(if err.kind() == io::ErrorKind::AlreadyExists {
@@ -521,6 +514,7 @@ pub(crate) fn parents<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Vec<Path
         .collect()
 }
 
+pub(crate) mod remote_fs;
 mod replay;
 mod trashing;
 

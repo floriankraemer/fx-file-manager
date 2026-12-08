@@ -6,8 +6,8 @@ pub(crate) use history::{History, ReplayRun};
 pub use history::{HistoryRow, UndoHistoryView};
 
 use crate::recycle::TrashRef;
-use crate::remote_paths::location_of;
-use fx_core::{Op, Summary};
+use crate::remote_paths::{location_of, remote_of};
+use fx_core::{Op, ServerId, Summary};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -127,6 +127,21 @@ impl UndoEntry {
             | Self::Restored { .. }
             | Self::TrashedCopies { .. } => return None,
         })
+    }
+
+    /// The server whose connection an entry on a server runs on; `None` for this machine.
+    pub(crate) fn server(&self) -> Option<ServerId> {
+        let path = match self {
+            Self::Rename { from: path, .. }
+            | Self::CreatedFolder { path }
+            | Self::RemovedFolder { path } => path,
+            Self::BulkRename { pairs } | Self::Moved { pairs } => &pairs.first()?.0,
+            Self::Copied { .. }
+            | Self::Trashed { .. }
+            | Self::Restored { .. }
+            | Self::TrashedCopies { .. } => return None,
+        };
+        remote_of(path).map(|remote| remote.server)
     }
 
     /// What redoing this entry does, in words.

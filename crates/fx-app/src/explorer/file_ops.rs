@@ -2,6 +2,7 @@
 
 use super::Explorer;
 use crate::ops::{Job, NoticeKind, Outcome, unique_name, validate_name};
+use crate::remote_ops;
 use crate::remote_paths::{is_remote_path, location_of};
 use crate::tab::LoadState;
 use crate::undo::Direction;
@@ -182,17 +183,33 @@ impl Explorer {
         if self.busy() {
             return self.notify(NoticeKind::Error, crate::t("notice.busy"));
         }
-        let Some(entry) = self.history.begin(direction) else {
+        if self.history.peek(direction).is_none() {
             let key = match direction {
                 Direction::Undo => "undo.nothing_to_undo",
                 Direction::Redo => "undo.nothing_to_redo",
             };
             return self.notify(NoticeKind::Info, crate::t(key));
+        }
+        if let Some(job) = self.replay_job(direction) {
+            self.submit(job);
+        }
+    }
+
+    /// The job that replays the next entry, or `None` (the entry stays) when the server it belongs to cannot take it.
+    fn replay_job(&mut self, direction: Direction) -> Option<Job> {
+        let server = self.history.peek(direction)?.server();
+        let fs = match server {
+            Some(server) => Some(self.replay_fs(&server, direction)?),
+            None => None,
         };
-        self.submit(match direction {
-            Direction::Undo => Job::Undo(entry),
-            Direction::Redo => Job::Redo(entry),
-        });
+        let entry = self.history.begin(direction)?;
+        Some(match (fs, direction) {
+            (Some(fs), _) => {
+                Job::Remote(Box::new(move || remote_ops::replay(fs, entry, direction)))
+            }
+            (None, Direction::Undo) => Job::Undo(entry),
+            (None, Direction::Redo) => Job::Redo(entry),
+        })
     }
 
     pub(super) fn submit(&mut self, job: Job) {
