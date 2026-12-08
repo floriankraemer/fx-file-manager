@@ -98,6 +98,15 @@ fn ready(ui: &mut Ui, explorer: &Explorer, preview: &Arc<Preview>) {
             );
             image_view(ui, &texture, [*source_width, *source_height], &caption);
         }
+        Preview::Poster {
+            width,
+            height,
+            rgba,
+            size,
+        } => {
+            let texture = texture_for(ui.ctx(), preview, [*width, *height], rgba);
+            image_view(ui, &texture, [*width, *height], &format_size(*size));
+        }
         Preview::Binary { size } => card(ui, explorer, *size, "preview.binary"),
         Preview::TooLarge { size } => card(ui, explorer, *size, "preview.too_large"),
         Preview::Unsupported { size } => card(ui, explorer, *size, "preview.unsupported"),
