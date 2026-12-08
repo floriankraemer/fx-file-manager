@@ -23,7 +23,10 @@ It is hidden by default, resizable, and never takes the keyboard focus from the 
   A footer names the encoding and says when the text is cut off.
 - Images (PNG, JPEG, GIF, WebP, BMP, TIFF and SVG) are downscaled to at most 1024 px and fitted to the pane without upscaling.
   The caption gives the original size in pixels and bytes.
-- Files above 64 MiB, binary files and other types show only their name and size.
+- Other binary files (PDF, Office and OpenDocument files, videos) show a still the operating system renders: the shell thumbnail on Windows, QuickLook on macOS, tumbler on Linux.
+  It is one image, the first page or a video frame, not a viewer.
+  Linux serves at most 512 px, and a type no thumbnailer handles falls back to the card below.
+- Files above 64 MiB, binary files without a system preview and other types show only their name and size.
 - On network storage nothing is read until you press "Load preview".
 - Loading runs in the background and is cancelled when the focus moves on, after a short debounce.
 
