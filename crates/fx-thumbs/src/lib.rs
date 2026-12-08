@@ -134,6 +134,24 @@ impl Thumbnailer {
         }
     }
 
+    /// A still of a file the in-process decoder does not handle (PDF, Office, video), from the OS only.
+    /// `request.px` is the wanted edge length; Linux serves the freedesktop sizes, so it is snapped with [`bucket`].
+    pub fn preview(&self, request: &Request) -> Result<DecodedImage, ThumbError> {
+        let px = if cfg!(target_os = "linux") {
+            bucket(request.px)
+        } else {
+            request.px
+        };
+        let thumb = self.native(request, px)?;
+        Ok(DecodedImage {
+            width: thumb.width,
+            height: thumb.height,
+            source_width: thumb.width,
+            source_height: thumb.height,
+            rgba: thumb.rgba,
+        })
+    }
+
     pub fn thumbnail(&mut self, request: &Request) -> Result<Thumb, ThumbError> {
         let px = bucket(request.px);
         // The OS may have thumbnails switched off; images still get a preview then.
@@ -168,6 +186,23 @@ impl Thumbnailer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_without_a_system_thumbnailer_has_no_preview() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.fxunknown");
+        std::fs::write(&path, [0u8, 1, 2, 3]).unwrap();
+        let request = Request {
+            path: &path,
+            modified: std::fs::metadata(&path).unwrap().modified().ok(),
+            size: 4,
+            px: 1024,
+        };
+        assert!(matches!(
+            Thumbnailer::new().preview(&request),
+            Err(ThumbError::Unsupported)
+        ));
+    }
 
     #[test]
     fn bucket_snaps_up_and_caps_at_the_largest() {
