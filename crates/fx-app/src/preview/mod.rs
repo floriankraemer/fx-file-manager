@@ -3,6 +3,7 @@
 mod cache;
 mod image;
 mod previewer;
+mod system;
 mod text;
 
 pub use previewer::{PREVIEW_DEBOUNCE, Previewer};
@@ -58,6 +59,13 @@ pub enum Preview {
     Binary {
         size: u64,
     },
+    /// A still the operating system rendered of a file the decoder cannot read: a PDF page, a video frame.
+    Poster {
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+        size: u64,
+    },
     TooLarge {
         size: u64,
     },
@@ -96,7 +104,10 @@ pub fn load_preview(path: &Path, cancel: &AtomicU64, generation: u64) -> Option<
         Ok(preview) => preview?,
         Err(e) => Preview::Failed(e.to_string()),
     };
-    Some(preview)
+    match preview {
+        Preview::Binary { .. } => system::load_poster(path, &meta, cancel, generation),
+        other => Some(other),
+    }
 }
 
 fn load_text(
