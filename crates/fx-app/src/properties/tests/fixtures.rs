@@ -138,6 +138,7 @@ pub(super) fn selection_permissions(subjects: &[Subject]) -> Vec<Item> {
 
 pub(super) fn built_tabs(subjects: &[Subject], totals: &[Totals], done: bool) -> Vec<Tab> {
     tabs::build(&tabs::Content {
+        failures: &[],
         subjects,
         totals,
         done,

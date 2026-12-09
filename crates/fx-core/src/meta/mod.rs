@@ -39,7 +39,7 @@ pub use macmeta::{
     FLAG_HIDDEN, FLAG_LOCKED, FlagStore, MacMeta, MacVolume, QUARANTINE, Quarantine,
     apply_flags_with, volume_name,
 };
-pub use measure::{Tally, measure};
+pub use measure::{Failure, Tally, measure};
 pub use mode::{octal, symbolic};
 pub use mounts::{Mount, mount_for, parse_mountinfo};
 pub use streams::{Stream, ZONE_STREAM, stream_name, unblock, zone_id};

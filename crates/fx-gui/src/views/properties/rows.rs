@@ -5,15 +5,18 @@ use super::widgets::{CHOICE_WIDTH, LABEL_WIDTH, buttons_row, choice, label_cell}
 use crate::theme;
 use crate::views::icons::{self, Glyph};
 use crate::views::modal::entered;
+use eframe::egui::style::ScrollStyle;
 use eframe::egui::{
-    Button, Checkbox, CursorIcon, Frame, Grid, Label, Rect, RichText, Role, Sense, Shape, Stroke,
-    TextEdit, Ui, WidgetInfo, pos2, vec2,
+    Button, Checkbox, CursorIcon, Frame, Grid, Label, Rect, RichText, Role, ScrollArea, Sense,
+    Shape, Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2,
 };
 use fx_app::{AccountRow, Check, Item, Press, Properties, Right, RightBox, Sid, Tri, t};
 
 /// Room for the copy icon at the end of a value row.
 const ICON_WIDTH: f32 = 20.0;
 pub(super) const OCTAL_WIDTH: f32 = 72.0;
+/// The failure list scrolls beyond this height.
+const FAILURES_HEIGHT: f32 = 180.0;
 
 /// Draws `items`. Returns the value of the row the user asked to copy.
 pub(super) fn show(ui: &mut Ui, items: &[Item], properties: &mut Properties) -> Option<String> {
@@ -30,6 +33,7 @@ fn row(ui: &mut Ui, item: &Item, properties: &mut Properties) -> Option<String> 
         Item::Heading(text) => heading(ui, text),
         Item::Note { text, error } => note(ui, text, *error),
         Item::Name { label, .. } => name_field(ui, label, properties),
+        Item::Failures { rows } => return failures(ui, rows),
         Item::Value { label, value, mono } => {
             return value_row(ui, label, value, *mono).then(|| value.clone());
         }
@@ -122,6 +126,83 @@ pub(super) fn note(ui: &mut Ui, text: &str, error: bool) {
             ui.add(Label::new(RichText::new(text).color(color)).wrap());
         });
     ui.add_space(8.0);
+}
+
+/// A small scrolling table of path and reason, then a button for the whole list.
+/// Returns the text the user asked to copy.
+fn failures(ui: &mut Ui, rows: &[(String, String)]) -> Option<String> {
+    let line = Frame::new()
+        .stroke(Stroke::new(1.0, theme::dim()))
+        .corner_radius(6)
+        .inner_margin(6)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            failure_scroll(ui, rows)
+        })
+        .inner;
+    let all = ui
+        .small_button(t("props.unreadable_copy"))
+        .clicked()
+        .then(|| failure_text(rows));
+    ui.add_space(8.0);
+    line.or(all)
+}
+
+/// One `path<TAB>reason` per line.
+fn failure_text(rows: &[(String, String)]) -> String {
+    let lines: Vec<String> = rows
+        .iter()
+        .map(|(path, error)| format!("{path}\t{error}"))
+        .collect();
+    lines.join("\n")
+}
+
+fn failure_scroll(ui: &mut Ui, rows: &[(String, String)]) -> Option<String> {
+    // A solid bar takes its own room and only shows when the list overflows.
+    ui.spacing_mut().scroll = ScrollStyle::solid();
+    ScrollArea::vertical()
+        .max_height(FAILURES_HEIGHT)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            Grid::new("failures")
+                .striped(true)
+                .show(ui, |ui| failure_rows(ui, rows))
+                .inner
+        })
+        .inner
+}
+
+fn failure_rows(ui: &mut Ui, rows: &[(String, String)]) -> Option<String> {
+    let mut copied = None;
+    for (path, error) in rows {
+        copied = failure_row(ui, path, error).or(copied);
+    }
+    copied
+}
+
+/// The copy icon comes first. Returns the path when it was clicked.
+fn failure_row(ui: &mut Ui, path: &str, error: &str) -> Option<String> {
+    let (rect, icon) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+    let icon = icon
+        .on_hover_cursor(CursorIcon::Copy)
+        .on_hover_text(t("props.copy_tip"));
+    icon.widget_info(|| {
+        WidgetInfo::labeled(
+            Role::Button,
+            true,
+            format!("{}: {path}", t("props.copy_tip")),
+        )
+    });
+    let color = if icon.hovered() || icon.has_focus() {
+        ui.visuals().strong_text_color()
+    } else {
+        theme::dim()
+    };
+    icons::glyph(ui, rect, Glyph::Copy, color);
+    ui.label(RichText::new(path).monospace());
+    ui.label(RichText::new(error).color(theme::dim()));
+    ui.end_row();
+    icon.clicked().then(|| path.to_owned())
 }
 
 fn name_field(ui: &mut Ui, label: &str, properties: &mut Properties) {

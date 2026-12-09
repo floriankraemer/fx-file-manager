@@ -60,7 +60,7 @@ fn copied_text_of_nothing_is_the_title() {
 fn a_file_shows_identity_size_dates_and_volume() {
     let mut subject = subject("/home/a/build.sh", meta(EntryKind::File));
     subject.opens_with = Some("Editor".into());
-    let items = general::items(&subject, &meta(EntryKind::File), Totals::default());
+    let items = general::items(&subject, &meta(EntryKind::File), Totals::default(), &[]);
     assert!(matches!(&items[0], Item::Name { value, .. } if value == "build.sh"));
     assert_eq!(value_of(&items, "prop.type").as_deref(), Some("Text"));
     assert_eq!(
@@ -90,7 +90,7 @@ fn a_file_shows_identity_size_dates_and_volume() {
 #[test]
 fn dates_and_volume_are_listed_and_a_missing_date_is_a_dash() {
     let subject = subject("/home/a/build.sh", meta(EntryKind::File));
-    let items = general::items(&subject, &meta(EntryKind::File), Totals::default());
+    let items = general::items(&subject, &meta(EntryKind::File), Totals::default(), &[]);
     assert_eq!(value_of(&items, "prop.created").as_deref(), Some("—"));
     assert_eq!(
         value_of(&items, "prop.modified").unwrap(),
@@ -114,7 +114,7 @@ fn a_folder_counts_while_pending_and_then_settles() {
         done: false,
         ..done(3, 1, 100)
     };
-    let items = general::items(&subject, &meta, pending);
+    let items = general::items(&subject, &meta, pending, &[]);
     let size = tn("prop.size_value", 100, &[("size", "100 B")]);
     assert_eq!(
         value_of(&items, "prop.size").unwrap(),
@@ -129,10 +129,29 @@ fn a_folder_counts_while_pending_and_then_settles() {
         value_of(&items, "props.size_on_disk").unwrap(),
         tr("props.calculating_size", &[("size", "12.0 KB")])
     );
-    let items = general::items(&subject, &meta, done(3, 1, 100));
+    let items = general::items(&subject, &meta, done(3, 1, 100), &[]);
     assert_eq!(value_of(&items, "prop.size"), Some(size));
     assert_eq!(value_of(&items, "props.contains"), Some(contents));
     assert!(notes(&items).is_empty());
+}
+
+#[test]
+fn unreadable_entries_are_listed_with_their_reason_and_the_rest_counted() {
+    let totals = Totals {
+        unreadable: 3,
+        ..done(0, 0, 0)
+    };
+    let failure = fx_core::meta::Failure {
+        path: "/a/b/locked".into(),
+        error: "Permission denied".into(),
+    };
+    let items = super::super::general::unreadable_items(totals, &[failure]);
+    let rows = vec![("/a/b/locked".to_owned(), "Permission denied".to_owned())];
+    assert!(items.contains(&Item::Failures { rows }));
+    assert_eq!(
+        notes(&items).last(),
+        Some(&(tr("dialog.delete.more", &[("n", "2")]), false))
+    );
 }
 
 #[test]
@@ -142,7 +161,7 @@ fn unreadable_content_is_reported_as_an_error() {
         unreadable: 2,
         ..done(0, 0, 0)
     };
-    let items = general::items(&subject("/a/b", meta.clone()), &meta, totals);
+    let items = general::items(&subject("/a/b", meta.clone()), &meta, totals, &[]);
     assert_eq!(notes(&items), [(tn("props.unreadable", 2, &[]), true)]);
 }
 
@@ -159,7 +178,12 @@ fn unknown_facts_are_left_out() {
     meta.link_target = Some("/elsewhere".into());
     meta.volume.fs = None;
     meta.volume.space = None;
-    let items = general::items(&subject("/a/l", meta.clone()), &meta, Totals::default());
+    let items = general::items(
+        &subject("/a/l", meta.clone()),
+        &meta,
+        Totals::default(),
+        &[],
+    );
     assert_eq!(
         value_of(&items, "props.link_target").as_deref(),
         Some("/elsewhere")
@@ -172,7 +196,7 @@ fn unknown_facts_are_left_out() {
 #[test]
 fn a_root_cannot_be_renamed_and_has_no_location() {
     let meta = meta(EntryKind::Dir);
-    let items = general::items(&subject("/", meta.clone()), &meta, done(0, 0, 0));
+    let items = general::items(&subject("/", meta.clone()), &meta, done(0, 0, 0), &[]);
     assert!(!items.iter().any(|i| matches!(i, Item::Name { .. })));
     assert_eq!(value_of(&items, "prop.name").as_deref(), Some("/"));
     assert_eq!(value_of(&items, "props.location"), None);
@@ -358,7 +382,7 @@ fn two_files_and_a_folder() -> (Vec<Subject>, Vec<Totals>) {
 #[test]
 fn a_selection_is_summed_up() {
     let (subjects, totals) = two_files_and_a_folder();
-    let items = multi::general(&subjects, &totals, true, Vec::new());
+    let items = multi::general(&subjects, &totals, true, &[], Vec::new());
     assert_eq!(
         value_of(&items, "props.selection").unwrap(),
         tn("props.items", 3, &[])
@@ -413,7 +437,7 @@ fn a_selection_across_places_and_failures_says_so() {
         unreadable("/p/locked"),
     ];
     let totals = [Totals::default(); 3];
-    let items = multi::general(&subjects, &totals, false, Vec::new());
+    let items = multi::general(&subjects, &totals, false, &[], Vec::new());
     assert_eq!(
         value_of(&items, "props.location").unwrap(),
         t("props.mixed")
@@ -445,7 +469,13 @@ fn a_huge_selection_lists_only_the_first_items() {
     let subjects: Vec<Subject> = (0..103)
         .map(|n| subject(&format!("/p/{n}"), meta(EntryKind::File)))
         .collect();
-    let items = multi::general(&subjects, &vec![Totals::default(); 103], true, Vec::new());
+    let items = multi::general(
+        &subjects,
+        &vec![Totals::default(); 103],
+        true,
+        &[],
+        Vec::new(),
+    );
     assert!(labelled(&items, "99").is_some());
     assert_eq!(labelled(&items, "100"), None);
     assert_eq!(

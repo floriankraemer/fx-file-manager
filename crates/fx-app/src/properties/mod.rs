@@ -30,7 +30,7 @@ use apply::Applied;
 use edit::Pending;
 use fx_core::WalkControl;
 use fx_core::meta::share::{NoRunner, Runner};
-use fx_core::meta::{Account, Identity, Tally, identity, lookup_account, measure};
+use fx_core::meta::{Account, Failure, Identity, Tally, identity, lookup_account, measure};
 use sharing::Sharing;
 use std::io;
 use std::path::PathBuf;
@@ -205,9 +205,11 @@ impl Properties {
     }
 
     fn rebuild(&mut self, totals: Vec<Totals>) {
+        let failures: Vec<Failure> = self.tallies.iter().flat_map(|t| t.failures()).collect();
         self.tabs = tabs::build(&tabs::Content {
             subjects: self.subjects.as_deref().unwrap_or_default(),
             totals: &totals,
+            failures: &failures,
             done: self.measured,
             identity: &self.identity,
             pending: &self.pending,
