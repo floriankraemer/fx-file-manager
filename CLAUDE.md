@@ -11,6 +11,7 @@ make check                    # cargo fmt --check + clippy -D warnings + tests +
 make coupling                 # cargo-coupling gate per crate (cargo install --locked cargo-coupling)
 make audit                    # RustSec advisories for Cargo.lock (cargo install --locked cargo-audit)
 make mutants ARGS="-p fx-core"   # mutation tests, manual, not in CI (cargo install --locked cargo-mutants)
+make prune                    # drop build artifacts unused for PRUNE_DAYS (7); runs after host builds, tests, lint (cargo install --locked cargo-sweep)
 cargo test --workspace
 cargo test -p fx-core --test oracle          # one integration test file
 cargo test -p fx-app every_catalog_matches   # one test by name filter

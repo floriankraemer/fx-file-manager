@@ -27,6 +27,7 @@ The copy tests (`crates/fx-core/tests/copy.rs`) copy and move temp trees of many
 
 `make mutants` runs [cargo-mutants](https://mutants.rs): it changes the code in small ways and reports every change that no test catches.
 Install it with `cargo install --locked cargo-mutants`.
+
 A full run is slow, so narrow it with `ARGS`:
 
 ```
@@ -41,6 +42,13 @@ Not every survivor needs a test: leave equivalent mutants, tuning constants and 
 It is a manual tool and not part of CI, also not with `--in-diff` on pull requests.
 Survivors that are equivalent or belong to another platform would fail such a check although nothing is wrong, and a check that is allowed to fail gets ignored.
 Run it locally on the files a change touches when that change affects copying, moving or deleting.
+
+## Build artifacts
+
+`make prune` removes build artifacts in `target/` that were not used for `PRUNE_DAYS` days (default 7), using [cargo-sweep](https://crates.io/crates/cargo-sweep).
+The host build, test and lint targets run it afterwards and skip it with a hint when cargo-sweep is missing.
+`make coverage` deletes `target/llvm-cov-target`, which otherwise grows by gigabytes.
+Install it with `cargo install --locked cargo-sweep`.
 
 ## Copy benchmarks
 
