@@ -149,6 +149,7 @@ fn saved(tabs: &[&Path], active_tab: usize) -> WindowState {
         tabs: tabs.iter().map(|p| p.to_path_buf().into()).collect(),
         active_tab,
         groups: Vec::new(),
+        size: None,
     }
 }
 
@@ -419,6 +420,29 @@ fn multi_window_session_round_trips_through_save_session() {
     restored.set_window(ids[1]);
     assert_eq!(restored.active().path(), f[2]);
     let _ = second;
+}
+
+#[test]
+fn window_sizes_and_the_sidebar_width_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = mkdirs(dir.path(), &["a", "b"]);
+    let mut explorer = explorer_in(&f[0]);
+    let second = explorer.open_window(f[1].clone());
+    settle_started(&mut explorer);
+    let first = explorer.window_ids()[0];
+    explorer.set_window_size(first, [1000, 700]);
+    explorer.set_window_size(second, [640, 480]);
+    explorer.set_window_size(second, [3, 3]);
+    explorer.set_sidebar_width(333);
+    explorer.state_path = Some(dir.path().join("state.toml"));
+    explorer.save_session();
+
+    let state = State::load_from(&dir.path().join("state.toml"));
+    assert_eq!(state.root_window_size(), Some([1000, 700]));
+    let restored = with_state_in(dir.path(), None, dir.path(), Settings::default(), state);
+    let ids = restored.window_ids();
+    assert_eq!(restored.window_size(ids[1]), Some([640, 480]));
+    assert_eq!(restored.sidebar_width(), Some(333));
 }
 
 #[test]

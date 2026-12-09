@@ -1,4 +1,5 @@
 use super::{Explorer, REVALIDATE_INTERVAL};
+use crate::state::valid_size;
 use crate::tab::Tab;
 use crate::tab_groups::TabGroup;
 use crate::tree::FolderTree;
@@ -32,6 +33,8 @@ pub(super) struct Window {
     /// so a thread hung on a dead mount cannot disable revalidation after the user navigates away.
     pub(super) stat_in_flight: Option<(u64, u64)>,
     pub(super) next_tick: Instant,
+    /// The inner size in logical points as the UI last reported it.
+    pub(super) size: Option<[u32; 2]>,
 }
 
 impl Window {
@@ -47,6 +50,7 @@ impl Window {
             preload_parent: None,
             stat_in_flight: None,
             next_tick: Instant::now() + REVALIDATE_INTERVAL,
+            size: None,
         }
     }
 }
@@ -186,6 +190,38 @@ impl Explorer {
 
     pub(super) fn window_index(&self, id: WindowId) -> Option<usize> {
         self.windows.iter().position(|w| w.id == id)
+    }
+
+    /// The inner size window `id` had when it was last reported or saved.
+    pub fn window_size(&self, id: WindowId) -> Option<[u32; 2]> {
+        self.windows.iter().find(|w| w.id == id)?.size
+    }
+
+    /// Remembers the inner size of window `id` for the next start. Implausible sizes and unknown ids are ignored.
+    pub fn set_window_size(&mut self, id: WindowId, size: [u32; 2]) {
+        let Some(size) = valid_size(size) else {
+            return;
+        };
+        let Some(window) = self.windows.iter_mut().find(|w| w.id == id) else {
+            return;
+        };
+        if window.size != Some(size) {
+            window.size = Some(size);
+            self.session_dirty = true;
+        }
+    }
+
+    /// The saved width of the folder sidebar, in logical points.
+    pub fn sidebar_width(&self) -> Option<u32> {
+        self.state.sidebar_width()
+    }
+
+    pub fn set_sidebar_width(&mut self, width: u32) {
+        let width = Some(width);
+        if self.state.sidebar_width != width {
+            self.state.sidebar_width = width;
+            self.session_dirty = true;
+        }
     }
 
     /// All windows in creation order.

@@ -25,10 +25,13 @@ fn main() -> eframe::Result {
     let start = launch.folder;
     let fallback = fx_app::start_dir(None, &settings);
     let state = fx_app::State::load();
+    let size = state
+        .root_window_size()
+        .map_or(app::DEFAULT_WINDOW_SIZE, |[w, h]| [w as f32, h as f32]);
     std::thread::spawn(fx_app::sweep_open_temp_dirs);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1200.0, 750.0])
+            .with_inner_size(size)
             .with_title("fx")
             .with_icon(
                 eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png"))

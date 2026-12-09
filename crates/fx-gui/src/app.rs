@@ -22,6 +22,10 @@ use views::tab_drag::{self, Dragged as DraggedPart, DraggedItem, Landing, Placed
 
 /// Where the pointer sits in a window torn off a tab: over the first tab of its strip.
 const TEAR_OFF_GRIP: egui::Vec2 = egui::vec2(100.0, 40.0);
+/// The inner size of a window that has none saved.
+pub(crate) const DEFAULT_WINDOW_SIZE: [f32; 2] = [1200.0, 750.0];
+/// The width of the folder sidebar when none is saved.
+const SIDEBAR_WIDTH: f32 = 240.0;
 /// Rows of a listing that no connection backs any more.
 const STALE_OPACITY: f32 = 0.55;
 const TRANSFER_REFRESH: std::time::Duration = std::time::Duration::from_millis(100);
@@ -44,6 +48,8 @@ struct WindowUi {
     grid_columns: usize,
     /// Where the window opens, when it was made by dropping a tab outside every window.
     position: Option<Pos2>,
+    /// The inner size the window opens with: the saved one, or the default.
+    open_size: [f32; 2],
 }
 
 impl WindowUi {
@@ -61,6 +67,7 @@ impl WindowUi {
             pane: Pane::default(),
             grid_columns: 1,
             position: None,
+            open_size: DEFAULT_WINDOW_SIZE,
         }
     }
 }
@@ -132,7 +139,13 @@ impl App {
         let windows = ids
             .into_iter()
             .enumerate()
-            .map(|(i, id)| WindowUi::new(id, i == 0))
+            .map(|(i, id)| {
+                let mut window = WindowUi::new(id, i == 0);
+                if let Some([w, h]) = explorer.window_size(id) {
+                    window.open_size = [w as f32, h as f32];
+                }
+                window
+            })
             .collect();
         let mut app = Self {
             explorer,
@@ -762,12 +775,22 @@ impl App {
 
         self.handle_input(&ctx, index);
         self.update_title(&ctx, index);
+        self.remember_size(&ctx, index);
 
         let mut actions = Vec::new();
         self.panels(ui, index, &mut actions);
         self.overlays(&ctx, index);
         self.dispatch_all(&ctx, index, actions);
         self.drag_and_drop(&ctx, index);
+    }
+
+    /// Reports the inner size of window `index` so the next start can reopen it that large.
+    fn remember_size(&mut self, ctx: &Context, index: usize) {
+        let Some(inner) = ctx.input(|i| i.viewport().inner_rect) else {
+            return;
+        };
+        let size = [inner.width().round() as u32, inner.height().round() as u32];
+        self.explorer.set_window_size(self.windows[index].id, size);
     }
 
     fn update_title(&mut self, ctx: &Context, index: usize) {
@@ -1031,11 +1054,17 @@ impl App {
                 views::transfers::show(ui, &mut self.explorer, state);
             });
         }
+        let width = self
+            .explorer
+            .sidebar_width()
+            .map_or(SIDEBAR_WIDTH, |w| w as f32);
         let tree = egui::Panel::left("places")
-            .default_size(240.0)
+            .default_size(width)
             .show(ui, |ui| {
                 views::sidebar::show(ui, &mut self.explorer, &self.places, actions);
             });
+        self.explorer
+            .set_sidebar_width(tree.response.rect.width().round() as u32);
         focus_on_press(ui, &tree.response, Pane::Tree, actions);
         if self.explorer.settings().show_preview {
             egui::Panel::right("preview")
@@ -1097,7 +1126,7 @@ impl App {
     fn show_extra_window(&mut self, ctx: &Context, index: usize) -> bool {
         let mut builder = ViewportBuilder::default()
             .with_title("fx")
-            .with_inner_size([1200.0, 750.0]);
+            .with_inner_size(self.windows[index].open_size);
         if let Some(position) = self.windows[index].position {
             builder = builder.with_position(position);
         }
