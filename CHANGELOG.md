@@ -3,6 +3,23 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.18.0] - 2026-12-10
+
+### Added
+
+- The window size and the sidebar width are restored on start; the size of each further window is saved with the session (#111).
+- The Properties window lists the entries that could not be read, with their OS error and a Copy list action (#112).
+- The preview pane shows a system still for documents, videos and other files the built-in decoder cannot read (#109).
+- Ctrl+wheel up in the Details view switches to Icons, and zooming out past the smallest icons switches to Details (#111, #113).
+
+### Fixed
+
+- Preview images, stills and info cards are centered in the pane.
+
+### Changed
+
+- Build artifacts unused for a week are pruned after host builds, tests and lint (`make prune`) (#111).
+
 ## [0.17.0] - 2026-12-08
 
 ### Added
