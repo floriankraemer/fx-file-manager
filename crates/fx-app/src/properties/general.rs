@@ -5,12 +5,17 @@ use super::subject::Subject;
 use super::totals::Totals;
 use crate::format::{format_number, format_size, format_time_seconds};
 use fx_core::EntryKind;
-use fx_core::meta::{EntryMeta, Space, Volume};
+use fx_core::meta::{EntryMeta, Failure, Space, Volume};
 use std::time::SystemTime;
 
-pub(super) fn items(subject: &Subject, meta: &EntryMeta, totals: Totals) -> Vec<Item> {
+pub(super) fn items(
+    subject: &Subject,
+    meta: &EntryMeta,
+    totals: Totals,
+    failures: &[Failure],
+) -> Vec<Item> {
     let mut items = identity(subject, meta);
-    items.extend(sizes(meta, totals));
+    items.extend(sizes(meta, totals, failures));
     items.push(heading("props.dates"));
     items.push(value("prop.created", time_text(meta.created)));
     items.push(value("prop.modified", time_text(meta.modified)));
@@ -44,7 +49,7 @@ fn identity(subject: &Subject, meta: &EntryMeta) -> Vec<Item> {
     items
 }
 
-fn sizes(meta: &EntryMeta, totals: Totals) -> Vec<Item> {
+fn sizes(meta: &EntryMeta, totals: Totals, failures: &[Failure]) -> Vec<Item> {
     let is_dir = meta.kind == EntryKind::Dir;
     let (bytes, on_disk) = if is_dir {
         let own = meta.size_on_disk;
@@ -69,7 +74,7 @@ fn sizes(meta: &EntryMeta, totals: Totals) -> Vec<Item> {
         };
         items.push(value("props.contains", text));
     }
-    items.extend(unreadable_note(totals));
+    items.extend(unreadable_items(totals, failures));
     items
 }
 
@@ -80,9 +85,32 @@ pub(super) fn counting(size: String, pending: bool) -> String {
     }
 }
 
-pub(super) fn unreadable_note(totals: Totals) -> Option<Item> {
-    (totals.unreadable > 0)
-        .then(|| note(crate::tn("props.unreadable", totals.unreadable, &[]), true))
+/// The error note, then which entries failed and why.
+pub(super) fn unreadable_items(totals: Totals, failures: &[Failure]) -> Vec<Item> {
+    if totals.unreadable == 0 {
+        return Vec::new();
+    }
+    let mut items = vec![note(
+        crate::tn("props.unreadable", totals.unreadable, &[]),
+        true,
+    )];
+    if !failures.is_empty() {
+        items.push(failure_table(failures));
+    }
+    let more = totals.unreadable.saturating_sub(failures.len() as u64);
+    if more > 0 && !failures.is_empty() {
+        let text = crate::tr("dialog.delete.more", &[("n", &format_number(more))]);
+        items.push(note(text, false));
+    }
+    items
+}
+
+fn failure_table(failures: &[Failure]) -> Item {
+    let rows = failures
+        .iter()
+        .map(|f| (f.path.display().to_string(), f.error.clone()))
+        .collect();
+    Item::Failures { rows }
 }
 
 /// `2.4 KB (2,458 bytes)`.

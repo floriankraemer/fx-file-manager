@@ -51,6 +51,7 @@ fn tab(entries: &[EntryMeta], kind: TabKind, pending: &Pending) -> Vec<Item> {
     let subjects: Vec<Subject> = entries.iter().map(|e| subject("/p/x", e.clone())).collect();
     let totals = vec![done(0, 0, 0); subjects.len()];
     let tabs = tabs::build(&tabs::Content {
+        failures: &[],
         subjects: &subjects,
         totals: &totals,
         done: true,

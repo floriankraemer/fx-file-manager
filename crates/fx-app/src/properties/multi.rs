@@ -1,13 +1,13 @@
 //! The combined summary of several selected entries.
 
-use super::general::{contents_text, counting, size_text, time_text, unreadable_note, volume};
+use super::general::{contents_text, counting, size_text, time_text, unreadable_items, volume};
 use super::model::{Item, heading, mono, note, row, value};
 use super::permissions::shared;
 use super::subject::Subject;
 use super::totals::Totals;
 use crate::format::{format_number, format_size};
 use fx_core::EntryKind;
-use fx_core::meta::EntryMeta;
+use fx_core::meta::{EntryMeta, Failure};
 use std::path::Path;
 
 // ponytail: the list is for orientation; virtualize it if people want every name of a huge selection.
@@ -18,6 +18,7 @@ pub(super) fn general(
     subjects: &[Subject],
     totals: &[Totals],
     done: bool,
+    unreadable: &[Failure],
     attributes: Vec<Item>,
 ) -> Vec<Item> {
     let metas = readable(subjects);
@@ -32,7 +33,7 @@ pub(super) fn general(
         mono("props.location", shared(subjects.iter().map(location))),
     ];
     items.extend(failures(subjects));
-    items.extend(sizes(&metas, sum, files, dirs));
+    items.extend(sizes(&metas, sum, files, dirs, unreadable));
     items.extend(dates(&metas));
     if let Some(first) = metas.first() {
         let same = metas.iter().all(|m| m.volume == first.volume);
@@ -88,7 +89,13 @@ fn failures(subjects: &[Subject]) -> Option<Item> {
     Some(note(text, true))
 }
 
-fn sizes(metas: &[&EntryMeta], sum: Totals, files: u64, dirs: u64) -> Vec<Item> {
+fn sizes(
+    metas: &[&EntryMeta],
+    sum: Totals,
+    files: u64,
+    dirs: u64,
+    unreadable: &[Failure],
+) -> Vec<Item> {
     let own_bytes: u64 = metas
         .iter()
         .filter(|m| m.kind == EntryKind::File)
@@ -109,7 +116,7 @@ fn sizes(metas: &[&EntryMeta], sum: Totals, files: u64, dirs: u64) -> Vec<Item> 
     }
     let all = contents_text(files + sum.files, dirs + sum.dirs);
     items.push(value("props.including_folders", all));
-    items.extend(unreadable_note(sum));
+    items.extend(unreadable_items(sum, unreadable));
     items
 }
 

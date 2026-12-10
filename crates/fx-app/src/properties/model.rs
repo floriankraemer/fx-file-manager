@@ -113,6 +113,10 @@ pub enum Item {
         label: String,
         value: String,
     },
+    /// Entries that went wrong, each a path and the reason; a long list scrolls.
+    Failures {
+        rows: Vec<(String, String)>,
+    },
     /// A row that copies its value.
     Value {
         label: String,
@@ -266,6 +270,7 @@ impl Item {
                 let answer = if *checked { "props.yes" } else { "props.no" };
                 vec![line(label, crate::t(answer))]
             }
+            Self::Failures { rows } => rows.iter().map(|(path, error)| line(error, path)).collect(),
             Self::Members { rows } => rows
                 .iter()
                 .map(|(name, level, _)| line(name, level))

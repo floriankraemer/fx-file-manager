@@ -6,12 +6,14 @@ use super::sharing::{self, Sharing};
 use super::subject::Subject;
 use super::totals::Totals;
 use super::{attributes, details, general, multi, permissions, security};
-use fx_core::meta::Identity;
+use fx_core::meta::{Failure, Identity};
 
 /// What the tabs are built from.
 pub(super) struct Content<'a> {
     pub subjects: &'a [Subject],
     pub totals: &'a [Totals],
+    /// Why folders could not be counted.
+    pub failures: &'a [Failure],
     /// The folders are counted.
     pub done: bool,
     pub identity: &'a Identity,
@@ -36,6 +38,7 @@ pub(super) fn build(content: &Content) -> Vec<Tab> {
                     subjects,
                     content.totals,
                     content.done,
+                    content.failures,
                     attributes::items(subjects, content.identity, content.pending),
                 ),
             ),
@@ -61,7 +64,7 @@ fn single(
         }
     };
     let totals = content.totals.first().copied().unwrap_or_default();
-    let mut general = general::items(subject, meta, totals);
+    let mut general = general::items(subject, meta, totals, content.failures);
     general.extend(attributes::items(
         content.subjects,
         content.identity,
