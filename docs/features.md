@@ -5,6 +5,7 @@ All files, folders and drives shown are made up.
 
 ## Main window
 
+fx reopens each window at the size it had when you closed it, and the sidebar at the width you dragged it to.
 
 ![Main window with menu bar, tabs, toolbar, sidebar, file list and status line](images/features/overview.png)
 
@@ -180,13 +181,18 @@ Compact (default, seen above) or comfortable rows.
 Each tab shows its folder as Details or as Icons: a grid of tiles with a preview or the file type icon, and the name below.
 Switch with the View button in the command bar, the View menu, Ctrl+1 and Ctrl+2.
 Ctrl+wheel changes the tile size; the arrow keys move through the grid.
+Ctrl+wheel up over the Details list switches to Icons, and Ctrl+wheel down past the smallest tiles switches back to Details.
 Previews come from the operating system where it has them, so videos, PDFs and documents get one too: the shell thumbnail cache on Windows, QuickLook on macOS, and the shared `~/.cache/thumbnails` on Linux (with the tumbler service for non-images).
 Images without a cached thumbnail are decoded by fx; on Linux the result is written back to the shared cache.
+
+![Documents folder in the Icons view](images/features/icons-view.png)
 
 ### Preview pane
 
 F11 or View > Preview shows a pane on the right with the focused file: text, images, a still of documents and videos from the operating system, or its size for anything else.
 Details are in [Layout](layout.md#preview-pane).
+
+![Preview pane showing a text file](images/features/preview-pane.png)
 
 ## Menus and commands
 
@@ -400,6 +406,11 @@ It adds read and enter access (plus write for full control) for the group and ot
 On Windows and macOS the tab is read-only and shows whether the folder is shared and who has access.
 Buttons open the Windows sharing dialog and the Network and Sharing Center, or the Sharing pane of macOS System Settings.
 Reopen the window to see changes made there.
+
+A folder with entries that fx cannot read says how many, and the General tab lists the first 100 with the reason the operating system gave.
+The list scrolls, the copy icon of a row copies its path, and "Copy list" copies every row as path and reason, one per line.
+
+![General tab listing the entries that could not be read](images/features/properties-unreadable.png)
 
 Click a row, or press Enter while it is focused, to copy its value.
 "Copy all" copies every tab as aligned text.
