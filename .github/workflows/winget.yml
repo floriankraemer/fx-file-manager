@@ -1,0 +1,33 @@
+name: WinGet
+
+# Publishing the draft release (a stable one, not a pre-release) submits the
+# MSI to microsoft/winget-pkgs as a pull request. The package must already
+# exist there: the first version is submitted by hand (see docs/development.md).
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to submit (e.g. v0.17.0)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  submit:
+    name: Submit to winget-pkgs
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      WINGET_PKGS_TOKEN: ${{ secrets.WINGET_PKGS_TOKEN }}
+    steps:
+      - name: Submit manifest update
+        shell: pwsh
+        run: |
+          if (-not $env:WINGET_PKGS_TOKEN) { throw 'secret WINGET_PKGS_TOKEN is not set' }
+          $version = $env:TAG.TrimStart('v')
+          $url = "https://github.com/${{ github.repository }}/releases/download/$env:TAG/fx-$env:TAG-windows-x86_64.msi"
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          ./wingetcreate.exe update FlorianKraemer.fx --version $version --urls $url --token $env:WINGET_PKGS_TOKEN --submit

@@ -133,6 +133,19 @@ Without `.git` (for example in Docker, where `.dockerignore` excludes it) the ha
 `release.yml` computes both values once in the `meta` job and passes them to all platform builds, as `--build-arg` for Docker and as env vars for macOS.
 To override locally: `FX_GIT_HASH=abc123 FX_BUILD_DATE=2026-01-01 cargo build -p fx-gui`.
 
+## Publishing to WinGet
+
+`winget.yml` runs when a stable release is published and opens a pull request against `microsoft/winget-pkgs` with `wingetcreate update`, pointing at the release MSI.
+Pre-releases and the rolling `latest` build are never submitted.
+It can also be run by hand with a tag, to retry a failed submission.
+
+One-time setup, because `wingetcreate update` needs an existing package:
+
+1. Create a classic personal access token with the `public_repo` scope and store it as the repository secret `WINGET_PKGS_TOKEN`.
+2. Submit the first version manually from Windows: `wingetcreate new <MSI url>`, with `PackageIdentifier` `FlorianKraemer.fx`, then `wingetcreate submit`.
+   The MSI installs per machine and accepts `/qn`, so WinGet's silent install works with the default MSI switches.
+3. After that PR is merged, every published release is submitted automatically.
+
 ## Releases
 
 Bump `version` in the workspace `Cargo.toml`, commit, then tag `vX.Y.Z`.
