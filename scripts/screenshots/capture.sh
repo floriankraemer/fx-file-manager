@@ -276,6 +276,33 @@ properties() {
 	window_shot properties-several 'Properties'
 }
 
+# The Icons view and the preview pane next to the Details list.
+views() {
+	start "$HOME/Documents"
+	key ctrl+2
+	shot icons-view 960x300+240+96
+	start "$HOME/Documents/Notes" 'show_preview = true'
+	click 330 173
+	shot preview-pane
+}
+
+# A folder with an entry that cannot be read: the General tab lists it.
+properties_unreadable() {
+	start "$HOME"
+	mkdir "$HOME/Projects/private"
+	chmod 000 "$HOME/Projects/private"
+	click 900 600
+	text "Proj"
+	key alt+Return
+	xdotool search --sync --name 'Properties' >/dev/null
+	pause 2
+	xdotool windowsize "$(window 'Properties')" 820 600
+	move 1500 900
+	pause 1
+	window_shot properties-unreadable 'Properties'
+	chmod 700 "$HOME/Projects/private"
+}
+
 appearance() {
 	local theme
 	for theme in "${THEMES[@]}"; do
@@ -297,6 +324,6 @@ Xvfb :99 -screen 0 1600x1000x24 >/tmp/x.log 2>&1 &
 xpid=$!
 trap 'stop; kill $xpid 2>/dev/null || true' EXIT
 pause 1
-for section in ${SECTIONS:-browsing network archives bulk_rename listing menus file_operations searching settings properties appearance}; do
+for section in ${SECTIONS:-browsing network archives bulk_rename listing menus file_operations searching settings properties properties_unreadable views appearance}; do
 	"$section"
 done

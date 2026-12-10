@@ -340,6 +340,8 @@ The sidebar context menu adds, renames and removes bookmarks.
 
 ```toml
 recent = ["/home/me/src", "/tmp"]
+window_size = [1200, 750]
+sidebar_width = 310
 
 [[bookmarks]]
 label = "Project"
@@ -347,6 +349,7 @@ path = "/home/me/src/project"
 
 [[windows]]
 active_tab = 1
+size = [900, 600]
 tabs = ["/home/me/src", "/mnt/data"]
 
 [[windows.groups]]
@@ -364,7 +367,10 @@ tabs = ["/home/me/Pictures"]
 
 - `recent` holds the last 20 visited folders, newest first, for the path bar suggestions.
   It is kept also when `restore_session` is off; delete the line while fx is closed to clear it.
-- Each `[[windows]]` entry is one window with its tabs and the index of the active tab.
+- `window_size` is the inner size of the first window and `sidebar_width` the width of the folder sidebar, both in logical points and shared by all windows.
+  They are kept also when `restore_session` is off, so fx always reopens as you left it.
+  Values below 100 or above 16384 are ignored.
+- Each `[[windows]]` entry is one window with its tabs, the index of the active tab and its `size`, which is restored with the session.
 - Each `[[windows.groups]]` entry is a tab group of that window: the `len` tabs starting at tab `first` (counted from 0).
   Groups that are empty, out of range or overlap an earlier one are dropped.
 - Each `[[saved_groups]]` entry is a saved and closed group with its folders.

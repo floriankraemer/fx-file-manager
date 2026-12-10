@@ -15,7 +15,13 @@ file Documents/Reports/annual-report-2025.pdf 2400K "2026-02-12 09:14"
 file Documents/Reports/budget-2026.xlsx 86K "2026-09-30 16:02"
 file Documents/Reports/roadmap.pptx 5300K "2026-10-21 11:45"
 file Documents/Notes/meeting-notes.md 4K "2026-11-02 10:05"
-file Documents/Notes/ideas.txt 2K "2026-10-28 22:31"
+# Real text, padded with spaces to exactly 2 KiB, so the preview pane has something to show.
+mkdir -p "$home/Documents/Notes"
+{
+	printf '%s\n' 'Ideas for the autumn' '' '- Rebuild the garden shed' '- Plan the Lisbon trip' '- Sort the photo archive' '- Learn to bake sourdough' '- Replace the old router'
+	yes ' ' | tr -d '\n' | head -c 2048
+} | head -c 2048 >"$home/Documents/Notes/ideas.txt"
+touch -d "2026-10-28 22:31" "$home/Documents/Notes/ideas.txt"
 file Documents/invoice-1042.pdf 182K "2026-11-05 08:20"
 file Documents/contract.docx 64K "2026-08-17 13:37"
 file Documents/Reports/contract.docx 58K "2026-05-04 10:20"
