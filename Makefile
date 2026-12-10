@@ -24,12 +24,14 @@ DOCKER_MOUNTS = -v "$(CURDIR)":/workspace -w /workspace \
 # mount, and a root container would leave `target/` owned by root on the host.
 # HOME is redirected because the image's /root is not writable by this uid.
 DOCKER_USER = --user $(shell id -u):$(shell id -g) -e HOME=/tmp
+# Build artifacts older than this many days are removed by `make prune`.
+PRUNE_DAYS ?= 7
 COUPLING_CRATES := fx-core fx-remote fx-thumbs fx-app fx-gui fx-cli icon-theme
 
 RUN_LINUX = $(DOCKER) run --rm --init $(DOCKER_USER) $(DOCKER_MOUNTS) $(LINUX_IMAGE)
 
 .PHONY: help all debug build build-linux build-windows build-osx release gui cli test lint coupling audit fmt check coverage mutants \
-	linux-image test-container test-remote e2e screenshots clean
+	linux-image test-container test-remote e2e screenshots clean prune
 
 .DEFAULT_GOAL := help
 
@@ -51,29 +53,35 @@ all: build
 ## Debug build of the whole workspace
 debug:
 	$(CARGO) build --workspace
+	@$(MAKE) --no-print-directory prune
 
 ## Optimized build of the whole workspace
 release:
 	$(CARGO) build --workspace --release
+	@$(MAKE) --no-print-directory prune
 
 ## Build and start the egui explorer: make gui ARGS=/usr
 gui:
 	$(CARGO) run --release -p fx-gui -- $(ARGS)
+	@$(MAKE) --no-print-directory prune
 
 ## Build and run the console lister: make cli ARGS="walk /usr --quiet"
 cli:
 	$(CARGO) run --release -p fx-cli -- $(ARGS)
+	@$(MAKE) --no-print-directory prune
 
 ##@ Quality
 
 ## Run all tests on the host
 test:
 	$(CARGO) test --workspace
+	@$(MAKE) --no-print-directory prune
 
 ## Line coverage (needs cargo-llvm-cov); egui rendering in fx-gui is excluded, target 85%
 coverage:
 	$(CARGO) llvm-cov --workspace --summary-only --fail-under-lines 85 \
 		--ignore-filename-regex 'fx-gui/|icon-theme/src/lib.rs'
+	rm -rf target/llvm-cov-target
 
 ## Mutation tests (needs cargo-mutants), slow: make mutants ARGS="-p fx-core"
 mutants:
@@ -82,6 +90,7 @@ mutants:
 ## Clippy with warnings as errors
 lint:
 	$(CARGO) clippy --workspace --all-targets -- -D warnings
+	@$(MAKE) --no-print-directory prune
 
 ## Coupling gate (needs cargo-coupling): no module cycles, health grade C or better per crate
 coupling:
@@ -145,8 +154,17 @@ build-osx:
 	$(CARGO) build --release --workspace
 	mkdir -p dist/macos
 	cp target/release/fx-gui target/release/fx dist/macos/
+	@$(MAKE) --no-print-directory prune
 
 ##@ Maintenance
+
+## Remove build artifacts unused for PRUNE_DAYS days (needs cargo-sweep, skipped without it)
+prune:
+	@if $(CARGO) sweep --version >/dev/null 2>&1; then \
+		$(CARGO) sweep --time $(PRUNE_DAYS); \
+	else \
+		echo "prune skipped: cargo install --locked cargo-sweep"; \
+	fi
 
 ## cargo clean and remove dist/
 clean:

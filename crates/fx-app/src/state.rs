@@ -29,7 +29,18 @@ pub struct GroupState {
     pub len: usize,
 }
 
-/// The tabs of one window.
+/// Smallest and largest side, in logical points, that a saved window or sidebar may have.
+/// A hand edit or a window manager glitch outside of it is ignored.
+const MIN_SIDE: u32 = 100;
+const MAX_SIDE: u32 = 16_384;
+
+/// `size` if a window can sensibly have it.
+pub(crate) fn valid_size(size: [u32; 2]) -> Option<[u32; 2]> {
+    let sensible = size.iter().all(|side| (MIN_SIDE..=MAX_SIDE).contains(side));
+    sensible.then_some(size)
+}
+
+/// The tabs and the inner size of one window.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WindowState {
@@ -37,6 +48,8 @@ pub struct WindowState {
     pub active_tab: usize,
     #[serde(deserialize_with = "valid_entries")]
     pub groups: Vec<GroupState>,
+    #[serde(deserialize_with = "or_default")]
+    pub size: Option<[u32; 2]>,
 }
 
 impl WindowState {
@@ -77,6 +90,12 @@ pub struct State {
     /// Folders the user visited, most recent first, without duplicates.
     #[serde(deserialize_with = "valid_entries")]
     pub recent: Vec<Location>,
+    /// The inner size of the root window. Kept even when the session is not, so the window always reopens as it was left.
+    #[serde(deserialize_with = "or_default")]
+    pub window_size: Option<[u32; 2]>,
+    /// The width of the folder sidebar, shared by all windows.
+    #[serde(deserialize_with = "or_default")]
+    pub sidebar_width: Option<u32>,
 }
 
 /// Drops the list entries that do not parse; see [`or_default`].
@@ -123,6 +142,15 @@ impl State {
     pub fn save_to(&self, path: &Path) -> io::Result<()> {
         let text = toml::to_string_pretty(&self.storable()).map_err(io::Error::other)?;
         write_atomic(path, &text)
+    }
+
+    pub fn root_window_size(&self) -> Option<[u32; 2]> {
+        self.window_size.and_then(valid_size)
+    }
+
+    pub fn sidebar_width(&self) -> Option<u32> {
+        self.sidebar_width
+            .filter(|width| (MIN_SIDE..=MAX_SIDE).contains(width))
     }
 
     /// Moves `path` to the front of the recent folders. False if it already was there.
@@ -191,11 +219,13 @@ mod tests {
                         first: 1,
                         len: 1,
                     }],
+                    size: None,
                 },
                 WindowState {
                     tabs: vec![local("/tmp")],
                     active_tab: 0,
                     groups: Vec::new(),
+                    size: Some([900, 600]),
                 },
             ],
             saved_groups: vec![SavedGroup {
@@ -204,7 +234,28 @@ mod tests {
                 tabs: vec![local("/srv")],
             }],
             recent: vec![local("/home/me/src"), local("/tmp")],
+            window_size: Some([1200, 750]),
+            sidebar_width: Some(310),
         }
+    }
+
+    #[test]
+    fn implausible_sizes_are_ignored() {
+        let state = State {
+            window_size: Some([0, 750]),
+            sidebar_width: Some(u32::MAX),
+            ..State::default()
+        };
+        assert_eq!(
+            (state.root_window_size(), state.sidebar_width()),
+            (None, None)
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.toml");
+        fs::write(&path, "window_size = \"wide\"\nsidebar_width = -4\n").unwrap();
+        let loaded = State::load_from(&path);
+        assert_eq!((loaded.window_size, loaded.sidebar_width), (None, None));
     }
 
     #[test]

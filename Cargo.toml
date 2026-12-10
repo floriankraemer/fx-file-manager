@@ -11,6 +11,10 @@ repository = "https://github.com/floriankraemer/fx-file-manager"
 license = "GPL-3.0-only"
 rust-version = "1.95"
 
+# Debug info made target/debug grow past 100 GB; line tables still give readable backtraces.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.release]
 lto = "fat"
 codegen-units = 1

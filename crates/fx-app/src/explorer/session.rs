@@ -2,7 +2,7 @@
 
 use super::Explorer;
 use crate::ops::NoticeKind;
-use crate::state::WindowState;
+use crate::state::{WindowState, valid_size};
 use fx_core::Location;
 use std::io;
 use std::time::{Duration, Instant};
@@ -30,6 +30,7 @@ impl Explorer {
             }
             let w = restored;
             restored += 1;
+            self.windows[w].size = window.size.and_then(valid_size);
             for path in kept {
                 self.add_tab(w, path);
             }
@@ -57,6 +58,9 @@ impl Explorer {
     pub(super) fn save_state(&mut self) {
         self.session_dirty = false;
         self.next_session_save = Instant::now() + SESSION_SAVE_INTERVAL;
+        if let Some(size) = self.windows[0].size {
+            self.state.window_size = Some(size);
+        }
         self.state.windows = if self.settings.restore_session {
             self.windows
                 .iter()
@@ -64,6 +68,7 @@ impl Explorer {
                     tabs: w.tabs.iter().map(|t| t.location().clone()).collect(),
                     active_tab: w.active,
                     groups: w.group_states(),
+                    size: w.size,
                 })
                 .collect()
         } else {

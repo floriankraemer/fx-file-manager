@@ -6,7 +6,7 @@ use super::{icons, table};
 use crate::{action::Action, theme};
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{self, Align, Rect, ScrollArea, Sense, Ui, Vec2, pos2, vec2};
-use fx_app::{Explorer, MAX_ICON_SIZE, MIN_ICON_SIZE, ThumbKey};
+use fx_app::{Explorer, MAX_ICON_SIZE, MIN_ICON_SIZE, ThumbKey, ViewMode};
 use std::ops::Range;
 use std::path::Path;
 
@@ -319,6 +319,10 @@ fn zoom(ui: &Ui, area: Rect, saved: u32, shown: f32, actions: &mut Vec<Action>) 
     let zooming = ui.rect_contains_pointer(area) && (delta - 1.0).abs() > f32::EPSILON;
     if zooming {
         let (min, max) = (MIN_ICON_SIZE as f32, MAX_ICON_SIZE as f32);
+        if delta < 1.0 && zoom.target <= min {
+            actions.push(Action::SetViewMode(ViewMode::Details));
+            return;
+        }
         zoom.target = (zoom.target * delta).clamp(min, max);
     }
     let rounded = zoom.target.round() as u32;

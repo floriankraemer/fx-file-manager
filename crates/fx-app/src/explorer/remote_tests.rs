@@ -251,6 +251,7 @@ fn a_restored_server_tab_stays_disconnected() {
             tabs: vec![remote],
             active_tab: 0,
             groups: Vec::new(),
+            size: None,
         }],
         ..State::default()
     };
@@ -279,6 +280,7 @@ fn server_tabs_are_not_restored_when_the_setting_is_off() {
             ],
             active_tab: 0,
             groups: Vec::new(),
+            size: None,
         }],
         ..State::default()
     };
