@@ -6,8 +6,8 @@ use eframe::egui::accesskit::SortDirection;
 use eframe::egui::{Align, CursorIcon, Layout, RichText, Sense, Stroke, Ui, vec2};
 use egui_extras::{Column, TableBuilder, TableRow};
 use fx_app::{
-    Density, DirView, Explorer, ListColumn, LoadState, Settings, SortColumn, SortSpec, age,
-    cloud_status_label, extension, format_size, format_time, tr,
+    Density, DirView, Explorer, ListColumn, LoadState, Settings, SortColumn, SortSpec, ViewMode,
+    age, cloud_status_label, extension, format_size, format_time, tr,
 };
 use fx_core::{CloudStatus, Entry, EntryKind};
 use std::path::Path;
@@ -166,10 +166,19 @@ pub fn show(
         archive: explorer.active_archive().map(Path::to_path_buf),
     };
     entries::background(ui, empty, menu, actions);
+    zoom_in(ui, scroll.inner_rect, actions);
     apply_columns(explorer, &out);
     entries::apply(ui, explorer, out.entries, modifiers);
     if let Some(column) = out.sort {
         explorer.active_mut().set_sort_column(column);
+    }
+}
+
+/// Ctrl+wheel up over the list switches to the Icons view, mirroring the zoom out of it.
+fn zoom_in(ui: &Ui, area: egui::Rect, actions: &mut Vec<Action>) {
+    let zooming_in = ui.input(|i| i.zoom_delta()) > 1.0;
+    if zooming_in && ui.rect_contains_pointer(area) {
+        actions.push(Action::SetViewMode(ViewMode::Icons));
     }
 }
 
@@ -548,6 +557,35 @@ mod tests {
         ));
         assert!(sort_glyph(Some(SortColumn::Size), ascending).is_none());
         assert!(sort_glyph(None, ascending).is_none());
+    }
+
+    #[test]
+    fn zooming_in_over_the_list_switches_to_icons() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("alpha.txt"), b"").unwrap();
+        let mut explorer =
+            Explorer::with_settings(dir.path().to_path_buf(), Settings::default(), || {});
+        wait_for(&mut explorer, |e| e.entry_path(0).is_some());
+        let mut harness = Harness::builder()
+            .with_size(eframe::egui::vec2(600.0, 300.0))
+            .build_ui_state(
+                |ui, (explorer, actions): &mut (Explorer, Vec<Action>)| {
+                    crate::theme::apply(ui.ctx(), explorer.settings());
+                    let style = ui.ctx().global_style();
+                    ui.set_style(style);
+                    show(ui, explorer, false, actions);
+                },
+                (explorer, Vec::new()),
+            );
+        harness.run();
+        harness.hover_at(eframe::egui::pos2(300.0, 150.0));
+        harness.step();
+        harness.event(eframe::egui::Event::Zoom(1.2));
+        harness.step();
+        assert!(matches!(
+            harness.state().1.as_slice(),
+            [Action::SetViewMode(ViewMode::Icons)]
+        ));
     }
 
     #[test]
