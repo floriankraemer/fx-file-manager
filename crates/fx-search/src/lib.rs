@@ -7,6 +7,8 @@ mod filter;
 mod hidden;
 mod query;
 mod registry;
+#[cfg(feature = "testing")]
+pub mod testing;
 mod types;
 
 pub use engine::{

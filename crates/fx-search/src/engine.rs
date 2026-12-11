@@ -17,7 +17,7 @@ pub struct SearchRequest<'a> {
 
 /// Cancel flag and live counters of one search, shared with the UI thread.
 /// The walk reports through its `WalkControl`; index engines add to `scanned` and `unreadable`.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct SearchProgress {
     pub control: WalkControl,
     pub scanned: AtomicU64,

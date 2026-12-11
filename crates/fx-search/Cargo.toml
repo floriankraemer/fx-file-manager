@@ -9,6 +9,9 @@ rust-version.workspace = true
 fx-core = { path = "../fx-core" }
 log = "0.4"
 
+[features]
+testing = []
+
 [dev-dependencies]
 tempfile = "3"
 
