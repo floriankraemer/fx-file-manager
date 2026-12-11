@@ -30,6 +30,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 zbus = "5"
 
 [dev-dependencies]
+fx-search = { path = "../fx-search", features = ["testing"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 tempfile = "3"
 

@@ -369,6 +369,9 @@ mod tests {
                 glob_scope: GlobScopeChoice::RelativePath,
                 case_sensitive: true,
                 warn_root: false,
+                use_indexes: false,
+                engine: "walk".to_owned(),
+                max_index_age: 15,
             },
             archive: ArchiveSettings {
                 max_total_gib: 2,
@@ -517,6 +520,9 @@ mod tests {
         assert_eq!(search.glob_scope, GlobScopeChoice::Name);
         assert!(!search.case_sensitive);
         assert!(search.warn_root);
+        assert!(search.use_indexes);
+        assert_eq!(search.engine, "auto");
+        assert_eq!(search.max_index_age, 60);
     }
 
     #[test]
@@ -527,6 +533,16 @@ mod tests {
         let search = Settings::load_from(&path).search;
         assert_eq!(search.glob_scope, GlobScopeChoice::RelativePath);
         assert_eq!(search.result_cap, 100_000);
+    }
+
+    #[test]
+    fn search_engine_settings_are_normalized() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        write(&path, "[search]\nengine = \" \"\nmax_index_age = 0\n");
+        let search = Settings::load_from(&path).search;
+        assert_eq!(search.engine, "auto");
+        assert_eq!(search.max_index_age, 1);
     }
 
     #[test]
