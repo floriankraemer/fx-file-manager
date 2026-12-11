@@ -69,7 +69,7 @@ impl SearchSlot {
 mod tests {
     use super::*;
     use crate::search::SearchStatus;
-    use fx_core::{SearchOptions, SearchQuery};
+    use fx_search::{SearchOptions, SearchQuery};
     use std::path::PathBuf;
 
     fn view(root: &str) -> SearchView {

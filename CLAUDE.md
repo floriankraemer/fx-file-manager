@@ -27,7 +27,7 @@ Linux and Windows release artifacts are built in Docker (`make build-linux`, `ma
 
 ## Architecture
 
-Six-crate workspace with strict layering; dependencies point downward only.
+Seven-crate workspace with strict layering; dependencies point downward only.
 
 - `fx-core`: listing domain, storage detection, copy/move engine. No UI.
   - `src/sys/{linux,windows,macos}.rs` are per-OS fast listing backends (`getdents64`+`statx`, `FileIdBothDirectoryInfo`, `getattrlistbulk`).
@@ -36,6 +36,7 @@ Six-crate workspace with strict layering; dependencies point downward only.
   - `copy/`: `plan.rs` is a pure planner that picks workers, schedule and an ordered method chain per source/destination volume pair; `pipeline/` executes it (one submodule per concern: preflight, conflicts, entry, streaming, two_phase, moves, links); `progress.rs` is atomic counters sampled by the UI. Methods unsupported for a pair are disabled on first failure. `tests/copy.rs` runs every schedule and method.
   - Names live in one byte arena, entries refer by offset; sorting/filtering work on `u32` index vectors. Keep these invariants when touching `list.rs`/`listing.rs`/`sort.rs`.
   - `archive/` treats zip and tar archives as read-only folders (`split`, a cached index behind `list_dir`) and runs `extract`/`compress` as `Transfer`s. Every extracted path goes through `safe_join` in `names.rs`. See `docs/archives.md`.
+- `fx-search`: recursive search behind the `SearchEngine` trait: `SearchQuery` matcher, `EngineRegistry` (picks an engine per root and settings), shared hit helpers (`HitFilter`: match, verify, batch, hidden flag) and the engines in `engines/` (`walk` is the always-available live one). No UI.
 - `fx-thumbs`: thumbnails, no UI. Per-OS backends: `freedesktop.rs` + `tumbler.rs` (Linux, reads and writes `~/.cache/thumbnails`), `windows.rs` (`IShellItemImageFactory`), `macos.rs` (QuickLook); `decode.rs` is the in-process fallback (scaled-IDCT JPEG, `image`, SIMD resize, size limits).
 - `fx-app`: UI-agnostic view-model (`Explorer` owns tabs, history, `DirView` sort/filter, file ops, transfers, settings, i18n). Background loads carry a generation counter so stale results are dropped. No egui dependency.
 - `fx-gui`: egui/eframe presentation only; "renders state and forwards input; holds no logic".

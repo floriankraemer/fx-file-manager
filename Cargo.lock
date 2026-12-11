@@ -1938,6 +1938,7 @@ version = "0.18.0"
 dependencies = [
  "fx-core",
  "fx-remote",
+ "fx-search",
  "fx-thumbs",
  "icon-theme",
  "image",
@@ -1961,6 +1962,7 @@ dependencies = [
  "fx-app",
  "fx-core",
  "fx-remote",
+ "fx-search",
 ]
 
 [[package]]
@@ -2003,6 +2005,7 @@ dependencies = [
  "fontdb",
  "fx-app",
  "fx-core",
+ "fx-search",
  "icon-theme",
  "log",
  "objc2 0.6.5",
@@ -2044,6 +2047,15 @@ dependencies = [
  "toml 1.1.8+spec-1.1.0",
  "url",
  "webpki-roots",
+]
+
+[[package]]
+name = "fx-search"
+version = "0.18.0"
+dependencies = [
+ "fx-core",
+ "log",
+ "tempfile",
 ]
 
 [[package]]

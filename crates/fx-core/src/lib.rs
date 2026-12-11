@@ -14,7 +14,6 @@ mod pool;
 pub mod portable;
 mod programs;
 mod remote_path;
-mod search;
 mod sort;
 mod space;
 mod storage;
@@ -51,9 +50,6 @@ pub use listing::{Entry, EntryKind, Listing, creation_time};
 pub use location::{Location, LocationError, ProviderKind, RemoteLocation, ServerId};
 pub use programs::system_program;
 pub use remote_path::RemotePath;
-pub use search::{
-    GlobScope, Hit, SearchEvent, SearchOptions, SearchQuery, UnreadableFolder, search,
-};
 pub use sort::natural_cmp;
 pub use space::{SpaceInfo, is_probe_eligible, probe_free_space};
 pub use storage::{REMOTE_DEFAULT_PARALLELISM, StorageKind, Strategy};

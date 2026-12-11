@@ -75,7 +75,7 @@ cargo build --release -p fx-cli
 target/release/fx walk TREE --quiet
 target/release/fx find TREE 'zzzqqq' --quiet     # no matches: pure matching overhead
 target/release/fx find TREE '*.rs' --quiet       # many matches: adds one path allocation per match
-cargo run --release -p fx-core --example search_cancel -- TREE 50
+cargo run --release -p fx-search --example search_cancel -- TREE 50
 ```
 
 Numbers below are the median of 9 runs after one warm-up run, on a Ryzen 7 5800X3D (16 threads), Linux 6.18 under WSL2, ext4 on a virtual disk.

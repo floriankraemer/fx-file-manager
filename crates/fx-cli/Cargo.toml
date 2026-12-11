@@ -15,6 +15,7 @@ uring = ["fx-core/uring"]
 
 [dependencies]
 fx-core = { path = "../fx-core" }
+fx-search = { path = "../fx-search" }
 fx-app = { path = "../fx-app" }
 fx-remote = { path = "../fx-remote" }
 clap = { version = "4", features = ["derive"] }

@@ -5,7 +5,7 @@ use super::open::OpenTarget;
 use crate::ops::NoticeKind;
 use crate::search::{SearchRequest, SearchView};
 use crate::settings::Settings;
-use fx_core::{SearchOptions, SearchQuery};
+use fx_search::{SearchOptions, SearchQuery};
 use std::path::PathBuf;
 
 /// Whether `request_search` began the search.

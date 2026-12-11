@@ -1,4 +1,5 @@
-use fx_core::{ConflictPolicy, GlobScope};
+use fx_core::ConflictPolicy;
+use fx_search::GlobScope;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

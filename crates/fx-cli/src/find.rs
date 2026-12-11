@@ -1,9 +1,9 @@
 //! `fx find`: streams matches to stdout as the walk finds them, unreadable folders to stderr.
 
 use crate::{BackendArg, StorageArg, fmt_duration, fmt_env, os_bytes, plural};
-use fx_core::{
-    GlobScope, Hit, SearchEvent, SearchOptions, SearchQuery, UnreadableFolder, WalkControl,
-    WalkOptions, Walked, search,
+use fx_core::{WalkControl, WalkOptions, Walked};
+use fx_search::{
+    GlobScope, Hit, SearchEvent, SearchOptions, SearchQuery, UnreadableFolder, search,
 };
 use std::io::{self, BufWriter, Stdout, Write};
 use std::path::PathBuf;

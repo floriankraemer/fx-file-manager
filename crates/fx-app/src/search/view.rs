@@ -1,6 +1,7 @@
 //! State of one tab's recursive search: streamed hits, progress and how the run ended.
 
-use fx_core::{Hit, SearchQuery, StorageKind, UnreadableFolder, WalkControl};
+use fx_core::{StorageKind, WalkControl};
+use fx_search::{Hit, SearchQuery, UnreadableFolder};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

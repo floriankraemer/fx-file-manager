@@ -1,5 +1,6 @@
 use super::{SearchEvent, SearchStatus};
-use fx_core::{Hit, SearchEvent as CoreEvent, SearchQuery, WalkControl, WalkOptions, search};
+use fx_core::{WalkControl, WalkOptions};
+use fx_search::{Hit, SearchEvent as CoreEvent, SearchQuery, search};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};

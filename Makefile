@@ -26,7 +26,7 @@ DOCKER_MOUNTS = -v "$(CURDIR)":/workspace -w /workspace \
 DOCKER_USER = --user $(shell id -u):$(shell id -g) -e HOME=/tmp
 # Build artifacts older than this many days are removed by `make prune`.
 PRUNE_DAYS ?= 7
-COUPLING_CRATES := fx-core fx-remote fx-thumbs fx-app fx-gui fx-cli icon-theme
+COUPLING_CRATES := fx-core fx-search fx-remote fx-thumbs fx-app fx-gui fx-cli icon-theme
 
 RUN_LINUX = $(DOCKER) run --rm --init $(DOCKER_USER) $(DOCKER_MOUNTS) $(LINUX_IMAGE)
 
