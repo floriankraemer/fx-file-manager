@@ -22,6 +22,7 @@ It opens SSH/SFTP, FTP/FTPS, WebDAV, S3 and Google Drive servers as tabs, shows 
 - [Translating](docs/translating.md)
 - [Console app](docs/console.md)
 - [Copy engine](docs/copy-engine.md)
+- [Search engines](docs/search-engines.md)
 - [Performance](docs/performance.md)
 - [Development, builds and releases](docs/development.md)
 

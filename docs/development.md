@@ -75,7 +75,7 @@ cargo build --release -p fx-cli
 target/release/fx walk TREE --quiet
 target/release/fx find TREE 'zzzqqq' --quiet     # no matches: pure matching overhead
 target/release/fx find TREE '*.rs' --quiet       # many matches: adds one path allocation per match
-cargo run --release -p fx-core --example search_cancel -- TREE 50
+cargo run --release -p fx-search --example search_cancel -- TREE 50
 ```
 
 Numbers below are the median of 9 runs after one warm-up run, on a Ryzen 7 5800X3D (16 threads), Linux 6.18 under WSL2, ext4 on a virtual disk.
@@ -110,6 +110,43 @@ The timings above were taken before hit paths became a single allocation, so the
 Laying out the result list takes a median of 0.32 ms per frame with 100,000 hits (release build, headless, without painting on a GPU); the goal is under 16 ms.
 `cargo test --release -p fx-gui -- --ignored search_results_frame_time --nocapture` prints it.
 Frame times of a real window while results stream in were not measured.
+
+### Engines
+
+Compare engines on the same tree and query with the console app; the summary line names the engine that answered and the time to the first result and in total.
+
+```
+cargo build --release -p fx-cli
+target/release/fx engines TREE                          # which engines can serve TREE
+target/release/fx find TREE 'zzzqqq' --engine walk --quiet
+target/release/fx find TREE 'zzzqqq' --engine plocate --quiet     # Linux, plocate installed and its database built
+target/release/fx find TREE 'zzzqqq' --engine spotlight --quiet   # macOS
+target/release/fx find TREE 'zzzqqq' --engine everything --quiet  # Windows, Everything running
+target/release/fx find TREE 'zzzqqq' --engine windows_search --quiet
+```
+
+An engine that cannot serve the folder is replaced by the walk and the summary says so, so check that the engine named at the end of the line is the one you meant to measure.
+Use the same query for every engine and take the median of several runs after a warm-up, as above.
+For an index, also note the age it reports, because a stale index is fast and incomplete.
+
+Measured on 2026-12-11 with a release build, median of 9 runs after one warm-up run, warm cache, on a Ryzen 7 5800X3D (16 threads), Linux 6.18 under WSL2, ext4 on a virtual disk.
+Storage detection reports `unknown`, so the walk uses 16 stat and 16 walk threads.
+Tree: `/usr` with 241,063 files, 35,928 folders and one unreadable folder.
+
+| Engine | Query | Matches | Time to first result | Total |
+|--------|-------|---------|----------------------|-------|
+| `walk` (`fx walk --quiet`, for reference) | - | - | - | 372 ms |
+| `walk` | `zzzqqq` | 0 | - | 400 ms |
+| `walk` | `*.so` | 2,473 | 7.1 ms | 421 ms |
+| `walk` | `lib` | 5,980 | 6.6 ms | 430 ms |
+| `plocate` | | | not measured yet | not measured yet |
+| `spotlight` | | | not measured yet | not measured yet |
+| `everything` | | | not measured yet | not measured yet |
+| `windows_search` | | | not measured yet | not measured yet |
+
+The `find` totals include opening the engine registry and the process start, which is why they sit above `fx walk --quiet`.
+plocate is not installed on this machine, and there is no macOS or Windows host here.
+To fill in the other rows, run the commands above on a machine that has the index, with the folder indexed and the index up to date.
 
 ## Builds and releases
 

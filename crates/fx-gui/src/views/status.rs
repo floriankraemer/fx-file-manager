@@ -7,7 +7,7 @@ use fx_core::EntryKind;
 
 pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
     if let Some(search) = explorer.search() {
-        return search::status(ui, search, actions);
+        return search::status(ui, explorer, search, actions);
     }
     let tab = explorer.active();
     let remote = explorer.remote_status(tab);

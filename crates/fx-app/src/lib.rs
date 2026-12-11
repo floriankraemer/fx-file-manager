@@ -46,8 +46,8 @@ pub use explorer::{
     Explorer, REVALIDATE_INTERVAL, SearchStart, TestResult, WindowId, open_with_system,
 };
 pub use format::{
-    AgeBucket, age, extension, format_elapsed, format_millis, format_number, format_size,
-    format_time, format_time_seconds, set_date_format, stem_chars,
+    AgeBucket, age, extension, format_age_long, format_elapsed, format_millis, format_number,
+    format_size, format_time, format_time_seconds, set_date_format, stem_chars,
 };
 pub use fx_core::SpaceInfo;
 pub use fx_core::meta::{Right, Sid};
@@ -73,7 +73,7 @@ pub use properties::{
     TabKind, Tri,
 };
 pub use remote_paths::{entry_path, is_remote_path};
-pub use search::{SearchStatus, SearchView};
+pub use search::{EngineInfo, EngineUsed, SearchStatus, SearchView};
 pub use servers::{
     BannerInput, ConnectionBanner, Crumb, DisconnectImpact, Liveness, MachineChip,
     RemoteDeletePrompt, ServerAction, ServerEntry, ServerMenuContext, ServerMenuEntry, ServerRoot,

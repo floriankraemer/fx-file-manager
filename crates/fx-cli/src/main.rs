@@ -1,5 +1,6 @@
 //! `fx`: presentation layer over fx-core.
 
+mod engines;
 mod find;
 mod remote;
 
@@ -37,6 +38,8 @@ enum Cmd {
     Walk(WalkArgs),
     /// Search file names below a directory: substring, or glob when the pattern has `*` or `?`.
     Find(find::FindArgs),
+    /// List the search engines of this build and whether each can search a folder.
+    Engines(engines::EnginesArgs),
     /// Copy files and folders (like `cp -a`): `fx cp SRC... DIR` or `fx cp SRC NEW_NAME`.
     Cp(TransferArgs),
     /// Move files and folders: same-volume moves rename, others copy, flush, then delete.
@@ -212,6 +215,7 @@ fn main() -> ExitCode {
     let result = match &cli.cmd {
         Some(Cmd::Walk(args)) => run_walk(args),
         Some(Cmd::Find(args)) => find::run(args),
+        Some(Cmd::Engines(args)) => engines::run(args),
         Some(Cmd::Cp(args)) => run_transfer(args, Op::Copy),
         Some(Cmd::Mv(args)) => run_transfer(args, Op::Move),
         None => run_list(&cli.list),

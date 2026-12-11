@@ -472,8 +472,11 @@ Decide per file, or once for all remaining conflicts.
 
 ## Search
 
-Ctrl+F searches below the current folder, without an index.
-Results stream in while the walk runs.
+Ctrl+F searches below the current folder.
+Results stream in while the search runs.
+By default the app walks the folders itself, or asks an index that is already installed (Everything, Windows Search, Spotlight, plocate) when one covers the folder and is fresh.
+The status bar names the engine and the age of its index, and "Search live instead" repeats the query on the walk.
+See [Search engines](search-engines.md).
 
 ![Search results with highlighted matches](images/features/search.png)
 

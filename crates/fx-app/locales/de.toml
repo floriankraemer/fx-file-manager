@@ -609,6 +609,13 @@ search_glob_scope = "Platzhalter gelten für"
 search_glob_scope_note = "Gilt für Suchen mit * oder ?. Einfacher Text prüft immer den Namen."
 search_warn_root = "Vor Suche im Stammverzeichnis warnen"
 search_case_sensitive = "Groß-/Kleinschreibung bei der Suche beachten"
+search_use_indexes = "Suchmaschinen und Indizes verwenden"
+search_use_indexes_note = "Erlaubt installierten Indexern wie Everything, Spotlight oder plocate, Suchen zu beantworten. Ist die Option aus, durchsucht jede Suche die Ordner direkt und kein anderes Programm wird angefragt."
+search_engine = "Suchmaschine"
+search_engine_note = "Automatisch nutzt einen aktuellen Index, wenn er den Ordner abdeckt, und durchsucht sonst die Ordner direkt."
+search_engine_auto = "Automatisch"
+search_max_index_age = "Maximales Alter des Index (Minuten)"
+search_max_index_age_note = "Automatisch ignoriert einen älteren Index. Mindestens 1."
 
 [settings.cat]
 search = "Suche"
@@ -624,6 +631,7 @@ servers = "Server"
 [settings.group]
 icon_view = "Symbolansicht"
 search = "Suche"
+search_engines = "Suchdienste"
 interface = "Oberfläche"
 startup = "Start"
 files = "Dateien"
@@ -1099,6 +1107,30 @@ unreadable.other = "{n} Ordner nicht lesbar"
 unreadable_title = "Nicht lesbare Ordner"
 col_error = "Grund"
 unreadable_capped = "Die ersten {n} von {total} werden angezeigt."
+live_instead = "Stattdessen live suchen"
+live_forced = "Live gesucht"
+index_info = "{engine}, vor {age} aktualisiert"
+stale_dropped.one = "{n} veraltetes Ergebnis entfernt"
+stale_dropped.other = "{n} veraltete Ergebnisse entfernt"
+
+[search.engine]
+walk = "Live-Suche"
+everything = "Everything"
+spotlight = "Spotlight"
+plocate = "plocate"
+windows_search = "Windows-Suche"
+
+[search.engine_state]
+checking = "wird geprüft …"
+ready = "bereit"
+not_covered = "indiziert diesen Ordner nicht"
+unavailable = "nicht verfügbar"
+
+[search.fallback]
+unknown = "Die Suchmaschine „{engine}“ existiert nicht, live gesucht"
+not_covered = "{engine} indiziert diesen Ordner nicht, live gesucht"
+unavailable = "{engine} ist nicht verfügbar ({reason}), live gesucht"
+
 
 [search.scope]
 name = "Nur Dateiname"
@@ -1309,3 +1341,12 @@ partial = "{done} von {total} rückgängig gemacht für {label}. Erstes Problem:
 redo_partial = "{done} von {total} wiederholt für {label}. Erstes Problem: {error}"
 nothing_to_undo = "Nichts rückgängig zu machen"
 nothing_to_redo = "Nichts zu wiederholen"
+
+[index_age]
+under_minute = "weniger als einer Minute"
+minutes.one = "{n} Minute"
+minutes.other = "{n} Minuten"
+hours.one = "{n} Stunde"
+hours.other = "{n} Stunden"
+days.one = "{n} Tag"
+days.other = "{n} Tagen"

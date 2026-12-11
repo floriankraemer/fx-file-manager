@@ -1,34 +1,60 @@
-//! Use case: streamed recursive name search on top of the parallel walk.
+//! The live parallel walk as a search engine.
 
-mod query;
-
-use crate::list::ListError;
-use crate::listing::{Entry, EntryKind, Listing};
-use crate::walk::{WalkControl, WalkOptions, WalkVisitor, Walked, walk_cancellable};
-pub use query::{GlobScope, SearchOptions, SearchQuery};
+use crate::engine::{
+    Availability, Capabilities, SearchEngine, SearchError, SearchOutcome, SearchRequest,
+};
+use crate::hidden::{below_dot_dir, relative_prefix};
+use crate::query::SearchQuery;
+use crate::types::{Hit, SearchEvent, UnreadableFolder};
+use fx_core::{
+    Entry, ListError, Listing, WalkControl, WalkOptions, WalkVisitor, Walked, walk_cancellable,
+};
 use std::io;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Hit {
-    pub path: PathBuf,
-    pub kind: EntryKind,
-    /// The entry is hidden itself, or sits below a folder whose name starts with a dot.
-    pub hidden: bool,
+/// Walks the tree live; never needs an index, so it is always ready.
+pub struct WalkEngine;
+
+impl SearchEngine for WalkEngine {
+    fn id(&self) -> &'static str {
+        "walk"
+    }
+
+    fn name_key(&self) -> &'static str {
+        "search.engine.walk"
+    }
+
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            live: true,
+            relative_path_glob: true,
+        }
+    }
+
+    fn availability(&self, _root: &Path) -> Availability {
+        Availability::Ready { index_as_of: None }
+    }
+
+    fn search(
+        &self,
+        req: &SearchRequest<'_>,
+        sink: &(dyn Fn(SearchEvent) + Sync),
+    ) -> Result<SearchOutcome, SearchError> {
+        let control = &req.progress.control;
+        let walked = search(req.root, req.query, &WalkOptions::default(), control, sink)
+            .map_err(|err: ListError| SearchError::Failed(err.to_string()))?;
+        Ok(outcome(control, &walked))
+    }
 }
 
-/// A folder the search could not read, with the reason.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UnreadableFolder {
-    pub path: PathBuf,
-    pub error: String,
-}
-
-#[derive(Debug)]
-pub enum SearchEvent {
-    /// Matches of one directory; never empty.
-    Hits(Vec<Hit>),
-    Unreadable(UnreadableFolder),
+fn outcome(control: &WalkControl, walked: &Walked) -> SearchOutcome {
+    SearchOutcome {
+        scanned: control.dirs_read(),
+        unreadable: control.unreadable(),
+        index_as_of: None,
+        dropped_stale: 0,
+        on_network: walked.storage.is_networked(),
+    }
 }
 
 /// Streams matches and unreadable folders below `root` to `on_event`, from many threads.
@@ -134,22 +160,6 @@ fn relative_hits(query: &SearchQuery, batch: &mut Batch) {
     }
 }
 
-/// `dir` relative to `root` with a trailing `/`, or empty for the root itself.
-fn relative_prefix(root: &Path, dir: &Path) -> Vec<u8> {
-    let rel = dir.strip_prefix(root).unwrap_or(dir);
-    let mut bytes = rel.as_os_str().as_encoded_bytes().to_vec();
-    if cfg!(windows) {
-        bytes
-            .iter_mut()
-            .filter(|b| **b == b'\\')
-            .for_each(|b| *b = b'/');
-    }
-    if !bytes.is_empty() {
-        bytes.push(b'/');
-    }
-    bytes
-}
-
 /// Same path as `dir.join(name)` in a single allocation of the exact size.
 fn child_path(dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
     let mut path = PathBuf::with_capacity(dir.as_os_str().len() + 1 + name.len());
@@ -158,33 +168,9 @@ fn child_path(dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
     path
 }
 
-/// Some folder between `root` (exclusive) and `dir` starts with a dot.
-/// Hidden attributes of ancestors are not tracked; only the dot convention is.
-fn below_dot_dir(root: &Path, dir: &Path) -> bool {
-    dir.strip_prefix(root).is_ok_and(|rel| {
-        rel.components()
-            .any(|c| c.as_os_str().as_encoded_bytes().first() == Some(&b'.'))
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn dot_ancestors_are_found_below_the_root_only() {
-        let root = Path::new("/r/.cfg");
-        assert!(!below_dot_dir(root, root));
-        assert!(!below_dot_dir(root, &root.join("a")));
-        assert!(below_dot_dir(root, &root.join("a").join(".git").join("b")));
-    }
-
-    #[test]
-    fn relative_prefix_is_empty_at_root_and_slash_terminated_below() {
-        let root = Path::new("/r");
-        assert!(relative_prefix(root, root).is_empty());
-        assert_eq!(relative_prefix(root, &root.join("a").join("b")), b"a/b/");
-    }
 
     #[test]
     fn child_path_equals_join() {

@@ -661,6 +661,13 @@ search_glob_scope = "Шаблони застосовуються до"
 search_glob_scope_note = "Діє для запитів із * або ?. Звичайний текст завжди порівнюється з назвою."
 search_warn_root = "Попереджати перед пошуком від кореня файлової системи"
 search_case_sensitive = "Враховувати регістр під час пошуку"
+search_use_indexes = "Використовувати пошукові рушії та індекси"
+search_use_indexes_note = "Дозволяє встановленим індексаторам, як-от Everything, Spotlight або plocate, відповідати на пошукові запити. Якщо вимкнено, кожен пошук обходить теки, а інші програми не опитуються."
+search_engine = "Пошуковий рушій"
+search_engine_note = "Автоматично використовує свіжий індекс, якщо він охоплює теку, інакше обходить теки."
+search_engine_auto = "Автоматично"
+search_max_index_age = "Максимальний вік індексу (хвилини)"
+search_max_index_age_note = "Автоматичний режим ігнорує старіший індекс. Мінімум 1."
 
 [settings.cat]
 search = "Пошук"
@@ -676,6 +683,7 @@ servers = "Сервери"
 [settings.group]
 icon_view = "Вигляд «Значки»"
 search = "Пошук"
+search_engines = "Пошукові рушії"
 interface = "Інтерфейс"
 startup = "Запуск"
 files = "Файли"
@@ -1195,6 +1203,32 @@ unreadable.other = "{n} теки недоступні"
 unreadable_title = "Недоступні теки"
 col_error = "Причина"
 unreadable_capped = "Показано перші {n} із {total}."
+live_instead = "Шукати наживо"
+live_forced = "Пошук наживо"
+index_info = "{engine}, оновлено {age} тому"
+stale_dropped.one = "{n} застарілий результат вилучено"
+stale_dropped.few = "{n} застарілі результати вилучено"
+stale_dropped.many = "{n} застарілих результатів вилучено"
+stale_dropped.other = "{n} застарілого результату вилучено"
+
+[search.engine]
+walk = "Пошук наживо"
+everything = "Everything"
+spotlight = "Spotlight"
+plocate = "plocate"
+windows_search = "Windows Search"
+
+[search.engine_state]
+checking = "перевірка…"
+ready = "готовий"
+not_covered = "не індексує цю теку"
+unavailable = "недоступний"
+
+[search.fallback]
+unknown = "Пошукового рушія «{engine}» не існує, пошук наживо"
+not_covered = "{engine} не індексує цю теку, пошук наживо"
+unavailable = "{engine} недоступний ({reason}), пошук наживо"
+
 
 [search.scope]
 name = "Лише назва файлу"
@@ -1423,3 +1457,18 @@ partial = "Скасовано {done} з {total} для {label}. Перша пр�
 redo_partial = "Повторено {done} з {total} для {label}. Перша проблема: {error}"
 nothing_to_undo = "Нічого скасовувати"
 nothing_to_redo = "Нічого повторювати"
+
+[index_age]
+under_minute = "менше хвилини"
+minutes.one = "{n} хвилину"
+minutes.few = "{n} хвилини"
+minutes.many = "{n} хвилин"
+minutes.other = "{n} хвилини"
+hours.one = "{n} годину"
+hours.few = "{n} години"
+hours.many = "{n} годин"
+hours.other = "{n} години"
+days.one = "{n} день"
+days.few = "{n} дні"
+days.many = "{n} днів"
+days.other = "{n} дня"
