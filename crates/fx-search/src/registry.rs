@@ -53,11 +53,16 @@ pub struct EngineRegistry {
 
 impl Default for EngineRegistry {
     fn default() -> Self {
-        Self::new(Vec::new())
+        Self::default_engines()
     }
 }
 
 impl EngineRegistry {
+    /// The engines compiled for this OS, then the walk.
+    pub fn default_engines() -> Self {
+        Self::new(crate::engines::platform_engines())
+    }
+
     /// `external` are the non-walk engines, best first.
     pub fn new(external: Vec<Box<dyn SearchEngine>>) -> Self {
         Self {
