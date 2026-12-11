@@ -683,6 +683,7 @@ servers = "Сервери"
 [settings.group]
 icon_view = "Вигляд «Значки»"
 search = "Пошук"
+search_engines = "Пошукові рушії"
 interface = "Інтерфейс"
 startup = "Запуск"
 files = "Файли"

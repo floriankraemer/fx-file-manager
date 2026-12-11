@@ -631,6 +631,7 @@ servers = "Servidores"
 [settings.group]
 icon_view = "Vista de iconos"
 search = "Búsqueda"
+search_engines = "Motores de búsqueda"
 interface = "Interfaz"
 startup = "Inicio"
 files = "Archivos"

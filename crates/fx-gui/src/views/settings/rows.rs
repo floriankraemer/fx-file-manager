@@ -1,12 +1,13 @@
 //! The option registry: every option row of the form pages, and the controls they draw.
 
+use super::engine_rows::{engine_row, max_index_age_row, use_indexes_row};
 use super::{CHECK_INDENT, COMBO_WIDTH, Category, FIELD_WIDTH};
 use crate::theme;
 use eframe::egui::{self, RichText, Sense, TextEdit, Ui};
 use fx_app::{
-    ConflictChoice, DateFormat, Density, DragModifier, FolderOrder, GlobScopeChoice, Language,
-    ListColumn, MAX_FONT_SIZE, MAX_ICON_SIZE, MIN_FONT_SIZE, MIN_ICON_SIZE, MIN_RESULT_CAP,
-    PlaceGroup, ReopenFolder, Settings, TabTitle, ViewMode, open_with_system, t,
+    ConflictChoice, DateFormat, Density, DragModifier, EngineInfo, FolderOrder, GlobScopeChoice,
+    Language, ListColumn, MAX_FONT_SIZE, MAX_ICON_SIZE, MIN_FONT_SIZE, MIN_ICON_SIZE,
+    MIN_RESULT_CAP, PlaceGroup, ReopenFolder, Settings, TabTitle, ViewMode, open_with_system, t,
 };
 
 /// The worker override goes up to robocopy's `/MT` maximum.
@@ -22,6 +23,7 @@ const MAX_RESULT_CAP: usize = 100_000_000;
 pub struct Form<'a> {
     pub(super) draft: &'a mut Settings,
     pub(super) start_text: &'a mut String,
+    pub(super) engines: &'a [EngineInfo],
     pub(super) current_folder: String,
     /// Set by the button that opens the saved servers.
     pub(super) manage_servers: &'a mut bool,
@@ -497,6 +499,27 @@ pub(super) const ROWS: &[Row] = &[
         show: |ui, f, l| {
             ui.checkbox(&mut f.draft.search.warn_root, l);
         },
+    },
+    Row {
+        category: Category::Search,
+        group: "settings.group.search_engines",
+        label: "settings.search_use_indexes",
+        kind: Kind::Check,
+        show: |ui, f, l| use_indexes_row(ui, f, l),
+    },
+    Row {
+        category: Category::Search,
+        group: "settings.group.search_engines",
+        label: "settings.search_engine",
+        kind: Kind::Field,
+        show: |ui, f, _| engine_row(ui, f),
+    },
+    Row {
+        category: Category::Search,
+        group: "settings.group.search_engines",
+        label: "settings.search_max_index_age",
+        kind: Kind::Field,
+        show: |ui, f, _| max_index_age_row(ui, f),
     },
     Row {
         category: Category::Servers,

@@ -12,8 +12,29 @@ pub struct EngineInfo {
     pub id: &'static str,
     /// i18n key of the display name.
     pub name_key: &'static str,
+    /// Reads the disk now rather than answering from an index.
+    pub live: bool,
     /// `None` until a probe has answered.
     pub availability: Option<Availability>,
+}
+
+impl EngineInfo {
+    /// i18n key of what the last probe found; `None` while it is unknown.
+    pub fn state_key(&self) -> Option<&'static str> {
+        Some(match self.availability.as_ref()? {
+            Availability::Ready { .. } => "search.engine_state.ready",
+            Availability::NotCovered => "search.engine_state.not_covered",
+            Availability::Unavailable(_) => "search.engine_state.unavailable",
+        })
+    }
+
+    /// Why the engine cannot run, as the engine words it.
+    pub fn unavailable_reason(&self) -> Option<&str> {
+        match self.availability.as_ref()? {
+            Availability::Unavailable(reason) => Some(reason),
+            _ => None,
+        }
+    }
 }
 
 type Probed = Vec<(&'static str, Availability)>;
@@ -47,6 +68,7 @@ impl EngineProbe {
             .map(|engine| EngineInfo {
                 id: engine.id(),
                 name_key: engine.name_key(),
+                live: engine.capabilities().live,
                 availability: self.known.get(engine.id()).cloned(),
             })
             .collect()

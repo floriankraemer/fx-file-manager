@@ -632,6 +632,7 @@ servers = "Servers"
 [settings.group]
 icon_view = "Icons view"
 search = "Search"
+search_engines = "Search engines"
 interface = "Interface"
 startup = "Startup"
 files = "Files"

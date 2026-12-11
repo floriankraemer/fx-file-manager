@@ -605,6 +605,7 @@ servers = "服务器"
 [settings.group]
 icon_view = "图标视图"
 search = "搜索"
+search_engines = "搜索引擎"
 interface = "界面"
 startup = "启动"
 files = "文件"
