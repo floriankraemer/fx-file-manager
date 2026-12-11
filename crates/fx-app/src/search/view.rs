@@ -24,10 +24,24 @@ pub struct EngineUsed {
     pub id: &'static str,
     /// i18n key of the display name.
     pub name_key: &'static str,
+    /// Reads the disk now rather than answering from an index.
+    pub live: bool,
     /// When the index last caught up with the disk; `None` for live engines and indexes of unknown age.
     pub index_as_of: Option<SystemTime>,
     /// Set when the engine the user chose could not serve this folder and the walk answered instead.
     pub fallback: Option<FallbackReason>,
+}
+
+impl EngineUsed {
+    /// Display name, followed by the age of the index for engines that answer from one.
+    pub fn describe(&self, now: SystemTime) -> String {
+        let name = crate::t(self.name_key);
+        let Some(as_of) = self.index_as_of else {
+            return name.to_owned();
+        };
+        let age = crate::format_age_long(now.duration_since(as_of).unwrap_or_default());
+        crate::tr("search.index_info", &[("engine", name), ("age", &age)])
+    }
 }
 
 /// What a search worker reports back.

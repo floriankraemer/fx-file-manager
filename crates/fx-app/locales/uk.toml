@@ -1456,3 +1456,18 @@ partial = "Скасовано {done} з {total} для {label}. Перша пр�
 redo_partial = "Повторено {done} з {total} для {label}. Перша проблема: {error}"
 nothing_to_undo = "Нічого скасовувати"
 nothing_to_redo = "Нічого повторювати"
+
+[index_age]
+under_minute = "менше хвилини"
+minutes.one = "{n} хвилину"
+minutes.few = "{n} хвилини"
+minutes.many = "{n} хвилин"
+minutes.other = "{n} хвилини"
+hours.one = "{n} годину"
+hours.few = "{n} години"
+hours.many = "{n} годин"
+hours.other = "{n} години"
+days.one = "{n} день"
+days.few = "{n} дні"
+days.many = "{n} днів"
+days.other = "{n} дня"

@@ -1341,3 +1341,12 @@ partial = "Undid {done} of {total} for {label}. First problem: {error}"
 redo_partial = "Redid {done} of {total} for {label}. First problem: {error}"
 nothing_to_undo = "Nothing to undo"
 nothing_to_redo = "Nothing to redo"
+
+[index_age]
+under_minute = "less than a minute"
+minutes.one = "{n} minute"
+minutes.other = "{n} minutes"
+hours.one = "{n} hour"
+hours.other = "{n} hours"
+days.one = "{n} day"
+days.other = "{n} days"

@@ -1340,3 +1340,12 @@ partial = "{done} von {total} rückgängig gemacht für {label}. Erstes Problem:
 redo_partial = "{done} von {total} wiederholt für {label}. Erstes Problem: {error}"
 nothing_to_undo = "Nichts rückgängig zu machen"
 nothing_to_redo = "Nichts zu wiederholen"
+
+[index_age]
+under_minute = "weniger als einer Minute"
+minutes.one = "{n} Minute"
+minutes.other = "{n} Minuten"
+hours.one = "{n} Stunde"
+hours.other = "{n} Stunden"
+days.one = "{n} Tag"
+days.other = "{n} Tagen"

@@ -1340,3 +1340,12 @@ partial = "{done} sur {total} annulés pour {label}. Premier problème : {error}
 redo_partial = "{done} sur {total} rétablis pour {label}. Premier problème : {error}"
 nothing_to_undo = "Rien à annuler"
 nothing_to_redo = "Rien à rétablir"
+
+[index_age]
+under_minute = "moins d'une minute"
+minutes.one = "{n} minute"
+minutes.other = "{n} minutes"
+hours.one = "{n} heure"
+hours.other = "{n} heures"
+days.one = "{n} jour"
+days.other = "{n} jours"

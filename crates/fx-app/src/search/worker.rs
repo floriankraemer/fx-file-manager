@@ -94,6 +94,7 @@ fn run(registry: &EngineRegistry, request: &SearchRequest, send: impl Fn(SearchE
     send(SearchEvent::Engine(EngineUsed {
         id: engine.id(),
         name_key: engine.name_key(),
+        live: engine.capabilities().live,
         index_as_of: selection.index_as_of,
         fallback: selection.fallback,
     }));

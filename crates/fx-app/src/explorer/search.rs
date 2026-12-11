@@ -5,7 +5,7 @@ use super::open::OpenTarget;
 use crate::ops::NoticeKind;
 use crate::search::{EngineInfo, EngineProbe, SearchRequest, SearchRunner, SearchView};
 use crate::settings::Settings;
-use fx_search::{EngineRegistry, SearchOptions, SearchQuery};
+use fx_search::{EngineRegistry, FallbackReason, SearchOptions, SearchQuery};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -120,6 +120,31 @@ impl Explorer {
     /// Lists the compiled-in engines with what the last background probe found; see `refresh_engine_availability`.
     pub fn engine_infos(&self) -> Vec<EngineInfo> {
         self.engine_probe.infos()
+    }
+
+    /// The user-facing sentence for a search the walk answered in place of the engine the user chose.
+    pub fn fallback_text(&self, reason: &FallbackReason) -> String {
+        match reason {
+            FallbackReason::UnknownEngine(id) => {
+                crate::tr("search.fallback.unknown", &[("engine", id)])
+            }
+            FallbackReason::NotCovered { engine } => crate::tr(
+                "search.fallback.not_covered",
+                &[("engine", self.engine_name(engine))],
+            ),
+            FallbackReason::Unavailable { engine, reason } => crate::tr(
+                "search.fallback.unavailable",
+                &[("engine", self.engine_name(engine)), ("reason", reason)],
+            ),
+        }
+    }
+
+    fn engine_name(&self, id: &'static str) -> &'static str {
+        let infos = self.engine_infos();
+        infos
+            .iter()
+            .find(|info| info.id == id)
+            .map_or(id, |info| crate::t(info.name_key))
     }
 
     /// Asks every engine in the background whether it can search the active tab's folder;

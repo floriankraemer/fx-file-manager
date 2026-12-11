@@ -1340,3 +1340,12 @@ partial = "Se deshicieron {done} de {total} para {label}. Primer problema: {erro
 redo_partial = "Se rehicieron {done} de {total} para {label}. Primer problema: {error}"
 nothing_to_undo = "Nada que deshacer"
 nothing_to_redo = "Nada que rehacer"
+
+[index_age]
+under_minute = "menos de un minuto"
+minutes.one = "{n} minuto"
+minutes.other = "{n} minutos"
+hours.one = "{n} hora"
+hours.other = "{n} horas"
+days.one = "{n} día"
+days.other = "{n} días"

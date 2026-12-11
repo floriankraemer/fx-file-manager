@@ -1282,3 +1282,9 @@ partial = "{label}：已撤销{done}/{total}项。第一个问题：{error}"
 redo_partial = "{label}：已重做{done}/{total}项。第一个问题：{error}"
 nothing_to_undo = "没有可撤销的操作"
 nothing_to_redo = "没有可重做的操作"
+
+[index_age]
+under_minute = "不到一分钟"
+minutes.other = "{n} 分钟"
+hours.other = "{n} 小时"
+days.other = "{n} 天"
