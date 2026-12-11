@@ -73,7 +73,7 @@ pub use properties::{
     TabKind, Tri,
 };
 pub use remote_paths::{entry_path, is_remote_path};
-pub use search::{SearchStatus, SearchView};
+pub use search::{EngineInfo, EngineUsed, SearchStatus, SearchView};
 pub use servers::{
     BannerInput, ConnectionBanner, Crumb, DisconnectImpact, Liveness, MachineChip,
     RemoteDeletePrompt, ServerAction, ServerEntry, ServerMenuContext, ServerMenuEntry, ServerRoot,

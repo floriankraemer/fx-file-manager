@@ -65,7 +65,7 @@ use crate::free_space::FreeSpace;
 use crate::ops::{Notice, Outcome};
 use crate::places::Place;
 use crate::preview::Previewer;
-use crate::search::SearchRunner;
+use crate::search::{EngineProbe, SearchRunner};
 use crate::servers::ServerBook;
 use crate::settings::Settings;
 use crate::state::State;
@@ -148,6 +148,7 @@ pub struct Explorer {
     bookmark_tx: Sender<BookmarkChecked>,
     bookmark_rx: Receiver<BookmarkChecked>,
     searches: SearchRunner,
+    engine_probe: EngineProbe,
     /// The root notice was acknowledged; it is shown once per app session.
     root_notice_seen: bool,
     /// Bumped per background folder check; older answers are dropped.
@@ -270,6 +271,7 @@ impl Explorer {
         #[cfg(windows)]
         let (connected_tx, connected_rx) = mpsc::channel();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
+        let engines = Arc::new(fx_search::EngineRegistry::default_engines());
         Self {
             windows: vec![Window::new(0)],
             current: 0,
@@ -310,7 +312,8 @@ impl Explorer {
             bookmark_checking: HashSet::new(),
             bookmark_tx,
             bookmark_rx,
-            searches: SearchRunner::new(Arc::clone(&wake)),
+            searches: SearchRunner::new(Arc::clone(&wake), Arc::clone(&engines)),
+            engine_probe: EngineProbe::new(engines, Arc::clone(&wake)),
             root_notice_seen: false,
             open_generation: 0,
             open_tx,
@@ -349,6 +352,7 @@ impl Explorer {
         }
         changed |= self.apply_loads();
         changed |= self.apply_searches();
+        changed |= self.engine_probe.drain();
         changed |= self.apply_open_checks();
         changed |= self.apply_tab_checks();
         changed |= self.apply_places();

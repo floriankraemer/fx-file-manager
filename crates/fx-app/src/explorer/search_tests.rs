@@ -2,10 +2,14 @@ use super::tests::{settle, wait_for};
 use super::*;
 use crate::search::{SearchStatus, SearchView};
 use crate::settings::SearchSettings;
+use fx_search::testing::{Calls, FakeEngine};
+use fx_search::{Availability, EngineRegistry, FallbackReason};
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
+use std::time::SystemTime;
 
 fn wait_for_search(explorer: &mut Explorer) {
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -59,7 +63,8 @@ fn search_explorer(root: &Path, search: SearchSettings) -> Explorer {
         search,
         ..Settings::default()
     };
-    let mut explorer = Explorer::with_settings(root.to_path_buf(), settings, || {});
+    let mut explorer = Explorer::with_settings(root.to_path_buf(), settings, || {})
+        .with_engines(EngineRegistry::new(Vec::new()));
     explorer.settings_path = Some(root.join("cfg").join("settings.toml"));
     settle(&mut explorer);
     explorer
@@ -147,9 +152,9 @@ fn navigating_away_cancels_and_clears_the_search() {
     let dir = search_tree();
     let mut explorer = search_explorer(dir.path(), SearchSettings::default());
     explorer.start_search("alpha");
-    let control = explorer.search().unwrap().control();
+    let progress = explorer.search().unwrap().progress();
     explorer.navigate(dir.path().join("sub"));
-    assert!(control.is_cancelled());
+    assert!(progress.is_cancelled());
     assert!(explorer.search().is_none());
     settle(&mut explorer);
     thread::sleep(Duration::from_millis(50));
@@ -467,8 +472,96 @@ fn closing_a_tab_cancels_its_walk() {
     let dir = search_tree();
     let mut explorer = search_explorer(dir.path(), SearchSettings::default());
     explorer.start_search("alpha");
-    let control = explorer.search().unwrap().control();
+    let progress = explorer.search().unwrap().progress();
     explorer.new_tab(dir.path().join("sub"));
     explorer.close_tab(0);
-    assert!(control.is_cancelled());
+    assert!(progress.is_cancelled());
+}
+
+fn fake_explorer(root: &Path, search: SearchSettings, fake: FakeEngine) -> (Explorer, Arc<Calls>) {
+    let calls = Arc::clone(&fake.calls);
+    let explorer =
+        search_explorer(root, search).with_engines(EngineRegistry::new(vec![Box::new(fake)]));
+    (explorer, calls)
+}
+
+fn fresh() -> Availability {
+    Availability::Ready {
+        index_as_of: Some(SystemTime::now()),
+    }
+}
+
+#[test]
+fn indexes_off_walks_and_contacts_no_engine() {
+    let dir = search_tree();
+    let fake = FakeEngine::new("idx", fresh(), vec![dir.path().join("alpha.txt")]);
+    let settings = SearchSettings {
+        use_indexes: false,
+        engine: "idx".to_owned(),
+        ..SearchSettings::default()
+    };
+    let (mut explorer, calls) = fake_explorer(dir.path(), settings, fake);
+    explorer.start_search("beta");
+    wait_for_search(&mut explorer);
+    assert_eq!(explorer.search().unwrap().engine().unwrap().id, "walk");
+    assert_eq!(search_names(&explorer), ["beta.txt"]);
+    explorer.refresh_engine_availability();
+    assert_eq!(calls.total(), 0);
+}
+
+#[test]
+fn an_explicit_engine_that_cannot_serve_falls_back_with_a_reason() {
+    let dir = search_tree();
+    let fake = FakeEngine::new("idx", Availability::NotCovered, Vec::new());
+    let settings = SearchSettings {
+        engine: "idx".to_owned(),
+        ..SearchSettings::default()
+    };
+    let (mut explorer, calls) = fake_explorer(dir.path(), settings, fake);
+    explorer.start_search("beta");
+    wait_for_search(&mut explorer);
+    let engine = explorer.search().unwrap().engine().unwrap().clone();
+    assert_eq!(engine.id, "walk");
+    assert_eq!(
+        engine.fallback,
+        Some(FallbackReason::NotCovered { engine: "idx" })
+    );
+    assert_eq!(search_names(&explorer), ["beta.txt"]);
+    assert_eq!(calls.search.load(std::sync::atomic::Ordering::Relaxed), 0);
+}
+
+#[test]
+fn auto_uses_a_fresh_index_and_live_instead_walks() {
+    let dir = search_tree();
+    let fake = FakeEngine::new("idx", fresh(), vec![dir.path().join("alpha.txt")]);
+    let (mut explorer, _) = fake_explorer(dir.path(), SearchSettings::default(), fake);
+    explorer.start_search("alpha");
+    wait_for_search(&mut explorer);
+    let view = explorer.search().unwrap();
+    assert_eq!(view.engine().unwrap().id, "idx");
+    assert!(view.engine().unwrap().index_as_of.is_some());
+    assert_eq!(search_names(&explorer), ["alpha.txt"]);
+    explorer.search_live_instead();
+    wait_for_search(&mut explorer);
+    let view = explorer.search().unwrap();
+    assert!(view.is_live_forced());
+    assert_eq!(view.engine().unwrap().id, "walk");
+    assert_eq!(view.matches(), 2);
+}
+
+#[test]
+fn an_index_failing_after_hits_ends_failed_and_keeps_them() {
+    let dir = search_tree();
+    let paths = vec![
+        dir.path().join("alpha.txt"),
+        dir.path().join("sub/beta.txt"),
+    ];
+    let mut fake = FakeEngine::new("idx", fresh(), paths);
+    fake.fail_after = Some(1);
+    let (mut explorer, _) = fake_explorer(dir.path(), SearchSettings::default(), fake);
+    explorer.start_search("a");
+    wait_for_search(&mut explorer);
+    let view = explorer.search().unwrap();
+    assert!(matches!(view.status(), SearchStatus::Failed(_)));
+    assert_eq!(view.matches(), 1);
 }

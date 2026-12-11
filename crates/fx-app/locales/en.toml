@@ -610,6 +610,13 @@ search_glob_scope = "Wildcards match"
 search_glob_scope_note = "Applies to queries with * or ?. Plain text always matches the name."
 search_warn_root = "Warn before searching from a filesystem root"
 search_case_sensitive = "Match case in searches"
+search_use_indexes = "Use search engines and indexes"
+search_use_indexes_note = "Lets installed indexers such as Everything, Spotlight or plocate answer searches. When off, every search walks the folders and no other program is contacted."
+search_engine = "Search engine"
+search_engine_note = "Automatic uses a fresh index when one covers the folder and walks the folders otherwise."
+search_engine_auto = "Automatic"
+search_max_index_age = "Maximum index age (minutes)"
+search_max_index_age_note = "Automatic ignores an index that is older. Minimum 1."
 
 [settings.cat]
 search = "Search"
@@ -1100,6 +1107,30 @@ unreadable.other = "{n} folders unreadable"
 unreadable_title = "Unreadable folders"
 col_error = "Reason"
 unreadable_capped = "Showing the first {n} of {total}."
+live_instead = "Search live instead"
+live_forced = "Searched live"
+index_info = "{engine}, updated {age} ago"
+stale_dropped.one = "{n} outdated result removed"
+stale_dropped.other = "{n} outdated results removed"
+
+[search.engine]
+walk = "Live search"
+everything = "Everything"
+spotlight = "Spotlight"
+plocate = "plocate"
+windows_search = "Windows Search"
+
+[search.engine_state]
+checking = "checking…"
+ready = "ready"
+not_covered = "does not index this folder"
+unavailable = "not available"
+
+[search.fallback]
+unknown = "The search engine “{engine}” does not exist, searched live"
+not_covered = "{engine} does not index this folder, searched live"
+unavailable = "{engine} is not available ({reason}), searched live"
+
 
 [search.scope]
 name = "File name only"

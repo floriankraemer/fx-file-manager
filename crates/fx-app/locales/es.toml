@@ -609,6 +609,13 @@ search_glob_scope = "Los comodines se aplican a"
 search_glob_scope_note = "Vale para búsquedas con * o ?. El texto simple siempre se compara con el nombre."
 search_warn_root = "Avisar antes de buscar desde la raíz del sistema de archivos"
 search_case_sensitive = "Distinguir mayúsculas y minúsculas al buscar"
+search_use_indexes = "Usar motores de búsqueda e índices"
+search_use_indexes_note = "Permite que indexadores instalados como Everything, Spotlight o plocate respondan a las búsquedas. Si está desactivado, cada búsqueda recorre las carpetas y no se consulta ningún otro programa."
+search_engine = "Motor de búsqueda"
+search_engine_note = "Automático usa un índice reciente cuando cubre la carpeta y, si no, recorre las carpetas."
+search_engine_auto = "Automático"
+search_max_index_age = "Antigüedad máxima del índice (minutos)"
+search_max_index_age_note = "Automático ignora un índice más antiguo. Mínimo 1."
 
 [settings.cat]
 search = "Búsqueda"
@@ -1099,6 +1106,30 @@ unreadable.other = "{n} carpetas ilegibles"
 unreadable_title = "Carpetas ilegibles"
 col_error = "Motivo"
 unreadable_capped = "Se muestran las primeras {n} de {total}."
+live_instead = "Buscar en directo"
+live_forced = "Búsqueda en directo"
+index_info = "{engine}, actualizado hace {age}"
+stale_dropped.one = "{n} resultado obsoleto eliminado"
+stale_dropped.other = "{n} resultados obsoletos eliminados"
+
+[search.engine]
+walk = "Búsqueda en directo"
+everything = "Everything"
+spotlight = "Spotlight"
+plocate = "plocate"
+windows_search = "Windows Search"
+
+[search.engine_state]
+checking = "comprobando…"
+ready = "listo"
+not_covered = "no indexa esta carpeta"
+unavailable = "no disponible"
+
+[search.fallback]
+unknown = "El motor de búsqueda «{engine}» no existe, se buscó en directo"
+not_covered = "{engine} no indexa esta carpeta, se buscó en directo"
+unavailable = "{engine} no está disponible ({reason}), se buscó en directo"
+
 
 [search.scope]
 name = "Solo el nombre del archivo"

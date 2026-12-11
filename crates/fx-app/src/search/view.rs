@@ -1,11 +1,10 @@
 //! State of one tab's recursive search: streamed hits, progress and how the run ended.
 
-use fx_core::{StorageKind, WalkControl};
-use fx_search::{Hit, SearchQuery, UnreadableFolder};
+use fx_search::{FallbackReason, Hit, SearchProgress, SearchQuery, UnreadableFolder};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SearchStatus {
@@ -19,12 +18,25 @@ pub enum SearchStatus {
     Failed(String),
 }
 
+/// The engine that answers a search, known once the worker has picked it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EngineUsed {
+    pub id: &'static str,
+    /// i18n key of the display name.
+    pub name_key: &'static str,
+    /// When the index last caught up with the disk; `None` for live engines and indexes of unknown age.
+    pub index_as_of: Option<SystemTime>,
+    /// Set when the engine the user chose could not serve this folder and the walk answered instead.
+    pub fallback: Option<FallbackReason>,
+}
+
 /// What a search worker reports back.
 pub(crate) enum SearchEvent {
+    Engine(EngineUsed),
     Hits(Vec<Hit>),
     Unreadable(UnreadableFolder),
-    /// Always the last event of a search.
-    Done(SearchStatus),
+    /// Always the last event of a search; carries the hits the engine dropped because they no longer exist.
+    Done(SearchStatus, u64),
 }
 
 /// Unreadable folders kept for listing; the count itself stays exact.
@@ -40,8 +52,11 @@ pub struct SearchView {
     status: SearchStatus,
     started: Instant,
     elapsed: Option<Duration>,
-    control: Arc<WalkControl>,
+    progress: Arc<SearchProgress>,
     selected: Option<usize>,
+    engine: Option<EngineUsed>,
+    dropped_stale: u64,
+    live_forced: bool,
 }
 
 impl SearchView {
@@ -55,13 +70,37 @@ impl SearchView {
             status: SearchStatus::Running,
             started: Instant::now(),
             elapsed: None,
-            control: Arc::default(),
+            progress: Arc::default(),
             selected: None,
+            engine: None,
+            dropped_stale: 0,
+            live_forced: false,
         }
     }
 
-    pub(crate) fn control(&self) -> Arc<WalkControl> {
-        Arc::clone(&self.control)
+    /// Marks a search the user re-ran on the live walk against their engine settings.
+    pub(crate) fn forced_live(mut self) -> Self {
+        self.live_forced = true;
+        self
+    }
+
+    pub(crate) fn progress(&self) -> Arc<SearchProgress> {
+        Arc::clone(&self.progress)
+    }
+
+    /// The engine that answers; `None` until the worker has picked it.
+    pub fn engine(&self) -> Option<&EngineUsed> {
+        self.engine.as_ref()
+    }
+
+    /// Index hits that were dropped because the file is gone; known once the search has ended.
+    pub fn dropped_stale(&self) -> u64 {
+        self.dropped_stale
+    }
+
+    /// The user asked to search live instead of through the index.
+    pub fn is_live_forced(&self) -> bool {
+        self.live_forced
     }
 
     pub fn root(&self) -> &Path {
@@ -84,9 +123,7 @@ impl SearchView {
 
     /// The walk found the searched folder on a network share; false until it has detected the storage.
     pub fn on_network(&self) -> bool {
-        self.control
-            .storage()
-            .is_some_and(StorageKind::is_networked)
+        self.progress.on_network()
     }
 
     /// Matches in arrival order, unsorted.
@@ -143,12 +180,12 @@ impl SearchView {
 
     /// Folders walked: live while running, exact once the walk has ended, also when it was stopped.
     pub fn dirs_walked(&self) -> u64 {
-        self.control.dirs_read()
+        self.progress.scanned()
     }
 
     /// Number of folders that could not be read.
     pub fn unreadable(&self) -> u64 {
-        self.control.unreadable()
+        self.progress.unreadable()
     }
 
     /// The first unreadable folders, at most 1,000; `unreadable()` counts them all.
@@ -163,16 +200,23 @@ impl SearchView {
 
     /// Stops the walk and keeps the hits. No-op once the search has ended.
     pub(crate) fn cancel(&mut self) {
-        self.control.cancel();
+        self.progress.cancel();
         self.end(SearchStatus::Stopped);
     }
 
     /// Returns true if the view changed.
     pub(crate) fn apply(&mut self, event: SearchEvent) -> bool {
         match event {
+            SearchEvent::Engine(engine) => {
+                self.engine = Some(engine);
+                true
+            }
             SearchEvent::Hits(hits) => self.append(hits),
             SearchEvent::Unreadable(folder) => self.add_unreadable(folder),
-            SearchEvent::Done(status) => self.end(status),
+            SearchEvent::Done(status, dropped) => {
+                self.dropped_stale = dropped;
+                self.end(status)
+            }
         }
     }
 
@@ -205,6 +249,6 @@ impl SearchView {
 
 impl Drop for SearchView {
     fn drop(&mut self) {
-        self.control.cancel();
+        self.progress.cancel();
     }
 }

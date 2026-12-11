@@ -609,6 +609,13 @@ search_glob_scope = "Les jokers portent sur"
 search_glob_scope_note = "S’applique aux requêtes avec * ou ?. Un texte simple porte toujours sur le nom."
 search_warn_root = "Avertir avant de chercher depuis la racine du système de fichiers"
 search_case_sensitive = "Respecter la casse dans les recherches"
+search_use_indexes = "Utiliser les moteurs de recherche et les index"
+search_use_indexes_note = "Permet aux indexeurs installés comme Everything, Spotlight ou plocate de répondre aux recherches. Désactivé, chaque recherche parcourt les dossiers et aucun autre programme n'est sollicité."
+search_engine = "Moteur de recherche"
+search_engine_note = "Automatique utilise un index récent lorsqu'il couvre le dossier, sinon parcourt les dossiers."
+search_engine_auto = "Automatique"
+search_max_index_age = "Âge maximal de l'index (minutes)"
+search_max_index_age_note = "Automatique ignore un index plus ancien. Minimum 1."
 
 [settings.cat]
 search = "Recherche"
@@ -1099,6 +1106,30 @@ unreadable.other = "{n} dossiers illisibles"
 unreadable_title = "Dossiers illisibles"
 col_error = "Motif"
 unreadable_capped = "Affichage des {n} premiers sur {total}."
+live_instead = "Rechercher en direct"
+live_forced = "Recherche en direct"
+index_info = "{engine}, mis à jour il y a {age}"
+stale_dropped.one = "{n} résultat obsolète retiré"
+stale_dropped.other = "{n} résultats obsolètes retirés"
+
+[search.engine]
+walk = "Recherche en direct"
+everything = "Everything"
+spotlight = "Spotlight"
+plocate = "plocate"
+windows_search = "Windows Search"
+
+[search.engine_state]
+checking = "vérification…"
+ready = "prêt"
+not_covered = "n'indexe pas ce dossier"
+unavailable = "indisponible"
+
+[search.fallback]
+unknown = "Le moteur de recherche « {engine} » n'existe pas, recherche en direct"
+not_covered = "{engine} n'indexe pas ce dossier, recherche en direct"
+unavailable = "{engine} est indisponible ({reason}), recherche en direct"
+
 
 [search.scope]
 name = "Nom du fichier uniquement"
