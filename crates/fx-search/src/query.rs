@@ -51,6 +51,18 @@ impl SearchQuery {
         matches!(self.pattern, Pattern::Glob(_))
     }
 
+    /// The query text, lowercased unless the query is case sensitive; for engines that
+    /// pre-filter natively before `matches` decides.
+    pub fn pattern_bytes(&self) -> &[u8] {
+        match &self.pattern {
+            Pattern::Substring(bytes) | Pattern::Glob(bytes) => bytes,
+        }
+    }
+
+    pub fn options(&self) -> SearchOptions {
+        self.options
+    }
+
     /// Byte range of the first substring match in `name`, for highlighting; always on character
     /// boundaries. `None` for globs, the empty query and names that do not match.
     pub fn match_range(&self, name: &str) -> Option<Range<usize>> {

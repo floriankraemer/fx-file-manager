@@ -18,6 +18,7 @@ pub struct HitFilter<'a> {
     sink: &'a (dyn Fn(SearchEvent) + Sync),
     batch: Vec<Hit>,
     dropped_stale: u64,
+    accepted: usize,
 }
 
 impl<'a> HitFilter<'a> {
@@ -32,6 +33,7 @@ impl<'a> HitFilter<'a> {
             sink,
             batch: Vec::new(),
             dropped_stale: 0,
+            accepted: 0,
         }
     }
 
@@ -47,6 +49,7 @@ impl<'a> HitFilter<'a> {
             self.dropped_stale += 1;
             return;
         };
+        self.accepted += 1;
         self.batch.push(Hit {
             path: path.to_path_buf(),
             kind: kind_of(meta.file_type()),
@@ -55,6 +58,11 @@ impl<'a> HitFilter<'a> {
         if self.batch.len() >= BATCH_SIZE {
             self.flush();
         }
+    }
+
+    /// Hits accepted so far, for engines that stop at `SearchRequest::limit`.
+    pub fn accepted(&self) -> usize {
+        self.accepted
     }
 
     fn flush(&mut self) {
