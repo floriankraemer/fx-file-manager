@@ -5,6 +5,7 @@
 mod engine_rows;
 mod keyboard;
 mod layout;
+mod note;
 mod rows;
 
 use super::CONTENT_PADDING;

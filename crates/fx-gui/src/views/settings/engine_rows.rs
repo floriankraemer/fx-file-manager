@@ -1,29 +1,29 @@
 //! The search engine options: whether indexes may answer, which engine, and how old an index may be.
 
-use super::rows::{Form, note};
+use super::note::note;
 use super::{CHECK_INDENT, COMBO_WIDTH};
 use eframe::egui::{self, Ui};
-use fx_app::{EngineInfo, t};
+use fx_app::{EngineInfo, SearchSettings, t};
 
 /// Upper bound of the index age field: 30 days.
 const MAX_INDEX_AGE_MINUTES: u64 = 43_200;
 const AUTO: &str = "auto";
 
-pub(super) fn use_indexes_row(ui: &mut Ui, f: &mut Form, label: &str) {
-    ui.checkbox(&mut f.draft.search.use_indexes, label);
+pub(super) fn use_indexes_row(ui: &mut Ui, search: &mut SearchSettings, label: &str) {
+    ui.checkbox(&mut search.use_indexes, label);
     note(ui, t("settings.search_use_indexes_note"), CHECK_INDENT);
 }
 
-pub(super) fn engine_row(ui: &mut Ui, f: &mut Form) {
-    ui.add_enabled_ui(f.draft.search.use_indexes, |ui| {
-        engine_combo(ui, &mut f.draft.search.engine, f.engines);
+pub(super) fn engine_row(ui: &mut Ui, search: &mut SearchSettings, engines: &[EngineInfo]) {
+    ui.add_enabled_ui(search.use_indexes, |ui| {
+        engine_combo(ui, &mut search.engine, engines);
         note(ui, t("settings.search_engine_note"), 0.0);
     });
 }
 
-pub(super) fn max_index_age_row(ui: &mut Ui, f: &mut Form) {
-    ui.add_enabled_ui(f.draft.search.use_indexes, |ui| {
-        let age = &mut f.draft.search.max_index_age;
+pub(super) fn max_index_age_row(ui: &mut Ui, search: &mut SearchSettings) {
+    ui.add_enabled_ui(search.use_indexes, |ui| {
+        let age = &mut search.max_index_age;
         ui.add(egui::DragValue::new(age).range(1..=MAX_INDEX_AGE_MINUTES));
         note(ui, t("settings.search_max_index_age_note"), 0.0);
     });
