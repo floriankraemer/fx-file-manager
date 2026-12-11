@@ -1,15 +1,17 @@
-//! `fx find`: streams matches to stdout as the walk finds them, unreadable folders to stderr.
+//! `fx find`: streams matches to stdout as the chosen engine finds them, unreadable folders to stderr.
 
+use crate::engines::age_text;
 use crate::{BackendArg, StorageArg, fmt_duration, fmt_env, os_bytes, plural};
-use fx_core::{WalkControl, WalkOptions, Walked};
+use fx_core::WalkOptions;
 use fx_search::{
-    GlobScope, Hit, SearchEvent, SearchOptions, SearchQuery, UnreadableFolder, search,
+    EngineRegistry, FallbackReason, GlobScope, Hit, SearchConfig, SearchEvent, SearchOptions,
+    SearchProgress, SearchQuery, SearchRequest, Selection, UnreadableFolder, search,
 };
 use std::io::{self, BufWriter, Stdout, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 #[derive(clap::Args)]
 pub(crate) struct FindArgs {
@@ -28,6 +30,9 @@ pub(crate) struct FindArgs {
     /// Override storage detection.
     #[arg(long, value_enum)]
     storage: Option<StorageArg>,
+    /// `auto` uses a fresh index when one covers the folder; otherwise an engine id from `fx engines`.
+    #[arg(long, default_value = "auto")]
+    engine: String,
     /// Suppress match output and unreadable-folder lines, only the summary.
     #[arg(long)]
     quiet: bool,
@@ -56,22 +61,58 @@ impl FindArgs {
 pub(crate) fn run(args: &FindArgs) -> Result<(), Box<dyn std::error::Error>> {
     crate::remote::reject("find", &[args.path.as_path()])?;
     let query = SearchQuery::new(&args.pattern, args.search_options());
-    let control = WalkControl::default();
+    let registry = EngineRegistry::default_engines();
+    let config = SearchConfig {
+        engine: args.engine.clone(),
+        ..SearchConfig::default()
+    };
+    let selection = registry.pick(&args.path, &config);
+    let progress = SearchProgress::default();
     let sink = Sink::new(args.quiet, Instant::now());
 
     let start = Instant::now();
-    let walked = search(
-        &args.path,
-        &query,
-        &args.walk_options(),
-        &control,
-        |event| sink.on_event(event),
-    )?;
+    let environment = run_engine(args, &selection, &query, &progress, &sink)?;
     let elapsed = start.elapsed();
 
     sink.finish()?;
-    print_summary(&sink, &control, &walked, elapsed);
+    print_summary(&sink, &progress, &selection, &environment, elapsed);
     Ok(())
+}
+
+/// The live walk keeps the `--backend` and `--storage` overrides and reports the storage it found;
+/// an index engine has neither. Returns the environment note for the summary.
+fn run_engine(
+    args: &FindArgs,
+    selection: &Selection<'_>,
+    query: &SearchQuery,
+    progress: &SearchProgress,
+    sink: &Sink,
+) -> Result<String, Box<dyn std::error::Error>> {
+    if selection.engine.capabilities().live {
+        let walked = search(
+            &args.path,
+            query,
+            &args.walk_options(),
+            &progress.control,
+            |event| sink.on_event(event),
+        )?;
+        return Ok(fmt_env(walked.storage, &walked.strategy));
+    }
+    let request = SearchRequest {
+        root: &args.path,
+        query,
+        limit: usize::MAX,
+        progress,
+    };
+    let outcome = selection
+        .engine
+        .search(&request, &|event| sink.on_event(event))?;
+    let stale = plural(
+        outcome.dropped_stale,
+        "outdated result removed",
+        "outdated results removed",
+    );
+    Ok(format!("index, {stale}"))
 }
 
 /// Receives events from many threads; keeps output lines whole and the first write error.
@@ -165,16 +206,47 @@ fn hit_block(hits: &[Hit]) -> Vec<u8> {
     block
 }
 
-fn print_summary(sink: &Sink, control: &WalkControl, walked: &Walked, elapsed: Duration) {
+fn print_summary(
+    sink: &Sink,
+    progress: &SearchProgress,
+    selection: &Selection<'_>,
+    environment: &str,
+    elapsed: Duration,
+) {
     eprintln!(
-        "{} · {} walked{} · {} · total {} · {}",
+        "{} · {} scanned{} · {} · total {} · {} · {}",
         plural(sink.matches(), "match", "matches"),
-        plural(control.dirs_read(), "dir", "dirs"),
-        unreadable_note(control.unreadable()),
+        plural(progress.scanned(), "dir", "dirs"),
+        unreadable_note(progress.unreadable()),
         first_result_note(sink.first_result()),
         fmt_duration(elapsed),
-        fmt_env(walked.storage, &walked.strategy),
+        environment,
+        engine_note(selection, SystemTime::now()),
     );
+}
+
+/// `engine everything (updated 2 minutes ago)`, plus why the walk answered when the chosen engine could not.
+fn engine_note(selection: &Selection<'_>, now: SystemTime) -> String {
+    let mut note = format!("engine {}", selection.engine.id());
+    if let Some(as_of) = selection.index_as_of {
+        note.push_str(&format!(" ({})", age_text(as_of, now)));
+    }
+    if let Some(reason) = &selection.fallback {
+        note.push_str(&format!(", {}", fallback_text(reason)));
+    }
+    note
+}
+
+fn fallback_text(reason: &FallbackReason) -> String {
+    match reason {
+        FallbackReason::UnknownEngine(id) => format!("no engine named {id}, searched live"),
+        FallbackReason::NotCovered { engine } => {
+            format!("{engine} does not index this folder, searched live")
+        }
+        FallbackReason::Unavailable { engine, reason } => {
+            format!("{engine} is unavailable ({reason}), searched live")
+        }
+    }
 }
 
 fn unreadable_note(count: u64) -> String {
