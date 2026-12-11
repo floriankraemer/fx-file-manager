@@ -261,13 +261,11 @@ impl Explorer {
     ) -> Self {
         let (tx, rx) = mpsc::channel();
         let ((job_tx, job_rx), (error_tx, error_rx)) = (mpsc::channel(), mpsc::channel());
-        let (tree_tx, tree_rx) = mpsc::channel();
+        let ((tree_tx, tree_rx), (portable_tx, portable_rx)) = (mpsc::channel(), mpsc::channel());
         let ((preload_tx, preload_rx), (stat_tx, stat_rx)) = (mpsc::channel(), mpsc::channel());
-        let (bookmark_tx, bookmark_rx) = mpsc::channel();
-        let (open_tx, open_rx) = mpsc::channel();
+        let ((bookmark_tx, bookmark_rx), (open_tx, open_rx)) = (mpsc::channel(), mpsc::channel());
         let (tab_check_tx, tab_check_rx) = mpsc::channel();
         let (places_tx, places_rx) = mpsc::channel();
-        let (portable_tx, portable_rx) = mpsc::channel();
         #[cfg(windows)]
         let (connected_tx, connected_rx) = mpsc::channel();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
