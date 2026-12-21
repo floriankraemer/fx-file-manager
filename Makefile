@@ -84,9 +84,14 @@ coverage:
 		--ignore-filename-regex '$(COVERAGE_IGNORE)'
 	rm -rf target/llvm-cov-target
 
-## Same measurement as coverage, written to lcov.info for CI uploads, without the threshold
+## lcov.info for CI uploads, without the threshold; also counts the server contract tests (needs Docker)
 coverage-lcov:
-	$(CARGO) llvm-cov --workspace --lcov --output-path lcov.info \
+	$(CARGO) llvm-cov clean --workspace
+	$(CARGO) llvm-cov --no-report --workspace
+# The log stays out of the output so the test badge does not count these tests twice.
+	FX_TEST_CARGO="$(CARGO) llvm-cov --no-report" ./docker/remote/test.sh > target/contract-tests.log 2>&1 \
+		|| { cat target/contract-tests.log; exit 1; }
+	$(CARGO) llvm-cov report --lcov --output-path lcov.info \
 		--ignore-filename-regex '$(COVERAGE_IGNORE)'
 	rm -rf target/llvm-cov-target
 
