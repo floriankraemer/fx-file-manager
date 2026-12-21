@@ -147,3 +147,60 @@ impl StatCheck {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::explorer::tests::settle;
+
+    fn explorer() -> (tempfile::TempDir, Explorer) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});
+        settle(&mut explorer);
+        (dir, explorer)
+    }
+
+    fn report(explorer: &mut Explorer, generation: u64, stale: bool) {
+        let checked = StatChecked {
+            window: explorer.windows[0].id,
+            tab_id: explorer.active().id(),
+            generation,
+            stale,
+        };
+        explorer.stat_tx.send(checked).unwrap();
+        explorer.apply_stat_checks();
+    }
+
+    fn listed_at(explorer: &Explorer) -> SystemTime {
+        match explorer.active().state() {
+            LoadState::Loaded(view) => view.listed_at,
+            _ => panic!("the folder is not listed"),
+        }
+    }
+
+    #[test]
+    fn a_stale_folder_is_listed_again() {
+        let (_dir, mut explorer) = explorer();
+        let (generation, before) = (explorer.active().generation(), listed_at(&explorer));
+        report(&mut explorer, generation, true);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while listed_at(&explorer) == before {
+            assert!(Instant::now() < deadline, "no new listing arrived");
+            thread::sleep(Duration::from_millis(10));
+            explorer.poll();
+        }
+    }
+
+    #[test]
+    fn an_answer_for_an_older_listing_changes_nothing() {
+        let (_dir, mut explorer) = explorer();
+        let generation = explorer.active().generation();
+        let running = Some((explorer.active().id(), generation));
+        explorer.windows[0].stat_in_flight = running;
+        report(&mut explorer, generation - 1, true);
+        assert_eq!(explorer.active().generation(), generation);
+        assert_eq!(explorer.windows[0].stat_in_flight, running);
+        report(&mut explorer, generation, false);
+        assert_eq!(explorer.windows[0].stat_in_flight, None);
+    }
+}

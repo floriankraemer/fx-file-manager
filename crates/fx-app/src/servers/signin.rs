@@ -100,3 +100,30 @@ fn revoke(profile: &ServerProfile) -> Result<(), String> {
     };
     revoke_sign_in(token).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::servers::fixtures::profile;
+    use fx_remote::ServerConfig;
+
+    fn drive() -> ServerProfile {
+        profile(
+            "fx-test-no-such-account",
+            ServerConfig::GoogleDrive {
+                account_email: String::new(),
+                client_id: "client".to_owned(),
+            },
+        )
+    }
+
+    #[test]
+    fn a_typed_client_secret_wins_over_the_stored_one() {
+        assert_eq!(client_secret(&drive(), "typed"), Ok("typed".to_owned()));
+    }
+
+    #[test]
+    fn without_any_client_secret_sign_in_stops_before_the_browser() {
+        assert!(run(&drive(), "").is_err());
+    }
+}
