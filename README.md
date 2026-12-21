@@ -2,6 +2,17 @@
 
 # fx File Manager
 
+[![CI](https://github.com/floriankraemer/fx-file-manager/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/floriankraemer/fx-file-manager/actions/workflows/test.yml)
+[![Tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/floriankraemer/fx-file-manager/badges/tests.json)](https://github.com/floriankraemer/fx-file-manager/actions/workflows/quality.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/floriankraemer/fx-file-manager/badges/coverage.json)](https://github.com/floriankraemer/fx-file-manager/actions/workflows/quality.yml)
+[![codecov](https://codecov.io/gh/floriankraemer/fx-file-manager/graph/badge.svg)](https://codecov.io/gh/floriankraemer/fx-file-manager)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=floriankraemer_fx-file-manager&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=floriankraemer_fx-file-manager)
+[![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=floriankraemer_fx-file-manager&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=floriankraemer_fx-file-manager)
+[![Reliability](https://sonarcloud.io/api/project_badges/measure?project=floriankraemer_fx-file-manager&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=floriankraemer_fx-file-manager)
+[![Security](https://sonarcloud.io/api/project_badges/measure?project=floriankraemer_fx-file-manager&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=floriankraemer_fx-file-manager)
+[![CodeQL](https://github.com/floriankraemer/fx-file-manager/actions/workflows/codeql.yml/badge.svg?branch=master)](https://github.com/floriankraemer/fx-file-manager/actions/workflows/codeql.yml)
+[![License](https://img.shields.io/github/license/floriankraemer/fx-file-manager)](LICENSE)
+
 A performance optimized cross platform file manager written in Rust.
 It searches file names recursively with results that stream in while the walk runs, and needs no index.
 It renames many files at once with a rule chain, tokens from file dates, EXIF and ID3 tags, and a live preview.
