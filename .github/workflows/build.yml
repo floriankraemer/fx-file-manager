@@ -45,9 +45,11 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Stamp version
-        run: perl -pi -e 's/^version = ".*"/version = "$ENV{VERSION}"/ and $done = 1 unless $done' Cargo.toml
+        run: |
+          perl -pi -e 's/^version = ".*"/version = "$ENV{VERSION}"/ and $done = 1 unless $done' Cargo.toml
+          cargo update --workspace
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build binaries
         run: |
@@ -111,7 +113,7 @@ jobs:
           cp assets/linux/fx.desktop "$appdir/fx.desktop"
           cp assets/icon.png "$appdir/fx.png"
 
-          curl -fsSL -o appimagetool \
+          curl --proto '=https' --tlsv1.2 -fsSL -o appimagetool \
             https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
           echo "b90f4a8b18967545fda78a445b27680a1642f1ef9488ced28b65398f2be7add2  appimagetool" | sha256sum -c -
           chmod +x appimagetool
@@ -140,9 +142,11 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Stamp version
-        run: perl -pi -e 's/^version = ".*"/version = "$ENV{VERSION}"/ and $done = 1 unless $done' Cargo.toml
+        run: |
+          perl -pi -e 's/^version = ".*"/version = "$ENV{VERSION}"/ and $done = 1 unless $done' Cargo.toml
+          cargo update --workspace
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build binaries
         run: |
@@ -204,10 +208,12 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Stamp version
-        run: perl -pi -e 's/^version = ".*"/version = "$ENV{VERSION}"/ and $done = 1 unless $done' Cargo.toml
+        run: |
+          perl -pi -e 's/^version = ".*"/version = "$ENV{VERSION}"/ and $done = 1 unless $done' Cargo.toml
+          cargo update --workspace
 
       - name: Build
-        run: cargo build --release --workspace
+        run: cargo build --release --locked --workspace
 
       - name: Smoke test
         run: |

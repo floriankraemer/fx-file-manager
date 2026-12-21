@@ -15,7 +15,7 @@ DOCKERFILE := docker/Dockerfile
 LINUX_IMAGE := fx-linux-builder
 
 # Named volumes so the crate registry and the sccache store survive `--rm`.
-# The image chmods both mountpoints 0777, so any uid can write them.
+# Both mountpoints belong to the image's cache group (gid 2000), which DOCKER_USER joins.
 DOCKER_MOUNTS = -v "$(CURDIR)":/workspace -w /workspace \
 	-v fx-cargo-registry:/usr/local/cargo/registry \
 	-v fx-sccache:/sccache
@@ -23,7 +23,7 @@ DOCKER_MOUNTS = -v "$(CURDIR)":/workspace -w /workspace \
 # Run as the developer who owns the checkout, not root: `/workspace` is a bind
 # mount, and a root container would leave `target/` owned by root on the host.
 # HOME is redirected because the image's /root is not writable by this uid.
-DOCKER_USER = --user $(shell id -u):$(shell id -g) -e HOME=/tmp
+DOCKER_USER = --user $(shell id -u):$(shell id -g) --group-add 2000 -e HOME=/tmp
 # Build artifacts older than this many days are removed by `make prune`.
 PRUNE_DAYS ?= 7
 COVERAGE_IGNORE := fx-gui/|icon-theme/src/lib.rs
