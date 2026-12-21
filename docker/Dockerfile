@@ -1,25 +1,19 @@
 # syntax=docker/dockerfile:1
 
 # ---------------------------------------------------------------------------
-# base: pinned Rust toolchain via rustup plus common build tools.
+# base: pinned official Rust toolchain plus common build tools.
 # ---------------------------------------------------------------------------
-FROM debian:bookworm-slim AS base
-
-ENV DEBIAN_FRONTEND=noninteractive \
-    RUSTUP_HOME=/usr/local/rustup \
-    CARGO_HOME=/usr/local/cargo \
-    PATH=/usr/local/cargo/bin:$PATH
-
 ARG RUST_VERSION=1.100.0
+
+FROM rust:${RUST_VERSION}-slim-bookworm AS base
+
+ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl build-essential pkg-config git \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
-        sh -s -- -y --no-modify-path --profile minimal \
-        --default-toolchain "${RUST_VERSION}" \
-        --component clippy,rustfmt \
+RUN rustup component add clippy rustfmt \
     && rustc --version && cargo --version
 
 # sccache is a compiler-output cache keyed on source, flags and the target
@@ -28,10 +22,18 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
 # aarch64, matching the build host), not
 # `cargo install`, which would compile it from source on every image rebuild.
 ARG SCCACHE_VERSION=0.17.0
+ARG SCCACHE_SHA256_X86_64=67c4a96dd237c1f518f6b36083f270f9976d516f1e57fce891755ea782e50006
+ARG SCCACHE_SHA256_AARCH64=821a86343191aa1cbab74bd42f9e93c9a63bf85e4742945f40d3ae84193c1c77
 RUN arch="$(uname -m)" \
+    && case "$arch" in \
+          x86_64) sha="$SCCACHE_SHA256_X86_64" ;; \
+          aarch64) sha="$SCCACHE_SHA256_AARCH64" ;; \
+          *) echo "no sccache checksum for $arch" >&2; exit 1 ;; \
+       esac \
     && dir="sccache-v${SCCACHE_VERSION}-${arch}-unknown-linux-musl" \
-    && curl -fsSL -o /tmp/sccache.tar.gz \
+    && curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/sccache.tar.gz \
       "https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/${dir}.tar.gz" \
+    && echo "${sha}  /tmp/sccache.tar.gz" | sha256sum -c - \
     && tar -xzf /tmp/sccache.tar.gz -C /tmp \
     && mv "/tmp/${dir}/sccache" /usr/local/cargo/bin/sccache \
     && chmod +x /usr/local/cargo/bin/sccache \
@@ -59,7 +61,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libgl1 libgl1-mesa-dri libegl1 \
         xvfb xauth x11-apps xdotool imagemagick \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /usr/local/cargo/registry /sccache && chmod 0777 /usr/local/cargo/registry /sccache
+    && groupadd --gid 2000 fxcache \
+    && mkdir -p /usr/local/cargo/registry /sccache \
+    && chgrp fxcache /usr/local/cargo/registry /sccache \
+    && chmod 2775 /usr/local/cargo/registry /sccache
 
 ENV CARGO_TARGET_DIR=/workspace/target
 
@@ -77,11 +82,12 @@ ENV FX_GIT_HASH=$FX_GIT_HASH FX_BUILD_DATE=$FX_BUILD_DATE
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/sccache \
     --mount=type=cache,id=fx-target-linux,target=/workspace/target \
-    cargo build --release -p fx-gui -p fx-cli \
+    cargo build --release --locked -p fx-gui -p fx-cli \
     && mkdir -p /out && cp target/release/fx-gui target/release/fx /out/
 
 FROM scratch AS linux-artifact
 COPY --from=linux-build /out/ /linux/
+USER 65534:65534
 
 # ---------------------------------------------------------------------------
 # screenshots: the documentation pictures, taken from the release GUI in a
@@ -98,6 +104,7 @@ RUN HOME=/home/demo SECTIONS="$SECTIONS" /shots/capture.sh /out
 
 FROM scratch AS screenshots
 COPY --from=screenshots-run /out/ /
+USER 65534:65534
 
 # ---------------------------------------------------------------------------
 # windows-builder: mingw-w64 cross toolchain for the windows-gnu target.
@@ -118,8 +125,9 @@ ENV FX_GIT_HASH=$FX_GIT_HASH FX_BUILD_DATE=$FX_BUILD_DATE
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/sccache \
     --mount=type=cache,id=fx-target-windows,target=/workspace/target \
-    cargo build --release --target x86_64-pc-windows-gnu -p fx-gui -p fx-cli \
+    cargo build --release --locked --target x86_64-pc-windows-gnu -p fx-gui -p fx-cli \
     && mkdir -p /out && cp target/x86_64-pc-windows-gnu/release/fx-gui.exe target/x86_64-pc-windows-gnu/release/fx.exe /out/
 
 FROM scratch AS windows-artifact
 COPY --from=windows-builder /out/ /windows/
+USER 65534:65534
