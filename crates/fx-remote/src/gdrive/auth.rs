@@ -1,6 +1,7 @@
 //! OAuth 2.0 plumbing: client construction, the transport oauth2 calls through, and access tokens.
 
 use super::errors::reqwest_error;
+use super::route::reroute;
 use fx_core::{FsError, FsResult};
 use oauth2::basic::{BasicClient, BasicErrorResponse, BasicErrorResponseType};
 use oauth2::{
@@ -67,7 +68,10 @@ pub(super) fn http_call(http: Client) -> impl Fn(HttpRequest) -> CallFuture {
 
 async fn execute(http: &Client, request: HttpRequest) -> Result<HttpResponse, FsError> {
     let request = reqwest::Request::try_from(request).map_err(reqwest_error)?;
-    let response = http.execute(request).await.map_err(reqwest_error)?;
+    let response = http
+        .execute(reroute(request))
+        .await
+        .map_err(reqwest_error)?;
     let (status, headers) = (response.status(), response.headers().clone());
     let body = response.bytes().await.map_err(reqwest_error)?.to_vec();
     let mut out = HttpResponse::new(body);

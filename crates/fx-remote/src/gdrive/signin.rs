@@ -4,6 +4,7 @@ use super::api::{Api, http_client};
 use super::auth::{Credentials, REVOKE_URL, SCOPE, http_call, oauth_client, token_error};
 use super::callback::wait_for_code;
 use super::errors::reqwest_error;
+use super::route::reroute;
 use crate::runtime::runtime;
 use fx_core::{FsError, FsResult, ServerId};
 use oauth2::{AuthorizationCode, CsrfToken, PkceCodeChallenge, Scope, TokenResponse};
@@ -130,11 +131,15 @@ async fn revoke(refresh_token: &str) -> FsResult<()> {
     let body = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("token", refresh_token)
         .finish();
-    let response = http_client()?
+    let http = http_client()?;
+    let request = http
         .post(REVOKE_URL)
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(body)
-        .send()
+        .build()
+        .map_err(reqwest_error)?;
+    let response = http
+        .execute(reroute(request))
         .await
         .map_err(reqwest_error)?;
     let status = response.status();
@@ -144,4 +149,29 @@ async fn revoke(refresh_token: &str) -> FsResult<()> {
     Err(FsError::Protocol(format!(
         "revoking the token: HTTP {status}"
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cancelling_ends_the_wait_for_the_browser() {
+        let server = ServerId::new("gd-cancel").unwrap();
+        let waiting = PendingSignIn::register(&server);
+        cancel_sign_in(&server);
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let result = wait_for_browser(&listener, "s", &waiting.cancel).await;
+        assert!(matches!(result, Err(FsError::Auth(t)) if t == "sign-in cancelled"));
+    }
+
+    #[test]
+    fn a_finished_sign_in_is_forgotten() {
+        let server = ServerId::new("gd-forget").unwrap();
+        let waiting = PendingSignIn::register(&server);
+        assert!(pending().contains_key("gd-forget"));
+        drop(waiting);
+        assert!(!pending().contains_key("gd-forget"));
+        cancel_sign_in(&server);
+    }
 }

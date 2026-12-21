@@ -69,4 +69,5 @@ export FX_TEST_FTP_HOST=127.0.0.1 FX_TEST_FTP_PORT=2121 FX_TEST_FTP_USER=fx FX_T
 export FX_TEST_WEBDAV_ADDRESS=http://127.0.0.1:8081 FX_TEST_WEBDAV_USER=fx FX_TEST_WEBDAV_PASSWORD=fxpass
 export FX_TEST_S3_ENDPOINT=http://127.0.0.1:9000 FX_TEST_S3_BUCKET=fxbucket FX_TEST_S3_KEY=fxkey FX_TEST_S3_SECRET=fxsecret123
 
-cargo test -p fx-remote --test contract -- --test-threads=4 "$@"
+# Word splitting is wanted: coverage passes "cargo llvm-cov --no-report".
+${FX_TEST_CARGO:-cargo test} -p fx-remote --test contract -- --test-threads=4 "$@"

@@ -46,6 +46,8 @@ mod preview_tests;
 #[cfg(test)]
 mod remote_tests;
 #[cfg(test)]
+mod row_action_tests;
+#[cfg(test)]
 mod search_tests;
 #[cfg(test)]
 mod tab_groups_tests;
