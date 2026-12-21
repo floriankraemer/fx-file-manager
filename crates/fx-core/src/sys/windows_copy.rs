@@ -207,7 +207,7 @@ fn flush_read_only(path: &Path) -> io::Result<()> {
     let mut perms = fs::metadata(path)?.permissions();
     let read_only = perms.readonly();
     if read_only {
-        perms.set_readonly(false);
+        perms.set_readonly(false); // NOSONAR: Windows attribute, grants no access to others
         fs::set_permissions(path, perms.clone())?;
     }
     let flushed = OpenOptions::new()
@@ -228,7 +228,7 @@ fn remove_ours(path: &Path) -> io::Result<()> {
         && md.permissions().readonly()
     {
         let mut perms = md.permissions();
-        perms.set_readonly(false);
+        perms.set_readonly(false); // NOSONAR: Windows attribute, grants no access to others
         let _ = fs::set_permissions(path, perms);
     }
     fs::remove_file(path)
