@@ -1961,6 +1961,7 @@ dependencies = [
  "fx-app",
  "fx-core",
  "fx-remote",
+ "tempfile",
 ]
 
 [[package]]
