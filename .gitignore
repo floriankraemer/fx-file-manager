@@ -1,3 +1,6 @@
 target/
 dist/
 mutants.out*/
+lcov.info
+test.log
+badges/

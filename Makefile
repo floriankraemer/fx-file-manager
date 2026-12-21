@@ -26,11 +26,12 @@ DOCKER_MOUNTS = -v "$(CURDIR)":/workspace -w /workspace \
 DOCKER_USER = --user $(shell id -u):$(shell id -g) -e HOME=/tmp
 # Build artifacts older than this many days are removed by `make prune`.
 PRUNE_DAYS ?= 7
+COVERAGE_IGNORE := fx-gui/|icon-theme/src/lib.rs
 COUPLING_CRATES := fx-core fx-remote fx-thumbs fx-app fx-gui fx-cli icon-theme
 
 RUN_LINUX = $(DOCKER) run --rm --init $(DOCKER_USER) $(DOCKER_MOUNTS) $(LINUX_IMAGE)
 
-.PHONY: help all debug build build-linux build-windows build-osx release gui cli test lint coupling audit fmt check coverage mutants \
+.PHONY: help all debug build build-linux build-windows build-osx release gui cli test lint coupling audit fmt check coverage coverage-lcov mutants \
 	linux-image test-container test-remote e2e screenshots clean prune
 
 .DEFAULT_GOAL := help
@@ -80,7 +81,13 @@ test:
 ## Line coverage (needs cargo-llvm-cov); egui rendering in fx-gui is excluded, target 85%
 coverage:
 	$(CARGO) llvm-cov --workspace --summary-only --fail-under-lines 85 \
-		--ignore-filename-regex 'fx-gui/|icon-theme/src/lib.rs'
+		--ignore-filename-regex '$(COVERAGE_IGNORE)'
+	rm -rf target/llvm-cov-target
+
+## Same measurement as coverage, written to lcov.info for CI uploads, without the threshold
+coverage-lcov:
+	$(CARGO) llvm-cov --workspace --lcov --output-path lcov.info \
+		--ignore-filename-regex '$(COVERAGE_IGNORE)'
 	rm -rf target/llvm-cov-target
 
 ## Mutation tests (needs cargo-mutants), slow: make mutants ARGS="-p fx-core"
