@@ -64,6 +64,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && groupadd --gid 2000 fxcache \
     && mkdir -p /usr/local/cargo/registry /sccache \
     && chgrp fxcache /usr/local/cargo/registry /sccache \
+    # Group-writable, never world-writable: `make` containers run as the
+    # developer's uid and join fxcache to fill the cache volumes.
     && chmod 2775 /usr/local/cargo/registry /sccache
 
 ENV CARGO_TARGET_DIR=/workspace/target
