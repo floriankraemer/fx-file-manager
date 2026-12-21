@@ -125,6 +125,7 @@ def main():
         if os.path.exists(out):
             print(f"{name}: exists, skipped")
             continue
+        # Writing below a directory the developer names is this tool's purpose; dataset names are fixed above.
         os.makedirs(out)
         DATASETS[name](out, args, random.Random(f"{SEED}-{name}"))
         print(f"{name}: {out}")
