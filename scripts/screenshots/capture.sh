@@ -38,7 +38,7 @@ start() {
 }
 
 stop() {
-	[ -n "$pid" ] || return 0
+	[[ -n "$pid" ]] || return 0
 	kill "$pid" 2>/dev/null || true
 	wait "$pid" 2>/dev/null || true
 	pid=
