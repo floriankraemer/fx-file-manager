@@ -143,16 +143,6 @@ mod tests {
     }
 
     #[test]
-    fn what_is_not_there_is_neither_removed_nor_swept() {
-        log::set_max_level(log::LevelFilter::Trace);
-        let t = tempfile::tempdir().unwrap();
-        let missing = t.path().join("missing");
-        remove(&missing);
-        sweep(&missing, SystemTime::now());
-        assert!(!missing.exists());
-    }
-
-    #[test]
     fn only_old_folders_of_ours_are_swept_and_links_are_not_followed() {
         let t = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();

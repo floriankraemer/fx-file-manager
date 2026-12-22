@@ -269,19 +269,31 @@ mod sink_tests {
         assert!(dir.components().any(|c| c.as_os_str() == "fx"), "{dir:?}");
     }
 
-    /// The only test that installs the global logger: there is one per process.
+    /// Installing sets a process-wide logger and panic hook, so it happens in a child test process.
     #[test]
     fn once_installed_the_logger_also_records_panics() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = init_in(dir.path().to_path_buf()).unwrap();
-        assert_eq!(init_in(dir.path().to_path_buf()), None, "installed twice");
-
-        assert!(std::panic::catch_unwind(|| panic!("boom for the log")).is_err());
-
-        if std::env::var_os("FX_LOG").is_none() {
-            let text = std::fs::read_to_string(path).unwrap();
-            assert!(text.contains("boom for the log"), "{text}");
+        const DIR: &str = "FX_TEST_LOG_DIR";
+        if let Some(dir) = std::env::var_os(DIR) {
+            return install_and_panic(dir.into());
         }
+        let dir = tempfile::tempdir().unwrap();
+        let (_, module) = module_path!().split_once("::").unwrap();
+        let name = format!("{module}::once_installed_the_logger_also_records_panics");
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &name])
+            .env(DIR, dir.path())
+            .env_remove("FX_LOG")
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        let text = std::fs::read_to_string(dir.path().join("fx.log")).unwrap();
+        assert!(text.contains("boom for the log"), "{text}");
+    }
+
+    fn install_and_panic(dir: PathBuf) {
+        assert!(init_in(dir.clone()).is_some());
+        assert_eq!(init_in(dir), None, "installed twice");
+        assert!(std::panic::catch_unwind(|| panic!("boom for the log")).is_err());
     }
 
     #[test]

@@ -523,3 +523,50 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+    use crate::remote_paths::path_of;
+    use crate::servers::fixtures::{remote_at, sid};
+    use fx_core::{ArchiveFormat, CreateRequest, Level, Location};
+
+    fn compress(source: PathBuf, archive: PathBuf) -> Work {
+        Work::Compress(CreateRequest {
+            sources: vec![source],
+            archive,
+            format: ArchiveFormat::Zip,
+            level: Level::default(),
+        })
+    }
+
+    #[test]
+    fn a_queued_transfer_cannot_be_paused_but_can_be_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut transfers = Transfers::default();
+        let remote = path_of(&Location::Remote(remote_at("srv", "/d/f")));
+        transfers.submit(compress(remote, dir.path().join("a.zip")), "a".to_owned());
+        let id = transfers.infos()[0].id;
+        assert_eq!(transfers.on_server(&sid("srv")), [id]);
+        assert!(transfers.on_server(&sid("other")).is_empty());
+
+        transfers.pause(id);
+        transfers.resume(id);
+        transfers.skip_disk_full(id);
+        assert_eq!(transfers.infos()[0].state, TransferState::Queued);
+
+        transfers.cancel(id + 1);
+        assert!(transfers.active());
+        transfers.cancel(id);
+        assert!(transfers.is_empty());
+    }
+
+    #[test]
+    fn a_sample_without_elapsed_time_leaves_the_rate_alone() {
+        let now = Instant::now();
+        let mut rate = Rate::default();
+        rate.update(now, 0, 0);
+        rate.update(now, 1000, 10);
+        assert_eq!((rate.bytes, rate.files), (0.0, 0.0));
+    }
+}

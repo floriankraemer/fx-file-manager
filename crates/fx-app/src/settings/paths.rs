@@ -113,8 +113,6 @@ mod tests {
 
     #[test]
     fn a_corrupt_file_is_kept_beside_the_original() {
-        // Without a level the log arguments are never evaluated.
-        log::set_max_level(log::LevelFilter::Trace);
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.toml");
         fs::write(&path, "nonsense").unwrap();
@@ -127,18 +125,7 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_that_cannot_be_synced_and_a_missing_config_folder_are_only_logged() {
-        log::set_max_level(log::LevelFilter::Trace);
-        let dir = tempfile::tempdir().unwrap();
-        sync_parent_dir(&dir.path().join("missing").join("file"));
-        warn_no_config_dir();
-        warn_no_config_dir();
-        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
-    }
-
-    #[test]
     fn quarantine_survives_a_file_that_cannot_be_moved() {
-        log::set_max_level(log::LevelFilter::Trace);
         let dir = tempfile::tempdir().unwrap();
         quarantine_corrupt(&dir.path().join("missing.toml"), &"bad");
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);

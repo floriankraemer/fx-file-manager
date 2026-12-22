@@ -102,3 +102,25 @@ pub fn disconnect_impact(transfers: &[TransferInfo], tabs: usize) -> DisconnectI
         tabs,
     }
 }
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+
+    #[test]
+    fn progress_is_worded_in_bytes_once_the_byte_total_is_known() {
+        let impact = TransferImpact {
+            id: 1,
+            label: String::new(),
+            done: 1024,
+            total: 4096,
+            in_files: false,
+        };
+        let expected = tr(
+            "servers.disconnect.progress_bytes",
+            &[("done", &format_size(1024)), ("total", &format_size(4096))],
+        );
+        assert_eq!(impact.progress_text(), expected);
+        assert_eq!(impact.fraction(), 0.25);
+    }
+}
