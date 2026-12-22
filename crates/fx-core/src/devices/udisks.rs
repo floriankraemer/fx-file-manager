@@ -12,26 +12,32 @@ const NOT_MOUNTED: &str = "org.freedesktop.UDisks2.Error.NotMounted";
 type Options<'a> = HashMap<&'a str, Value<'a>>;
 
 pub(super) fn unmount(device_node: &str) -> Result<(), DeviceError> {
-    let connection = Connection::system().map_err(reason)?;
-    let block = resolve(&connection, device_node)?;
-    unmount_block(&connection, &block)
+    unmount_on(&Connection::system().map_err(reason)?, device_node)
+}
+
+fn unmount_on(connection: &Connection, device_node: &str) -> Result<(), DeviceError> {
+    let block = resolve(connection, device_node)?;
+    unmount_block(connection, &block)
 }
 
 /// Unmounts, then ejects the disk or powers it off, as a file manager does for a stick.
 pub(super) fn eject(device_node: &str) -> Result<(), DeviceError> {
-    let connection = Connection::system().map_err(reason)?;
-    let block = resolve(&connection, device_node)?;
-    match unmount_call(&connection, &block) {
+    eject_on(&Connection::system().map_err(reason)?, device_node)
+}
+
+fn eject_on(connection: &Connection, device_node: &str) -> Result<(), DeviceError> {
+    let block = resolve(connection, device_node)?;
+    match unmount_call(connection, &block) {
         Err(e) if !is_not_mounted(&e) => return Err(reason(e)),
         _ => {}
     }
-    let drive: OwnedObjectPath = proxy(&connection, &block, "Block")?
+    let drive: OwnedObjectPath = proxy(connection, &block, "Block")?
         .get_property("Drive")
         .map_err(reason)?;
     if drive.as_str() == NO_DRIVE {
         return Ok(());
     }
-    let drive = proxy(&connection, &drive, "Drive")?;
+    let drive = proxy(connection, &drive, "Drive")?;
     let method = if property(&drive, "Ejectable")? {
         "Eject"
     } else if property(&drive, "CanPowerOff")? {
@@ -105,3 +111,6 @@ fn reason(err: zbus::Error) -> DeviceError {
         other => DeviceError::new(other.to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -92,6 +92,16 @@ mod tests {
         assert!(os::read(&file).is_none());
     }
 
+    #[test]
+    fn a_marked_archive_marks_what_comes_out_of_it() {
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("f");
+        std::fs::write(&file, b"f").unwrap();
+        Origin(Some(b"0081;00000000;fx;".to_vec()))
+            .mark(&file)
+            .unwrap();
+    }
+
     #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn the_mark_of_the_archive_is_carried_over() {

@@ -36,15 +36,76 @@ fn sysfs_removable(source: &str) -> bool {
         .any(|flag| fs::read_to_string(flag).is_ok_and(|value| value.trim() == "1"))
 }
 
-pub(super) fn run(device: &Device, action: DeviceAction) -> Result<(), DeviceError> {
+/// Who carries out an action.
+#[derive(Debug, PartialEq, Eq)]
+enum Route {
+    GvfsUnmount,
+    GvfsReconnect,
+    DiskUnmount,
+    DiskEject,
+    ToolUnmount,
+    Unsupported,
+}
+
+fn route(device: &Device, action: DeviceAction) -> Route {
     match (device.kind, action) {
-        (DeviceKind::Gvfs, DeviceAction::Unmount) => gvfs::unmount(device),
-        (DeviceKind::Gvfs, DeviceAction::Reconnect) => gvfs::reconnect(device),
-        (_, DeviceAction::Unmount) if is_block_node(&device.source) => {
-            udisks::unmount(&device.source)
+        (DeviceKind::Gvfs, DeviceAction::Unmount) => Route::GvfsUnmount,
+        (DeviceKind::Gvfs, DeviceAction::Reconnect) => Route::GvfsReconnect,
+        (_, DeviceAction::Unmount) if is_block_node(&device.source) => Route::DiskUnmount,
+        (_, DeviceAction::Unmount) => Route::ToolUnmount,
+        (_, DeviceAction::Eject) => Route::DiskEject,
+        _ => Route::Unsupported,
+    }
+}
+
+pub(super) fn run(device: &Device, action: DeviceAction) -> Result<(), DeviceError> {
+    match route(device, action) {
+        Route::GvfsUnmount => gvfs::unmount(device),
+        Route::GvfsReconnect => gvfs::reconnect(device),
+        Route::DiskUnmount => udisks::unmount(&device.source),
+        Route::DiskEject => udisks::eject(&device.source),
+        Route::ToolUnmount => unmount_mount_point(device),
+        Route::Unsupported => Err(DeviceError::new("this device does not offer that")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn device(kind: DeviceKind, source: &str) -> Device {
+        Device {
+            path: "/mnt/x".into(),
+            label: "x".to_owned(),
+            kind,
+            source: source.to_owned(),
+            offline: false,
         }
-        (_, DeviceAction::Unmount) => unmount_mount_point(device),
-        (_, DeviceAction::Eject) => udisks::eject(&device.source),
-        _ => Err(DeviceError::new("this device does not offer that")),
+    }
+
+    #[test]
+    fn each_action_goes_to_its_service() {
+        use DeviceAction::{Eject, Reconnect, Unmount};
+        let gvfs = device(DeviceKind::Gvfs, "mtp://phone/");
+        let disk = device(DeviceKind::Removable, "/dev/sdb1");
+        let share = device(DeviceKind::Network, "host:/export");
+        assert_eq!(route(&gvfs, Unmount), Route::GvfsUnmount);
+        assert_eq!(route(&gvfs, Reconnect), Route::GvfsReconnect);
+        assert_eq!(route(&disk, Unmount), Route::DiskUnmount);
+        assert_eq!(route(&disk, Eject), Route::DiskEject);
+        assert_eq!(route(&share, Unmount), Route::ToolUnmount);
+    }
+
+    #[test]
+    fn an_action_the_device_does_not_offer_is_refused() {
+        let disk = device(DeviceKind::Fixed, "/dev/sda1");
+        let refused = run(&disk, DeviceAction::Reconnect).unwrap_err();
+        assert_eq!(refused.reason(), "this device does not offer that");
+    }
+
+    #[test]
+    fn only_block_devices_can_be_flagged_removable() {
+        assert!(!sysfs_removable("host:/export"));
+        assert!(!sysfs_removable("/dev/fx-test-no-such-disk"));
     }
 }

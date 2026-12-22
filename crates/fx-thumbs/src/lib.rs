@@ -205,6 +205,61 @@ mod tests {
     }
 
     #[test]
+    fn every_error_says_what_went_wrong() {
+        let errors = [
+            (ThumbError::Unsupported, "no thumbnailer for this file type"),
+            (
+                ThumbError::TooLarge,
+                "file exceeds the thumbnail decode limits",
+            ),
+            (io::Error::other("disk gone").into(), "disk gone"),
+            (ThumbError::Decode("bad".into()), "cannot decode: bad"),
+        ];
+        for (error, text) in errors {
+            assert_eq!(error.to_string(), text);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_preview_from_the_system_cache_keeps_the_thumbnail_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.png");
+        image::RgbaImage::new(40, 20).save(&path).unwrap();
+        let metadata = std::fs::metadata(&path).unwrap();
+        let request = Request {
+            path: &path,
+            modified: metadata.modified().ok(),
+            size: metadata.len(),
+            px: 100,
+        };
+        let thumbnailer = Thumbnailer {
+            cache: Some(freedesktop::Cache::at(dir.path().join("cache"))),
+        };
+        let preview = thumbnailer.preview(&request).unwrap();
+        assert_eq!((preview.width, preview.height), (40, 20));
+        assert_eq!((preview.source_width, preview.source_height), (40, 20));
+    }
+
+    // Elsewhere the system renders images itself, at a size of its choosing.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_default_thumbnailer_decodes_images_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.png");
+        image::RgbaImage::new(4, 4).save(&path).unwrap();
+        // No mtime: the system cache is neither read nor written.
+        let request = Request {
+            path: &path,
+            modified: None,
+            size: 0,
+            px: 128,
+        };
+        let thumb = Thumbnailer::default().thumbnail(&request).unwrap();
+        assert_eq!((thumb.width, thumb.height), (4, 4));
+    }
+
+    #[test]
     fn bucket_snaps_up_and_caps_at_the_largest() {
         assert_eq!(bucket(1), 128);
         assert_eq!(bucket(128), 128);

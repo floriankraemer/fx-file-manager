@@ -37,6 +37,10 @@ io-uring = { version = "0.7", optional = true }
 # Unmount and eject through UDisks2 (same version fx-app uses).
 zbus = "5"
 
+# A peer-to-peer connection, so tests can play the disk service without a bus.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "5", features = ["p2p"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 rustix = { version = "1", features = ["fs", "std", "process"] }

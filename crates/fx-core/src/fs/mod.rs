@@ -219,6 +219,23 @@ mod tests {
     }
 
     #[test]
+    fn the_stub_refuses_everything_else() {
+        let fs = Stub { stat: || Ok(()) };
+        let path = RemotePath::new("/a").unwrap();
+        let refused = [
+            fs.list(&path).err(),
+            fs.open_read(&path, ByteRange::FULL).err(),
+            fs.create_new(&path, None).err(),
+            fs.mkdir(&path).err(),
+            fs.rename(&path, &path).err(),
+            fs.remove(&path, RemoveMode::File).err(),
+        ];
+        for error in refused {
+            assert!(matches!(error, Some(FsError::Unsupported)));
+        }
+    }
+
+    #[test]
     fn optional_operations_are_unsupported_by_default() {
         let fs = Stub { stat: || Ok(()) };
         let path = RemotePath::new("/a").unwrap();
