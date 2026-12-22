@@ -77,3 +77,45 @@ impl LinkGroups {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn leader<'a>(groups: &'a LinkGroups, sh: &Shared) -> LinkLeader<'a> {
+        match groups.claim((1, 2), sh).unwrap() {
+            Claim::Leader(leader) => leader,
+            Claim::Existing(path) => panic!("already copied to {}", path.display()),
+        }
+    }
+
+    #[test]
+    fn later_names_link_to_the_finished_copy() {
+        let (groups, sh) = (LinkGroups::default(), Shared::new(Box::new(|| {})));
+        let first = leader(&groups, &sh);
+        std::thread::scope(|scope| {
+            let second = scope.spawn(|| match groups.claim((1, 2), &sh).unwrap() {
+                Claim::Existing(path) => path,
+                Claim::Leader(_) => panic!("the group was copied twice"),
+            });
+            first.finish(PathBuf::from("first"));
+            assert_eq!(second.join().unwrap(), PathBuf::from("first"));
+        });
+    }
+
+    #[test]
+    fn an_abandoned_copy_hands_over_the_lead() {
+        let (groups, sh) = (LinkGroups::default(), Shared::new(Box::new(|| {})));
+        drop(leader(&groups, &sh));
+        leader(&groups, &sh).finish(PathBuf::from("second"));
+    }
+
+    #[test]
+    fn cancel_ends_the_wait_for_the_first_copy() {
+        let (groups, sh) = (LinkGroups::default(), Shared::new(Box::new(|| {})));
+        let _first = leader(&groups, &sh);
+        sh.cancel();
+        let waited = groups.claim((1, 2), &sh);
+        assert!(waited.is_err_and(|e| crate::copy::progress::is_cancelled(&e)));
+    }
+}

@@ -157,3 +157,79 @@ pub fn move_no_replace(fs: &dyn FileSystem, from: &RemotePath, to: &RemotePath) 
         Err(e) => Err(e),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only `stat` and `server_move` answer; the rest keeps the trait defaults or is unsupported.
+    struct Stub {
+        stat: fn() -> FsResult<()>,
+    }
+
+    impl FileSystem for Stub {
+        fn caps(&self) -> Caps {
+            Caps::NONE
+        }
+        fn list(&self, _: &RemotePath) -> FsResult<Listing> {
+            Err(FsError::Unsupported)
+        }
+        fn stat(&self, _: &RemotePath) -> FsResult<Stat> {
+            (self.stat)().map(|()| Stat {
+                kind: EntryKind::File,
+                size: None,
+                modified: None,
+                created: None,
+                mode: None,
+            })
+        }
+        fn open_read(&self, _: &RemotePath, _: ByteRange) -> FsResult<Box<dyn Read + Send>> {
+            Err(FsError::Unsupported)
+        }
+        fn create_new(&self, _: &RemotePath, _: Option<u64>) -> FsResult<Box<dyn FsWriter>> {
+            Err(FsError::Unsupported)
+        }
+        fn mkdir(&self, _: &RemotePath) -> FsResult<()> {
+            Err(FsError::Unsupported)
+        }
+        fn rename(&self, _: &RemotePath, _: &RemotePath) -> FsResult<()> {
+            Err(FsError::Unsupported)
+        }
+        fn remove(&self, _: &RemotePath, _: RemoveMode) -> FsResult<()> {
+            Err(FsError::Unsupported)
+        }
+        fn server_move(&self, _: &RemotePath, _: &RemotePath) -> FsResult<()> {
+            Ok(())
+        }
+    }
+
+    fn moved(stat: fn() -> FsResult<()>) -> FsResult<()> {
+        let path = RemotePath::new("/a").unwrap();
+        move_no_replace(&Stub { stat }, &path, &path)
+    }
+
+    #[test]
+    fn without_rename_a_move_needs_a_free_target() {
+        assert!(moved(|| Err(FsError::NotFound)).is_ok());
+        assert!(matches!(moved(|| Ok(())), Err(FsError::AlreadyExists)));
+        assert!(matches!(
+            moved(|| Err(FsError::PermissionDenied)),
+            Err(FsError::PermissionDenied)
+        ));
+    }
+
+    #[test]
+    fn optional_operations_are_unsupported_by_default() {
+        let fs = Stub { stat: || Ok(()) };
+        let path = RemotePath::new("/a").unwrap();
+        assert!(fs.keep_alive().is_ok());
+        assert!(matches!(
+            fs.server_copy(&path, &path),
+            Err(FsError::Unsupported)
+        ));
+        assert!(matches!(
+            fs.set_permissions(&path, 0o644),
+            Err(FsError::Unsupported)
+        ));
+    }
+}
