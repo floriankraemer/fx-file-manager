@@ -1,5 +1,6 @@
 //! Directory listings and single-entry lookups: MLSD/MLST when the server has them, LIST otherwise.
 
+use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -59,23 +60,41 @@ fn is_folder_marker(line: &str) -> bool {
     facts.contains("type=cdir;") || facts.contains("type=pdir;")
 }
 
-/// The "total N" header many servers put before a LIST answer; the parser would take it for a file.
-fn is_total_header(line: &str) -> bool {
-    line.trim()
-        .strip_prefix("total ")
-        .is_some_and(|count| !count.is_empty() && count.trim().bytes().all(|b| b.is_ascii_digit()))
+/// RFC 3659 puts a space before every MLSD name; the parser would take a line without one for a file.
+fn parse_mlsd_line(line: &str) -> Option<File> {
+    if !line.starts_with(' ') && !line.contains("; ") {
+        return None;
+    }
+    ListParser::parse_mlsd(line).ok()
+}
+
+/// Only the two LIST formats: `File::try_from` also falls back to MLST, which accepts any text.
+fn parse_list_line(line: &str) -> Option<File> {
+    let line = without_access_marker(line);
+    ListParser::parse_posix(&line)
+        .or_else(|_| ListParser::parse_dos(&line))
+        .ok()
+}
+
+/// `ls` appends `.`, `+` or `@` to the permissions of entries with a security context or attributes.
+fn without_access_marker(line: &str) -> Cow<'_, str> {
+    if !matches!(line.as_bytes().get(10), Some(b'.' | b'+' | b'@')) {
+        return Cow::Borrowed(line);
+    }
+    let mut plain = line.to_owned();
+    plain.remove(10);
+    Cow::Owned(plain)
 }
 
 fn parse_line(line: &str, machine_readable: bool) -> Option<RawEntry> {
-    if machine_readable && is_folder_marker(line) || !machine_readable && is_total_header(line) {
+    if machine_readable && is_folder_marker(line) {
         return None;
     }
     let file = if machine_readable {
-        ListParser::parse_mlsd(line)
+        parse_mlsd_line(line)
     } else {
-        File::try_from(line)
-    }
-    .ok()?;
+        parse_list_line(line)
+    }?;
     is_listable(file.name()).then(|| RawEntry {
         name: file.name().to_owned(),
         meta: meta_of(&file),
@@ -228,6 +247,32 @@ mod tests {
             assert!(parsed.is_empty(), "{line:?} -> {parsed:?}");
         }
         assert!(parse_listing(&lines(&[""]), true).is_empty());
+    }
+
+    #[test]
+    fn server_chatter_is_not_taken_for_a_file() {
+        let chatter = [
+            "not a listing line",
+            "220 Welcome to the server",
+            "key=value;",
+        ];
+        for machine_readable in [true, false] {
+            let parsed = parse_listing(&lines(&chatter), machine_readable);
+            assert!(parsed.is_empty(), "{machine_readable}: {parsed:?}");
+        }
+    }
+
+    #[test]
+    fn posix_lines_with_an_access_list_marker_are_listed() {
+        let entries = parse_listing(
+            &lines(&[
+                "-rw-r--r--. 1 user group 7 Jan  2  2020 selinux",
+                "drwxr-xr-x+ 2 user group 4096 Jan  2  2020 acl",
+                "-rw-r--r--@ 1 user group 7 Jan  2  2020 xattr",
+            ]),
+            false,
+        );
+        assert_eq!(names(&entries), ["selinux", "acl", "xattr"]);
     }
 
     #[test]
