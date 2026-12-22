@@ -428,9 +428,34 @@ mod tests {
         // One notification for the answer, one for the end.
         wait();
         wait();
-        while !transfer.is_finished() {
-            thread::yield_now();
-        }
         assert_eq!(transfer.join().skipped, 1);
+    }
+
+    #[test]
+    fn a_transfer_without_a_thread_fails_every_item_and_is_over() {
+        let handle = TransferHandle::new(|| {});
+        let items = ["a", "b"].map(|name| Item {
+            src: name.into(),
+            dst: "dst".into(),
+        });
+        let error = std::io::Error::other("no threads left");
+        let summary = handle.not_started(Op::Move, &items, &error);
+        assert_eq!((summary.items, summary.items_done), (2, 0));
+        assert_eq!(summary.error_count(), 2);
+        assert_eq!(summary.errors[1].path, Path::new("b"));
+        assert_eq!(summary.errors[1].op, ErrorOp::Preflight);
+
+        let transfer = Transfer {
+            handle,
+            worker: Worker::NotStarted(Box::new(summary.clone())),
+        };
+        assert!(transfer.is_finished());
+        assert_eq!(transfer.join(), summary);
+    }
+
+    #[test]
+    #[should_panic(expected = "engine bug")]
+    fn join_raises_a_panic_of_the_engine_again() {
+        Transfer::spawn(Op::Copy, Vec::new(), || {}, |_| panic!("engine bug")).join();
     }
 }

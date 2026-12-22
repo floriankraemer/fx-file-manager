@@ -449,4 +449,67 @@ mod tests {
         }
         assert_eq!(block_attr(0, 0, "dev"), None);
     }
+
+    #[test]
+    fn a_missing_path_is_unknown_storage_on_an_unknown_volume() {
+        let dir = tempfile::tempdir().unwrap();
+        let gone = dir.path().join("gone");
+        assert_eq!(detect_storage(&gone), StorageKind::Unknown);
+        assert_eq!(volume_info(&gone), VolumeInfo::unknown(None));
+        // The folder can vanish between the `stat` and the `statfs`.
+        assert_eq!(probe_storage(&gone, 0), StorageKind::Unknown);
+        assert_eq!(probe_volume(&gone, 7), VolumeInfo::unknown(Some(7)));
+    }
+
+    #[test]
+    fn a_device_without_sysfs_entries_is_of_unknown_kind() {
+        assert_eq!(rotational_kind(0, 0), StorageKind::Unknown);
+        assert_eq!(block_storage(0), StorageKind::Unknown);
+    }
+
+    #[test]
+    fn entry_kinds_can_be_asked_of_statx() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("f"), "").unwrap();
+        std::os::unix::fs::symlink("f", dir.path().join("l")).unwrap();
+        let fd = std::fs::File::open(dir.path()).unwrap();
+        for (name, kind) in [
+            (c".", EntryKind::Dir),
+            (c"f", EntryKind::File),
+            (c"l", EntryKind::Symlink),
+            (c"gone", EntryKind::Other),
+        ] {
+            assert_eq!(kind_via_statx(fd.as_fd(), name), kind, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn stamps_before_1970_count_backwards_from_the_epoch() {
+        let mut stamp: StatxTimestamp =
+            rustix::fs::statx(CWD, ".", AtFlags::empty(), StatxFlags::MTIME)
+                .unwrap()
+                .stx_mtime;
+        (stamp.tv_sec, stamp.tv_nsec) = (-2, 500);
+        let expected = UNIX_EPOCH - Duration::from_secs(2) + Duration::from_nanos(500);
+        assert_eq!(system_time(&stamp), Some(expected));
+    }
+
+    #[test]
+    fn every_stat_schedule_fills_every_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        for n in 0..MIN_PARALLEL_ENTRIES {
+            std::fs::write(dir.path().join(n.to_string()), "x").unwrap();
+        }
+        for stat_threads in [1, 2] {
+            let strategy = Strategy {
+                stat_threads,
+                inode_order: true,
+                ..Strategy::for_kind(StorageKind::Ssd, 1)
+            };
+            let mut listing = Listing::default();
+            enumerate(dir.path(), &strategy, true, &mut listing).unwrap();
+            assert_eq!(listing.entries.len(), MIN_PARALLEL_ENTRIES);
+            assert!(listing.entries.iter().all(|e| e.size == Some(1)));
+        }
+    }
 }

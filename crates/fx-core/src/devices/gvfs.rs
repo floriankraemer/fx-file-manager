@@ -2,6 +2,7 @@
 //! `$XDG_RUNTIME_DIR/gvfs`, named `scheme:key=value,key=value`.
 
 use super::{Device, DeviceError, DeviceKind, percent_decode, run_tool};
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -35,7 +36,11 @@ mod tests;
 
 /// The folder GVfs mounts appear in.
 pub(super) fn root() -> PathBuf {
-    match std::env::var_os("XDG_RUNTIME_DIR") {
+    root_in(std::env::var_os("XDG_RUNTIME_DIR"))
+}
+
+fn root_in(runtime_dir: Option<OsString>) -> PathBuf {
+    match runtime_dir {
         Some(runtime) if !runtime.is_empty() => PathBuf::from(runtime).join("gvfs"),
         _ => PathBuf::from(format!(
             "/run/user/{}/gvfs",

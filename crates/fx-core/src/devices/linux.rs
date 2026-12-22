@@ -96,6 +96,16 @@ mod tests {
         assert_eq!(route(&share, Unmount), Route::ToolUnmount);
     }
 
+    // Without an address the tool is never started.
+    #[test]
+    fn a_gvfs_mount_without_an_address_is_left_alone() {
+        let camera = device(DeviceKind::Gvfs, "afc:uuid=1");
+        for action in [DeviceAction::Unmount, DeviceAction::Reconnect] {
+            let refused = run(&camera, action).unwrap_err();
+            assert_eq!(refused.reason(), "x has no address to mount");
+        }
+    }
+
     #[test]
     fn an_action_the_device_does_not_offer_is_refused() {
         let disk = device(DeviceKind::Fixed, "/dev/sda1");

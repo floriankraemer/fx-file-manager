@@ -106,6 +106,12 @@ fn percent_decode_handles_escapes_strays_and_utf8() {
     assert_eq!(percent_decode("%ff"), "\u{fffd}");
 }
 
+#[cfg(not(windows))]
+#[test]
+fn only_windows_has_a_separate_list_of_phones() {
+    assert_eq!(discover_portable(), []);
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod tools {
     use super::*;
@@ -125,5 +131,11 @@ mod tools {
         assert_eq!(tool_failure(&output("out", " err \n")), "err");
         assert_eq!(tool_failure(&output("out\n", "")), "out");
         assert!(tool_failure(&output("", "")).contains('1'));
+    }
+
+    #[test]
+    fn a_tool_that_is_not_installed_is_an_error() {
+        let error = run_tool("fx-test-no-such-tool", &[]).unwrap_err();
+        assert!(!error.reason().is_empty());
     }
 }
