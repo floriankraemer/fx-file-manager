@@ -266,9 +266,9 @@ mod tests {
         let failed = AtomicBool::new(false);
         let wanted = HashSet::from([dir.path().join("missing"), dir.path().to_path_buf()]);
         apply(&mut watcher, diff(&HashSet::new(), &wanted), &failed);
-        fs::write(dir.path().join("f"), b"x").unwrap();
-        let got = rx.recv_timeout(TIMEOUT).unwrap();
-        assert!(got.is_none_or(|got| same_dir(&got, dir.path())));
+        wait_for(&rx, dir.path(), |n| {
+            fs::write(dir.path().join(format!("{n}.txt")), b"x").unwrap();
+        });
         assert!(!failed.load(Ordering::Relaxed));
     }
 
