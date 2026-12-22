@@ -182,7 +182,7 @@ impl Explorer {
     }
 
     /// "Copying 3 items to Documents", naming the server on whichever side is one.
-    fn remote_label(&self, sources: &[PathBuf], dest: &Path, copy: bool) -> String {
+    pub(super) fn remote_label(&self, sources: &[PathBuf], dest: &Path, copy: bool) -> String {
         let key = if copy {
             "transfer.copying"
         } else {
@@ -209,7 +209,7 @@ impl Explorer {
     }
 
     /// "Server · folder" for a path on a server.
-    fn server_folder_name(&self, path: &Path) -> String {
+    pub(super) fn server_folder_name(&self, path: &Path) -> String {
         let Some(remote) = remote_of(path) else {
             return display_name(path);
         };

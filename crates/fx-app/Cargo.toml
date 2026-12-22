@@ -32,5 +32,8 @@ zbus = "5"
 image = { version = "0.25", default-features = false, features = ["png"] }
 tempfile = "3"
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { version = "5", features = ["p2p"] }
+
 [lints]
 workspace = true

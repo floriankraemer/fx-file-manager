@@ -51,6 +51,15 @@ fn rows_outside_the_listing_are_ignored() {
 }
 
 #[test]
+fn rows_of_a_tab_that_is_still_loading_do_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});
+    explorer.activate(0);
+    assert_eq!(explorer.entry_kind(0), None);
+    assert_eq!(explorer.tabs().len(), 1);
+}
+
+#[test]
 fn only_a_placeholder_row_offers_the_cloud_menu() {
     let (dir, mut explorer) = folder();
     let row = row_of(&explorer, "a.txt");

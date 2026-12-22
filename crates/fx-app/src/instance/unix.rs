@@ -72,3 +72,16 @@ pub fn connect(address: &Address) -> io::Result<Stream> {
 
 /// Nothing to flush: the kernel keeps written bytes for the peer after we close.
 pub fn finish(_: &mut Stream) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restricting_a_missing_path_does_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing");
+        restrict(&missing, 0o600);
+        assert!(!missing.exists());
+    }
+}
