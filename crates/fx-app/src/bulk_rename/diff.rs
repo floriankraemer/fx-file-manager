@@ -19,3 +19,34 @@ pub fn changed_ranges(old: &str, new: &str) -> (Range<usize>, Range<usize>) {
         .sum();
     (prefix..old.len() - suffix, prefix..new.len() - suffix)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn changed<'a>(old: &'a str, new: &'a str) -> (&'a str, &'a str) {
+        let (a, b) = changed_ranges(old, new);
+        (&old[a], &new[b])
+    }
+
+    #[test]
+    fn common_prefix_and_suffix_are_cut_off() {
+        assert_eq!(
+            changed("img_001.jpg", "img_holiday.jpg"),
+            ("001", "holiday")
+        );
+        assert_eq!(changed("a.txt", "a.txt"), ("", ""));
+        assert_eq!(changed("a.txt", "b.md"), ("a.txt", "b.md"));
+    }
+
+    #[test]
+    fn prefix_and_suffix_never_overlap() {
+        assert_eq!(changed("aa", "aaa"), ("", "a"));
+        assert_eq!(changed("aaa", "a"), ("aa", ""));
+    }
+
+    #[test]
+    fn ranges_fall_on_char_boundaries() {
+        assert_eq!(changed("xäy", "xöy"), ("ä", "ö"));
+    }
+}

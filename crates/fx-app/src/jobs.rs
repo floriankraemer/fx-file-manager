@@ -202,3 +202,206 @@ pub(crate) fn opened(s: &Summary, label: &str, folder: &Path, file: PathBuf) -> 
         undo: None,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ops::NoticeKind;
+    use fx_core::{
+        ArchiveFormat, ArchiveLimits, ConflictPolicy, CopyError, Endpoint, Level, Op, Overrides,
+        RemoteItem,
+    };
+    use std::io;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    fn summary() -> Summary {
+        Summary {
+            op: Op::Copy,
+            items: 1,
+            items_done: 1,
+            files: 1,
+            bytes: 0,
+            cloned: 0,
+            skipped: 0,
+            errors: Arc::new(Vec::new()),
+            cancelled: false,
+            kept_sources: Vec::new(),
+            completed: Vec::new(),
+            plans: Vec::new(),
+            elapsed: Duration::ZERO,
+        }
+    }
+
+    fn failed(op: ErrorOp) -> Summary {
+        let error = CopyError {
+            path: PathBuf::from("bad.txt"),
+            op,
+            kind: io::ErrorKind::Other,
+            os_code: None,
+            message: "boom".to_owned(),
+            warning: false,
+        };
+        Summary {
+            errors: Arc::new(vec![error]),
+            kept_sources: vec![PathBuf::from("bad.txt")],
+            ..summary()
+        }
+    }
+
+    fn set<const N: usize>(dirs: [&Path; N]) -> BTreeSet<PathBuf> {
+        dirs.into_iter().map(Path::to_path_buf).collect()
+    }
+
+    #[test]
+    fn every_job_names_the_folders_it_touches() {
+        let root = std::env::temp_dir();
+        let (a, b) = (root.join("a"), root.join("b"));
+        let remote = Work::Remote(RemoteRequest {
+            items: vec![RemoteItem {
+                src: Endpoint::local(&a.join("f")).unwrap(),
+                dst: Endpoint::local(&b.join("f")).unwrap(),
+            }],
+            op: Op::Copy,
+            policy: ConflictPolicy::Ask,
+            workers: 1,
+        });
+        assert_eq!(remote.dirs(), set([&a, &b]));
+        assert!(matches!(remote.then(), Then::Report));
+        let copy = Work::Copy(Request {
+            items: Vec::new(),
+            op: Op::Copy,
+            policy: ConflictPolicy::Ask,
+            overrides: Overrides::default(),
+        });
+        assert_eq!(copy.dirs(), set([]));
+    }
+
+    fn unpack(archive: PathBuf, dest: PathBuf) -> ExtractRequest {
+        ExtractRequest {
+            archive,
+            base: PathBuf::new(),
+            entries: vec![PathBuf::from("in"), PathBuf::from("f.txt")],
+            dest,
+            folder: None,
+            limits: ArchiveLimits::default(),
+        }
+    }
+
+    #[test]
+    fn archive_jobs_name_their_folders_and_what_follows_them() {
+        let root = std::env::temp_dir();
+        let (a, b) = (root.join("a"), root.join("b"));
+        let zip = a.join("x.zip");
+
+        let extract_job = Work::Extract(unpack(zip.clone(), b.clone()));
+        assert_eq!(extract_job.dirs(), set([&a, &b]));
+        assert!(matches!(extract_job.then(), Then::Extracted { archive } if archive == zip));
+
+        let open = Work::Open(unpack(zip.clone(), b.clone()));
+        let Then::Open { folder, file } = open.then() else {
+            panic!("an open job opens");
+        };
+        assert_eq!((folder, file), (b.clone(), b.join("in").join("f.txt")));
+
+        let create = Work::Compress(CreateRequest {
+            sources: vec![b.join("f.txt")],
+            archive: zip.clone(),
+            format: ArchiveFormat::Zip,
+            level: Level::default(),
+        });
+        assert_eq!(create.dirs(), set([&a, &b]));
+        assert!(matches!(create.then(), Then::Compressed { archive } if archive == zip));
+    }
+
+    #[test]
+    fn an_archive_notice_tells_how_the_job_went() {
+        let zip = Path::new("x.zip");
+        let done = compressed(&summary(), "x", zip);
+        assert_eq!(done.kind, NoticeKind::Info);
+        assert_eq!(
+            done.text,
+            crate::tr("notice.compressed", &[("name", "x.zip")])
+        );
+
+        let skipped = extracted(
+            &Summary {
+                skipped: 2,
+                ..summary()
+            },
+            "x",
+            zip,
+        );
+        assert!(
+            skipped
+                .text
+                .contains(&crate::tn("notice.transfer.skipped", 2, &[]))
+        );
+
+        let cancelled = extracted(
+            &Summary {
+                cancelled: true,
+                ..summary()
+            },
+            "x",
+            zip,
+        );
+        assert_eq!(
+            cancelled.text,
+            crate::tn("notice.transfer.cancelled", 1, &[("label", "x")])
+        );
+
+        let partial = extracted(&failed(ErrorOp::Copy), "x", zip);
+        assert_eq!(partial.kind, NoticeKind::Error);
+        assert!(partial.text.contains("boom"), "{}", partial.text);
+        assert_eq!(error_sentences(&failed(ErrorOp::Copy)).len(), 3);
+    }
+
+    #[test]
+    fn an_archive_counts_as_created_unless_cancelled_or_refused() {
+        assert!(was_created(&summary()));
+        assert!(was_created(&failed(ErrorOp::Copy)));
+        assert!(!was_created(&failed(ErrorOp::Preflight)));
+        assert!(!was_created(&Summary {
+            cancelled: true,
+            ..summary()
+        }));
+    }
+
+    #[test]
+    fn a_cleanly_extracted_file_is_opened_read_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("f.txt");
+        std::fs::write(&file, "x").unwrap();
+        let finished = opened(&summary(), "f", dir.path(), file.clone());
+        assert!(matches!(finished, Finished::Open(path) if path == file));
+        assert!(std::fs::metadata(&file).unwrap().permissions().readonly());
+        temp::set_read_only(&file, false).unwrap();
+        // A file that is not there cannot be protected, which only logs.
+        let missing = dir.path().join("gone");
+        let finished = opened(&summary(), "f", dir.path(), missing);
+        assert!(matches!(finished, Finished::Open(_)));
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_opened_removes_its_folder_and_says_why() {
+        let cancelled = Summary {
+            cancelled: true,
+            ..summary()
+        };
+        let cases = [
+            (failed(ErrorOp::Copy), NoticeKind::Error),
+            (cancelled, NoticeKind::Info),
+        ];
+        for (s, kind) in cases {
+            let dir = tempfile::tempdir().unwrap();
+            let folder = dir.path().join("private");
+            std::fs::create_dir(&folder).unwrap();
+            let Finished::Apply(outcome) = opened(&s, "f", &folder, folder.join("f.txt")) else {
+                panic!("must not open");
+            };
+            assert_eq!(outcome.notice.kind, kind);
+            assert!(!folder.exists());
+        }
+    }
+}

@@ -151,7 +151,9 @@ impl StatCheck {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::explorer::tests::settle;
+    use crate::explorer::loading::list_view;
+    use crate::explorer::tests::{settle, wait_for};
+    use fx_core::StorageKind;
 
     fn explorer() -> (tempfile::TempDir, Explorer) {
         let dir = tempfile::tempdir().unwrap();
@@ -176,6 +178,28 @@ mod tests {
             LoadState::Loaded(view) => view.listed_at,
             _ => panic!("the folder is not listed"),
         }
+    }
+
+    #[test]
+    fn an_unwatched_folder_is_checked_in_the_background_one_check_at_a_time() {
+        let (dir, mut explorer) = explorer();
+        let Ok(mut view) = list_view(dir.path().to_path_buf(), Default::default()) else {
+            panic!("the folder cannot be listed");
+        };
+        view.storage = StorageKind::Network;
+        view.mtime = Some(SystemTime::UNIX_EPOCH);
+        let tab = &mut explorer.windows[0].tabs[0];
+        let generation = tab.begin_load();
+        tab.apply_load(generation, Ok(view));
+        assert!(explorer.needs_idle_tick());
+        let running = Some((explorer.active().id(), generation));
+        let before = listed_at(&explorer);
+        for _ in 0..2 {
+            explorer.windows[0].next_tick = Instant::now();
+            explorer.tick_revalidate(0);
+            assert_eq!(explorer.windows[0].stat_in_flight, running);
+        }
+        wait_for(&mut explorer, "the new listing", |e| listed_at(e) != before);
     }
 
     #[test]

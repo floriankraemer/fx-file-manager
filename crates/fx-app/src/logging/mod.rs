@@ -213,3 +213,62 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod sink_tests {
+    use super::*;
+    use log::Level;
+
+    fn logger(path: PathBuf) -> FileLogger {
+        FileLogger {
+            sink: Mutex::new(RotatingFile::open(path, MAX_FILE_BYTES, KEEP).unwrap()),
+            own: LevelFilter::Debug,
+            deps: LevelFilter::Warn,
+            echo_stderr: true,
+        }
+    }
+
+    fn emit(logger: &FileLogger, target: &str, level: Level, message: &str) {
+        logger.log(
+            &Record::builder()
+                .target(target)
+                .level(level)
+                .args(format_args!("{message}"))
+                .build(),
+        );
+    }
+
+    #[test]
+    fn dependencies_are_held_to_a_quieter_level_than_fx() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fx.log");
+        let logger = logger(path.clone());
+
+        emit(&logger, "fx_core::copy", Level::Debug, "own debug");
+        emit(&logger, "fx_core::copy", Level::Trace, "own trace");
+        emit(&logger, "wgpu_core", Level::Info, "dep info");
+        emit(&logger, "wgpu_core", Level::Warn, "dep warn");
+        logger.flush();
+
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(
+            text.contains("own debug") && text.contains("dep warn"),
+            "{text}"
+        );
+        assert_eq!(text.lines().count(), 2, "{text}");
+    }
+
+    #[test]
+    fn the_log_directory_is_absolute_and_belongs_to_fx() {
+        let Some(dir) = log_dir() else { return };
+        assert!(dir.is_absolute());
+        assert!(dir.components().any(|c| c.as_os_str() == "fx"), "{dir:?}");
+    }
+
+    #[test]
+    fn level_defaults_to_info() {
+        if std::env::var_os("FX_LOG").is_none() {
+            assert_eq!(level_from_env(), LevelFilter::Info);
+        }
+    }
+}

@@ -83,3 +83,43 @@ pub fn cloud_status_label(status: fx_core::CloudStatus) -> &'static str {
         CloudStatus::AlwaysKeep => "cloud.always_keep",
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fx_core::CloudStatus;
+
+    #[test]
+    fn only_the_extension_header_is_abbreviated() {
+        for column in ListColumn::ALL.into_iter().chain([ListColumn::Status]) {
+            let expected = if column == ListColumn::Ext {
+                crate::t("col_short.ext")
+            } else {
+                column.label()
+            };
+            assert_eq!(column.header(), expected, "{column:?}");
+            assert!(!column.label().contains('_'), "{column:?}");
+        }
+    }
+
+    #[test]
+    fn default_widths_respect_the_minimum_and_only_name_is_fixed() {
+        for column in ListColumn::ALL.into_iter().chain([ListColumn::Status]) {
+            assert!(column.min_width() > 0.0, "{column:?}");
+            assert!(column.default_width() >= column.min_width(), "{column:?}");
+            assert_eq!(column.hideable(), column != ListColumn::Name);
+        }
+    }
+
+    #[test]
+    fn every_cloud_status_has_its_own_label() {
+        let labels = [
+            CloudStatus::OnlineOnly,
+            CloudStatus::Local,
+            CloudStatus::AlwaysKeep,
+        ]
+        .map(cloud_status_label);
+        assert!(labels.iter().all(|l| !l.is_empty() && !l.contains('_')));
+        assert!(labels[0] != labels[1] && labels[1] != labels[2] && labels[0] != labels[2]);
+    }
+}
