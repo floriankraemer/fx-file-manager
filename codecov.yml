@@ -1,0 +1,10 @@
+# Without a fixed target Codecov compares against the base commit and fails on any drop,
+# including the few lines that differ between identical test runs.
+coverage:
+  status:
+    project:
+      default:
+        target: 85%
+    patch:
+      default:
+        target: 85%

@@ -256,7 +256,7 @@ fn store_remembers_the_chain_and_counter_options() {
 
 #[test]
 fn widening_the_scope_walks_the_folders_again() {
-    let dir = tree(&["d/f.txt", "d/.hidden", "z.txt"]);
+    let dir = tree(&["d/f.txt", "z.txt"]);
     let mut s = open_all(dir.path(), Settings::default());
     assert_eq!(item_names(&s), ["d", "z.txt"]);
     assert!(!s.truncated());

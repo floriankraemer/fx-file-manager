@@ -10,9 +10,9 @@ agent_pid=""
 
 cleanup() {
   local status=$?
-  [ "$status" -eq 0 ] || "${compose[@]}" logs --tail 30 >&2 || true
+  [[ "$status" -eq 0 ]] || "${compose[@]}" logs --tail 30 >&2 || true
   "${compose[@]}" --profile tools down --volumes --remove-orphans >/dev/null 2>&1 || true
-  [ -z "$agent_pid" ] || kill "$agent_pid" 2>/dev/null || true
+  [[ -z "$agent_pid" ]] || kill "$agent_pid" 2>/dev/null || true
   rm -rf "$FX_TEST_DIR"
 }
 trap cleanup EXIT
