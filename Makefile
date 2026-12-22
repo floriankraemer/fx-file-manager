@@ -15,7 +15,7 @@ DOCKERFILE := docker/Dockerfile
 LINUX_IMAGE := fx-linux-builder
 
 # Named volumes so the crate registry and the sccache store survive `--rm`.
-# The image chmods both mountpoints 0777, so any uid can write them.
+# Both mountpoints belong to the image's cache group (gid 2000), which DOCKER_USER joins.
 DOCKER_MOUNTS = -v "$(CURDIR)":/workspace -w /workspace \
 	-v fx-cargo-registry:/usr/local/cargo/registry \
 	-v fx-sccache:/sccache
@@ -23,14 +23,15 @@ DOCKER_MOUNTS = -v "$(CURDIR)":/workspace -w /workspace \
 # Run as the developer who owns the checkout, not root: `/workspace` is a bind
 # mount, and a root container would leave `target/` owned by root on the host.
 # HOME is redirected because the image's /root is not writable by this uid.
-DOCKER_USER = --user $(shell id -u):$(shell id -g) -e HOME=/tmp
+DOCKER_USER = --user $(shell id -u):$(shell id -g) --group-add 2000 -e HOME=/tmp
 # Build artifacts older than this many days are removed by `make prune`.
 PRUNE_DAYS ?= 7
+COVERAGE_IGNORE := fx-gui/|icon-theme/src/lib.rs
 COUPLING_CRATES := fx-core fx-search fx-remote fx-thumbs fx-app fx-gui fx-cli icon-theme
 
 RUN_LINUX = $(DOCKER) run --rm --init $(DOCKER_USER) $(DOCKER_MOUNTS) $(LINUX_IMAGE)
 
-.PHONY: help all debug build build-linux build-windows build-osx release gui cli test lint coupling audit fmt check coverage mutants \
+.PHONY: help all debug build build-linux build-windows build-osx release gui cli test lint coupling audit fmt check coverage coverage-lcov mutants \
 	linux-image test-container test-remote e2e screenshots clean prune
 
 .DEFAULT_GOAL := help
@@ -80,7 +81,18 @@ test:
 ## Line coverage (needs cargo-llvm-cov); egui rendering in fx-gui is excluded, target 85%
 coverage:
 	$(CARGO) llvm-cov --workspace --summary-only --fail-under-lines 85 \
-		--ignore-filename-regex 'fx-gui/|icon-theme/src/lib.rs'
+		--ignore-filename-regex '$(COVERAGE_IGNORE)'
+	rm -rf target/llvm-cov-target
+
+## lcov.info for CI uploads, without the threshold; also counts the server contract tests (needs Docker)
+coverage-lcov:
+	$(CARGO) llvm-cov clean --workspace
+	$(CARGO) llvm-cov --no-report --workspace
+# The log stays out of the output so the test badge does not count these tests twice.
+	FX_TEST_CARGO="$(CARGO) llvm-cov --no-report" ./docker/remote/test.sh > target/contract-tests.log 2>&1 \
+		|| { cat target/contract-tests.log; exit 1; }
+	$(CARGO) llvm-cov report --lcov --output-path lcov.info \
+		--ignore-filename-regex '$(COVERAGE_IGNORE)'
 	rm -rf target/llvm-cov-target
 
 ## Mutation tests (needs cargo-mutants), slow: make mutants ARGS="-p fx-core"

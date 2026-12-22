@@ -92,3 +92,42 @@ pub fn start_dir(cli_arg: Option<PathBuf>, settings: &Settings) -> PathBuf {
         .or_else(home_dir)
         .unwrap_or_else(|| PathBuf::from("/"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_replace_leaves_the_target_and_no_temporary_file() {
+        let dir = tempfile::tempdir().unwrap();
+        // A non-empty directory cannot be replaced by a file on any platform.
+        let target = dir.path().join("settings.toml");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("keep"), "x").unwrap();
+
+        assert!(write_atomic(&target, "new").is_err());
+
+        assert!(target.join("keep").exists());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_corrupt_file_is_kept_beside_the_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.toml");
+        fs::write(&path, "nonsense").unwrap();
+
+        quarantine_corrupt(&path, &"bad");
+
+        assert!(!path.exists());
+        let kept = dir.path().join("settings.toml.corrupt");
+        assert_eq!(fs::read_to_string(kept).unwrap(), "nonsense");
+    }
+
+    #[test]
+    fn quarantine_survives_a_file_that_cannot_be_moved() {
+        let dir = tempfile::tempdir().unwrap();
+        quarantine_corrupt(&dir.path().join("missing.toml"), &"bad");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+}

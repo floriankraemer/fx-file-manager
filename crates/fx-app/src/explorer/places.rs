@@ -148,3 +148,96 @@ fn failure_text(device: &Device, action: DeviceAction, reason: &str) -> String {
     };
     crate::tr(key, &[("name", &device.label), ("reason", reason)])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::explorer::tests::settle;
+    use crate::place_group::PlaceGroup;
+    use fx_core::DeviceKind;
+    use std::path::PathBuf;
+
+    fn device() -> Device {
+        Device {
+            path: PathBuf::from("/media/stick"),
+            label: "Stick".to_owned(),
+            kind: DeviceKind::Fixed,
+            source: "/dev/none".to_owned(),
+            offline: false,
+        }
+    }
+
+    fn place(label: &str) -> Place {
+        Place {
+            label: label.to_owned(),
+            path: PathBuf::from(label),
+            group: PlaceGroup::Devices,
+            bookmark: None,
+            share: None,
+            device: None,
+        }
+    }
+
+    fn explorer() -> (tempfile::TempDir, Explorer) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});
+        settle(&mut explorer);
+        (dir, explorer)
+    }
+
+    #[test]
+    fn each_refused_action_has_its_own_message() {
+        use DeviceAction::{Disconnect, Eject, Reconnect, SafelyRemove, Unmount};
+        let cases = [
+            (Eject, "notice.eject_failed"),
+            (Unmount, "notice.unmount_failed"),
+            (SafelyRemove, "notice.remove_failed"),
+            (Disconnect, "notice.disconnect_failed"),
+            (Reconnect, "notice.reconnect_failed"),
+        ];
+        for (action, key) in cases {
+            let expected = crate::tr(key, &[("name", "Stick"), ("reason", "busy")]);
+            assert_eq!(failure_text(&device(), action, "busy"), expected);
+        }
+    }
+
+    #[test]
+    fn portable_devices_join_the_places_that_arrived_earlier() {
+        let (_dir, mut explorer) = explorer();
+        explorer.places_tx.send(vec![place("home")]).unwrap();
+        assert!(explorer.apply_places());
+        assert_eq!(explorer.take_places(), Some(vec![place("home")]));
+        explorer.portable_tx.send(vec![place("phone")]).unwrap();
+        assert!(explorer.apply_places());
+        assert_eq!(
+            explorer.take_places(),
+            Some(vec![place("home"), place("phone")])
+        );
+        assert!(!explorer.apply_places());
+    }
+
+    #[test]
+    fn a_running_probe_is_not_started_again() {
+        let (_dir, mut explorer) = explorer();
+        explorer.places_probing = true;
+        explorer.refresh_places();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(!explorer.apply_places());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_refused_device_action_shows_the_reason() {
+        let (_dir, mut explorer) = explorer();
+        explorer.run_device_action(device(), DeviceAction::SafelyRemove);
+        let text = explorer
+            .error_rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .unwrap();
+        let reason = "this device does not offer that";
+        assert_eq!(
+            text,
+            failure_text(&device(), DeviceAction::SafelyRemove, reason)
+        );
+    }
+}

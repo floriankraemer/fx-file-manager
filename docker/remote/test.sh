@@ -10,9 +10,9 @@ agent_pid=""
 
 cleanup() {
   local status=$?
-  [ "$status" -eq 0 ] || "${compose[@]}" logs --tail 30 >&2 || true
+  [[ "$status" -eq 0 ]] || "${compose[@]}" logs --tail 30 >&2 || true
   "${compose[@]}" --profile tools down --volumes --remove-orphans >/dev/null 2>&1 || true
-  [ -z "$agent_pid" ] || kill "$agent_pid" 2>/dev/null || true
+  [[ -z "$agent_pid" ]] || kill "$agent_pid" 2>/dev/null || true
   rm -rf "$FX_TEST_DIR"
 }
 trap cleanup EXIT
@@ -69,4 +69,5 @@ export FX_TEST_FTP_HOST=127.0.0.1 FX_TEST_FTP_PORT=2121 FX_TEST_FTP_USER=fx FX_T
 export FX_TEST_WEBDAV_ADDRESS=http://127.0.0.1:8081 FX_TEST_WEBDAV_USER=fx FX_TEST_WEBDAV_PASSWORD=fxpass
 export FX_TEST_S3_ENDPOINT=http://127.0.0.1:9000 FX_TEST_S3_BUCKET=fxbucket FX_TEST_S3_KEY=fxkey FX_TEST_S3_SECRET=fxsecret123
 
-cargo test -p fx-remote --test contract -- --test-threads=4 "$@"
+# Word splitting is wanted: coverage passes "cargo llvm-cov --no-report".
+${FX_TEST_CARGO:-cargo test} -p fx-remote --test contract -- --test-threads=4 "$@"

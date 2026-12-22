@@ -1,9 +1,9 @@
 //! The remote copy engine against an in-memory `FileSystem` with failure injection.
 
 use fx_core::{
-    ByteRange, Caps, ConflictPolicy, Endpoint, EntryKind, FileSystem, FsError, FsResult, FsWriter,
-    Listing, Op, RemoteItem, RemotePath, RemoteRequest, RemoveMode, Resolution, Stat, Summary,
-    Transfer,
+    ByteRange, Caps, ConflictPolicy, Endpoint, EntryKind, ErrorOp, FileSystem, FsError, FsResult,
+    FsWriter, Listing, Op, RemoteItem, RemotePath, RemoteRequest, RemoveMode, Resolution, Stat,
+    Summary, Transfer,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, Cursor, Read, Write};
@@ -24,6 +24,14 @@ struct Faults {
     /// Destination path to the number of renames onto it that still fail.
     rename_fails: HashMap<String, usize>,
     server_copy_unsupported: bool,
+    server_copy_fails: bool,
+    /// The next read of this path fails once with this kind.
+    read_errors: HashMap<String, io::ErrorKind>,
+    unlistable: HashSet<String>,
+    /// Listed as symlinks.
+    links: HashSet<String>,
+    /// Sizes are not reported, as for documents a server renders on download.
+    sizeless: bool,
 }
 
 struct Inner {
@@ -57,12 +65,16 @@ impl Drop for Slot {
 
 struct Reader {
     data: Cursor<Vec<u8>>,
+    fail_once: Option<io::ErrorKind>,
     _slot: Slot,
 }
 
 impl Read for Reader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.data.read(buf)
+        match self.fail_once.take() {
+            Some(kind) => Err(kind.into()),
+            None => self.data.read(buf),
+        }
     }
 }
 
@@ -196,14 +208,21 @@ impl FileSystem for Mem {
         if !matches!(nodes.get(path.as_str()), Some(Node::Dir)) {
             return Err(FsError::NotFound);
         }
+        let faults = self.faults();
+        if faults.unlistable.contains(path.as_str()) {
+            return Err(FsError::PermissionDenied);
+        }
         let mut listing = Listing::default();
         for (name, node) in children(&nodes, path.as_str()) {
-            let (kind, size) = match node {
+            let (mut kind, size) = match node {
                 Node::Dir => (EntryKind::Dir, None),
                 Node::File(data, _) => (EntryKind::File, Some(data.len() as u64)),
             };
+            if faults.links.contains(&format!("{}/{name}", path.as_str())) {
+                kind = EntryKind::Symlink;
+            }
             listing.push(name.as_ref(), kind, false, 0)?;
-            listing.entries.last_mut().unwrap().size = size;
+            listing.entries.last_mut().unwrap().size = size.filter(|_| !faults.sizeless);
         }
         Ok(listing)
     }
@@ -216,7 +235,7 @@ impl FileSystem for Mem {
         };
         Ok(Stat {
             kind,
-            size,
+            size: size.filter(|_| !self.faults().sizeless),
             modified,
             created: None,
             mode: None,
@@ -232,6 +251,7 @@ impl FileSystem for Mem {
         cursor.set_position(range.start);
         Ok(Box::new(Reader {
             data: cursor,
+            fail_once: self.faults().read_errors.remove(path.as_str()),
             _slot: Slot::take(&self.0),
         }))
     }
@@ -316,6 +336,9 @@ impl FileSystem for Mem {
         self.0.server_copies.fetch_add(1, Ordering::SeqCst);
         if self.faults().server_copy_unsupported {
             return Err(FsError::Unsupported);
+        }
+        if self.faults().server_copy_fails {
+            return Err(FsError::Protocol("injected copy failure".into()));
         }
         let data = self.read(from.as_str()).ok_or(FsError::NotFound)?;
         self.put(to.as_str(), &data);
@@ -728,6 +751,190 @@ fn cancel_stops_the_transfer_and_leaves_only_complete_files() {
             .filter(|n| n.starts_with("/dst/f"))
             .all(|n| b.read(n).unwrap() == b"x")
     );
+}
+
+#[test]
+fn an_interrupted_read_is_retried_and_a_broken_one_leaves_no_file() {
+    let (a, b) = (Mem::new(writable()), Mem::new(writable()));
+    a.put("/f", b"data");
+    a.put("/g", b"data");
+    a.faults()
+        .read_errors
+        .insert("/f".into(), io::ErrorKind::Interrupted);
+    a.faults()
+        .read_errors
+        .insert("/g".into(), io::ErrorKind::ConnectionReset);
+    let s = run(
+        vec![
+            (at(&a, "a", "/f"), at(&b, "b", "/f")),
+            (at(&a, "a", "/g"), at(&b, "b", "/g")),
+        ],
+        Op::Copy,
+        ConflictPolicy::Skip,
+    );
+    assert_eq!(s.error_count(), 1);
+    assert_eq!(b.names(), ["/f"]);
+    assert_eq!(b.read("/f").unwrap(), b"data");
+}
+
+#[test]
+fn files_of_unknown_size_grow_the_total_as_they_stream() {
+    let (a, b) = (Mem::new(writable()), Mem::new(writable()));
+    tree(&a);
+    a.faults().sizeless = true;
+    let req = request(
+        vec![(at(&a, "a", "/src"), at(&b, "b", "/dst"))],
+        Op::Copy,
+        ConflictPolicy::Skip,
+        2,
+    );
+    let transfer = Transfer::start_remote(req, || {});
+    let handle = transfer.handle().clone();
+    assert_eq!(transfer.join().bytes, 10);
+    assert_eq!(handle.snapshot().bytes_total, 10);
+}
+
+fn server_copying() -> Mem {
+    Mem::new(Caps {
+        server_copy: true,
+        ..writable()
+    })
+}
+
+#[test]
+fn a_taken_name_is_never_handed_to_the_server_to_copy_over() {
+    let a = server_copying();
+    a.put("/f", b"new");
+    a.put("/g", b"old");
+    let s = run(
+        vec![(at(&a, "a", "/f"), at(&a, "a", "/g"))],
+        Op::Copy,
+        ConflictPolicy::Overwrite,
+    );
+    assert_eq!(s.error_count(), 0);
+    assert_eq!(a.0.server_copies.load(Ordering::SeqCst), 0);
+    assert_eq!(a.read("/g").unwrap(), b"new");
+}
+
+#[test]
+fn a_failed_server_copy_streams_that_file_and_is_tried_again_for_the_next() {
+    let a = server_copying();
+    a.faults().server_copy_fails = true;
+    a.put("/f", b"one");
+    a.put("/g", b"two");
+    let s = run(
+        vec![
+            (at(&a, "a", "/f"), at(&a, "a", "/f2")),
+            (at(&a, "a", "/g"), at(&a, "a", "/g2")),
+        ],
+        Op::Copy,
+        ConflictPolicy::Skip,
+    );
+    assert_eq!(s.error_count(), 0);
+    assert_eq!(a.0.server_copies.load(Ordering::SeqCst), 2);
+    assert_eq!(a.read("/g2").unwrap(), b"two");
+}
+
+#[test]
+fn moving_an_entry_onto_itself_does_nothing() {
+    let a = Mem::new(writable());
+    a.put("/f", b"data");
+    let s = run(
+        vec![(at(&a, "a", "/f"), at(&a, "a", "/f"))],
+        Op::Move,
+        ConflictPolicy::Overwrite,
+    );
+    assert_eq!((s.error_count(), s.kept_sources.len()), (0, 0));
+    assert_eq!(a.names(), ["/f"]);
+}
+
+#[test]
+fn a_refused_rename_is_reported_and_keeps_the_source() {
+    let a = Mem::new(writable());
+    a.put("/f", b"data");
+    a.faults().rename_fails.insert("/g".into(), 1);
+    let s = run(
+        vec![(at(&a, "a", "/f"), at(&a, "a", "/g"))],
+        Op::Move,
+        ConflictPolicy::Skip,
+    );
+    assert_eq!(s.error_count(), 1);
+    assert_eq!(s.errors[0].op, ErrorOp::Rename);
+    assert_eq!(a.names(), ["/f"]);
+}
+
+#[test]
+fn a_move_onto_an_existing_folder_merges_by_copying() {
+    let a = Mem::new(writable());
+    tree(&a);
+    a.dir("/dst");
+    let s = run(
+        vec![(at(&a, "a", "/src"), at(&a, "a", "/dst"))],
+        Op::Move,
+        ConflictPolicy::Skip,
+    );
+    assert_eq!((s.error_count(), s.kept_sources.len()), (0, 0));
+    assert_eq!(a.read("/dst/sub/b").unwrap(), b"bravo");
+    assert!(a.read("/src/a").is_none());
+}
+
+#[test]
+fn links_are_reported_not_copied_and_keep_the_source_of_a_move() {
+    let (a, b) = (Mem::new(writable()), Mem::new(writable()));
+    tree(&a);
+    a.faults().links.insert("/src/a".into());
+    let s = run(
+        vec![(at(&a, "a", "/src"), at(&b, "b", "/dst"))],
+        Op::Move,
+        ConflictPolicy::Skip,
+    );
+    assert_eq!((s.error_count(), s.skipped), (0, 1));
+    assert_eq!(s.errors[0].op, ErrorOp::Unsupported);
+    assert_eq!(s.kept_sources.len(), 1);
+    assert!(b.read("/dst/a").is_none());
+}
+
+#[test]
+fn a_folder_that_cannot_be_listed_is_an_error() {
+    let (a, b) = (Mem::new(writable()), Mem::new(writable()));
+    tree(&a);
+    a.faults().unlistable.insert("/src/sub".into());
+    let s = run(
+        vec![(at(&a, "a", "/src"), at(&b, "b", "/dst"))],
+        Op::Copy,
+        ConflictPolicy::Skip,
+    );
+    assert_eq!(s.error_count(), 1);
+    assert_eq!(s.errors[0].op, ErrorOp::List);
+    assert_eq!(b.read("/dst/a").unwrap(), b"alpha");
+}
+
+/// The walk waits on the question about the first item, so the second is certainly not started.
+#[test]
+fn cancel_at_a_question_leaves_the_later_items_alone() {
+    let (a, b) = (Mem::new(writable()), Mem::new(writable()));
+    tree(&a);
+    a.put("/later", b"x");
+    b.put("/dst", b"a file where the folder goes");
+    let (tx, rx) = std::sync::mpsc::channel();
+    let req = request(
+        vec![
+            (at(&a, "a", "/src"), at(&b, "b", "/dst")),
+            (at(&a, "a", "/later"), at(&b, "b", "/later")),
+        ],
+        Op::Copy,
+        ConflictPolicy::Ask,
+        1,
+    );
+    let transfer = Transfer::start_remote(req, move || {
+        let _ = tx.send(());
+    });
+    rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    transfer.handle().cancel();
+    let s = transfer.join();
+    assert!(s.cancelled);
+    assert_eq!((s.error_count(), s.items_done), (0, 0));
+    assert_eq!(b.names(), ["/dst"]);
 }
 
 #[test]

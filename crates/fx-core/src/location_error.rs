@@ -36,3 +36,26 @@ impl fmt::Display for LocationError {
 }
 
 impl std::error::Error for LocationError {}
+
+#[cfg(test)]
+mod tests {
+    use super::LocationError as E;
+
+    #[test]
+    fn every_rejection_says_what_is_wrong() {
+        let cases = [
+            (E::EmptyPath, "empty"),
+            (E::ControlCharacter, "control character"),
+            (E::InvalidName, "a name is not"),
+            (E::InvalidEscape, "escape"),
+            (E::EscapesRoot, "leaves the root"),
+            (E::InvalidServerId, "server id"),
+            (E::UnknownScheme("gopher".into()), "`gopher`"),
+            (E::MissingScheme, "scheme://server/path"),
+        ];
+        for (error, part) in cases {
+            let text = error.to_string();
+            assert!(text.contains(part), "{error:?}: {text}");
+        }
+    }
+}

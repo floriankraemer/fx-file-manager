@@ -8,7 +8,7 @@ pub use native::{Level, NativeShare, read_mac, read_windows};
 
 use std::fmt::Debug;
 use std::io;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CommandOutput {
@@ -36,12 +36,17 @@ impl Runner for SystemRunner {
         // A console program must not flash a window.
         #[cfg(windows)]
         std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
-        let output = command.output()?;
-        Ok(CommandOutput {
+        Ok(command.output()?.into())
+    }
+}
+
+impl From<Output> for CommandOutput {
+    fn from(output: Output) -> Self {
+        Self {
             ok: output.status.success(),
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-        })
+        }
     }
 }
 
@@ -58,6 +63,18 @@ impl Runner for NoRunner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_output_of_a_command_is_read_as_text() {
+        let output = CommandOutput::from(Output {
+            status: Default::default(),
+            stdout: b"shared".to_vec(),
+            stderr: vec![0xff],
+        });
+        assert!(output.ok);
+        assert_eq!(output.stdout, "shared");
+        assert_eq!(output.stderr, "\u{fffd}");
+    }
 
     #[test]
     fn a_command_that_is_not_there_is_an_error() {

@@ -364,6 +364,31 @@ fn a_committed_upload_arrives_with_a_precondition() {
 }
 
 #[test]
+fn a_flushed_upload_is_still_sent_only_on_commit() {
+    let (stub, fs, dav) = start(Dav::new());
+    let mut writer = fs.create_new(&path("/f"), None).unwrap();
+    writer.write_all(b"spooled").unwrap();
+    writer.flush().unwrap();
+    assert_eq!(stub.count("PUT"), 0);
+    writer.commit().unwrap();
+    assert_eq!(dav.file("/f").unwrap(), b"spooled");
+}
+
+#[test]
+fn a_failing_existence_check_creates_nothing() {
+    let stub = Stub::start(|request| match request.path() {
+        "/dav/f" => Response::new(403),
+        _ => Response::new(207).body(entry("/dav", None)),
+    });
+    let fs = connect_to(&stub).expect("connects");
+    assert!(matches!(
+        fs.create_new(&path("/f"), None),
+        Err(FsError::PermissionDenied)
+    ));
+    assert_eq!(stub.count("PUT"), 0);
+}
+
+#[test]
 fn an_empty_upload_creates_an_empty_file() {
     let (_, fs, dav) = start(Dav::new());
     upload(&*fs, "/empty", b"").unwrap();

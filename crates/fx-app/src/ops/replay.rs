@@ -293,3 +293,91 @@ fn transfer_back(from: &Path, to: &Path) -> Result<(), String> {
         ToString::to_string,
     ))
 }
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+    use crate::recycle::Trashed;
+
+    #[test]
+    fn a_move_across_devices_never_replaces_the_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("from"), dir.path().join("to"));
+        fs::write(&from, "new").unwrap();
+        fs::write(&to, "old").unwrap();
+        assert!(transfer_back(&from, &to).is_err());
+        assert_eq!(fs::read_to_string(&to).unwrap(), "old");
+
+        fs::remove_file(&to).unwrap();
+        assert_eq!(transfer_back(&from, &to), Ok(()));
+        assert_eq!(fs::read_to_string(&to).unwrap(), "new");
+        assert!(!from.exists());
+        let gone = transfer_back(&from, &dir.path().join("other"));
+        assert!(gone.is_err());
+    }
+
+    #[test]
+    fn a_bulk_rename_is_not_undone_over_an_existing_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let (old, new) = (dir.path().join("old"), dir.path().join("new"));
+        fs::write(&old, "taken").unwrap();
+        fs::write(&new, "renamed").unwrap();
+        let entry = UndoEntry::BulkRename {
+            pairs: vec![(old.clone(), new.clone())],
+        };
+        let out = apply(&entry, Direction::Undo, &Forgetful);
+        assert_eq!(
+            out.notice.text,
+            crate::tr("notice.exists", &[("name", "old")])
+        );
+        assert_eq!(fs::read_to_string(old).unwrap(), "taken");
+        assert!(out.undo.is_none() && new.exists());
+    }
+
+    /// A trash that takes everything but cannot say afterwards which item is which.
+    struct Forgetful;
+
+    impl TrashBackend for Forgetful {
+        fn trash(&self, paths: &[PathBuf]) -> Vec<io::Result<Trashed>> {
+            paths.iter().map(|_| Ok(Trashed::Unreliable)).collect()
+        }
+
+        fn restore(&self, items: &[TrashRef]) -> Vec<io::Result<()>> {
+            items.iter().map(|_| Ok(())).collect()
+        }
+    }
+
+    #[test]
+    fn items_that_cannot_be_told_apart_in_the_trash_keep_no_way_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("f");
+        fs::write(&file, "x").unwrap();
+        let entry = UndoEntry::Restored {
+            items: Created::of(&file).into_iter().collect(),
+        };
+        let out = apply(&entry, Direction::Undo, &Forgetful);
+        assert!(out.notice.text.ends_with(crate::t("undo.unreliable")));
+        assert!(out.undo.is_none());
+        assert_eq!(out.removed, [file]);
+    }
+
+    #[test]
+    fn a_partly_redone_entry_says_how_far_it_got() {
+        let step = Step {
+            done: 1,
+            total: 2,
+            first_problem: Some("boom".to_owned()),
+            ..Step::default()
+        };
+        let expected = crate::tr(
+            "undo.redo_partial",
+            &[
+                ("done", "1"),
+                ("total", "2"),
+                ("label", "x"),
+                ("error", "boom"),
+            ],
+        );
+        assert_eq!(notice_for(&step, Direction::Redo, "x").text, expected);
+    }
+}

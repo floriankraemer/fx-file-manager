@@ -267,6 +267,63 @@ mod tests {
     }
 
     #[test]
+    fn quarter_turns_swap_the_sides() {
+        use Orientation::*;
+        for turned in [Rotate90, Rotate270, Rotate90FlipH, Rotate270FlipH] {
+            assert_eq!(oriented_size(3, 2, turned), (2, 3), "{turned:?}");
+        }
+        for upright in [NoTransforms, Rotate180, FlipHorizontal, FlipVertical] {
+            assert_eq!(oriented_size(3, 2, upright), (3, 2), "{upright:?}");
+        }
+    }
+
+    #[test]
+    fn a_file_over_the_byte_limit_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("huge.png");
+        // Sparse where the file system allows it: nothing is written.
+        File::create(&path)
+            .unwrap()
+            .set_len(MAX_FILE_BYTES + 1)
+            .unwrap();
+        assert!(matches!(thumbnail(&path, 128), Err(ThumbError::TooLarge)));
+    }
+
+    fn jpeg_of(
+        pixel_format: jpeg_decoder::PixelFormat,
+        pixels: &[u8],
+    ) -> Result<DynamicImage, ThumbError> {
+        let info = jpeg_decoder::ImageInfo {
+            width: 1,
+            height: 1,
+            pixel_format,
+            coding_process: jpeg_decoder::CodingProcess::DctSequential,
+        };
+        jpeg_image(info, pixels.to_vec())
+    }
+
+    #[test]
+    fn every_jpeg_pixel_format_is_converted() {
+        use jpeg_decoder::PixelFormat::{CMYK32, L8, L16, RGB24};
+        let rgb = |format, pixels| jpeg_of(format, pixels).unwrap().to_rgb8().into_raw();
+        assert_eq!(rgb(RGB24, &[1, 2, 3]), [1, 2, 3]);
+        assert_eq!(rgb(L8, &[9]), [9, 9, 9]);
+        // Big-endian samples.
+        assert_eq!(jpeg_of(L16, &[1, 2]).unwrap().to_luma16().into_raw(), [258]);
+        // Adobe CMYK is inverted: the key channel scales the other three.
+        assert_eq!(rgb(CMYK32, &[255, 100, 0, 51]), [51, 20, 0]);
+    }
+
+    #[test]
+    fn a_short_jpeg_pixel_buffer_is_a_decode_error() {
+        use jpeg_decoder::PixelFormat::{CMYK32, L8, L16, RGB24};
+        for format in [RGB24, L8, L16, CMYK32] {
+            let result = jpeg_of(format, &[]);
+            assert!(matches!(result, Err(ThumbError::Decode(_))), "{format:?}");
+        }
+    }
+
+    #[test]
     fn oversized_pixel_counts_are_rejected_before_decoding() {
         assert!(matches!(
             check_pixels(20_000, 20_000),

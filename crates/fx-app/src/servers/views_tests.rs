@@ -316,3 +316,32 @@ fn macos_quotes_the_command_for_the_terminal_script() {
 fn on_path_finds_a_known_program_and_rejects_nonsense() {
     assert!(!super::on_path("definitely-not-a-program-fx"));
 }
+
+#[test]
+fn every_server_action_has_its_own_label() {
+    use ServerAction::*;
+    let actions = [
+        OpenInNewTab,
+        OpenInOtherPane,
+        OpenStartingFolder,
+        OpenLastFolder,
+        Edit,
+        Test,
+        OpenSshTerminal,
+        Disconnect,
+        Remove,
+    ];
+    let labels: std::collections::BTreeSet<_> =
+        actions.map(|a| a.label(true)).into_iter().collect();
+    assert_eq!(labels.len(), actions.len());
+    assert!(labels.iter().all(|label| !label.starts_with("servers.")));
+}
+
+#[test]
+fn on_path_sees_the_system_shell_and_the_current_os_matches_the_build() {
+    let shell = if cfg!(windows) { "cmd.exe" } else { "sh" };
+    assert!(super::on_path(shell));
+    let os = TerminalOs::current();
+    assert_eq!(os == TerminalOs::Windows, cfg!(windows));
+    assert_eq!(os == TerminalOs::MacOs, cfg!(target_os = "macos"));
+}

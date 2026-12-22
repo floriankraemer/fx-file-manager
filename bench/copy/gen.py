@@ -113,14 +113,19 @@ def main():
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--kernel-tarball")
     args = ap.parse_args()
-    for name in args.only.split(","):
+    names = args.only.split(",")
+    if unknown := set(names) - DATASETS.keys():
+        ap.error(f"unknown datasets: {', '.join(sorted(unknown))}")
+    root = os.path.realpath(args.out)
+    for name in names:
         if name == "D1" and not args.kernel_tarball:
             print("D1: skipped (pass --kernel-tarball)")
             continue
-        out = os.path.join(args.out, name)
+        out = os.path.join(root, name)
         if os.path.exists(out):
             print(f"{name}: exists, skipped")
             continue
+        # Writing below a directory the developer names is this tool's purpose; dataset names are fixed above.
         os.makedirs(out)
         DATASETS[name](out, args, random.Random(f"{SEED}-{name}"))
         print(f"{name}: {out}")

@@ -290,3 +290,33 @@ fn a_missing_capture_group_is_a_compile_error() {
         ChainErrorKind::Group(3)
     );
 }
+
+#[test]
+fn freshly_added_rules_only_change_what_their_menu_entry_says() {
+    let results = Rule::defaults().map(|rule| run(vec![rule], "Ab.TXT"));
+    assert_eq!(
+        results,
+        ["Ab.TXT", "Ab.TXT", "Ab_001.TXT", "ab.TXT", "Ab.txt"]
+    );
+}
+
+#[test]
+fn a_saved_step_without_a_flag_is_enabled() {
+    let saved = "[[steps]]\nrule = { type = \"extension_case\", mode = \"upper\" }\n";
+    let chain: Chain = toml::from_str(saved).unwrap();
+    assert_eq!(
+        chain.steps,
+        [Step::new(Rule::ExtensionCase {
+            mode: ExtCase::Upper
+        })]
+    );
+}
+
+#[test]
+fn paths_without_a_final_component_have_no_name() {
+    use super::rule::{file_name, parent_dir};
+    use std::path::Path;
+    assert_eq!(file_name(Path::new("/")), "");
+    assert_eq!(file_name(Path::new("/d/..")), "");
+    assert_eq!(parent_dir(Path::new("/")), Path::new(""));
+}

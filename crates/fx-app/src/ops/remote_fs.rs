@@ -34,3 +34,27 @@ pub(crate) fn remove_empty_dir(fs: &dyn FileSystem, path: &Path) -> io::Result<(
     fs.remove(&on_server(path)?, RemoveMode::EmptyDir)
         .map_err(io_error)
 }
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+    use fx_core::FsError;
+
+    #[test]
+    fn server_errors_keep_the_kind_the_replay_code_looks_at() {
+        let kind = |e| io_error(e).kind();
+        assert_eq!(kind(FsError::AlreadyExists), io::ErrorKind::AlreadyExists);
+        assert_eq!(kind(FsError::NotFound), io::ErrorKind::NotFound);
+        let refused = io::Error::from(io::ErrorKind::PermissionDenied);
+        assert_eq!(kind(FsError::Io(refused)), io::ErrorKind::PermissionDenied);
+        let other = io_error(FsError::PermissionDenied);
+        assert_eq!(other.kind(), io::ErrorKind::Other);
+        assert_eq!(other.to_string(), FsError::PermissionDenied.to_string());
+    }
+
+    #[test]
+    fn a_local_path_is_not_on_a_server() {
+        let err = on_server(Path::new("local.txt")).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+    }
+}

@@ -207,4 +207,25 @@ mod tests {
         );
         assert_eq!(fs_to_io(FsError::NotFound).kind(), io::ErrorKind::Other);
     }
+
+    #[test]
+    fn a_request_that_cannot_be_built_is_a_protocol_error() {
+        let http = reqwest::Client::new();
+        let error = http.get("not a url").build().unwrap_err();
+        assert!(matches!(reqwest_error(error), FsError::Protocol(_)));
+    }
+
+    #[tokio::test]
+    async fn a_dropped_connection_is_a_lost_connection_with_its_causes() {
+        // A server that hangs up, as a "closed" port can be reused or silently drop packets.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || listener.incoming().for_each(drop));
+        let error = reqwest::Client::new().get(url).send().await.unwrap_err();
+        let top = error.to_string();
+        assert!(matches!(
+            reqwest_error(error),
+            FsError::Connection(chain) if chain.starts_with(&top) && chain.len() > top.len()
+        ));
+    }
 }

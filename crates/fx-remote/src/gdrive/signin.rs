@@ -4,11 +4,13 @@ use super::api::{Api, http_client};
 use super::auth::{Credentials, REVOKE_URL, SCOPE, http_call, oauth_client, token_error};
 use super::callback::wait_for_code;
 use super::errors::reqwest_error;
+use super::route::reroute;
 use crate::runtime::runtime;
 use fx_core::{FsError, FsResult, ServerId};
 use oauth2::{AuthorizationCode, CsrfToken, PkceCodeChallenge, Scope, TokenResponse};
 use reqwest::header::CONTENT_TYPE;
 use std::collections::BTreeMap;
+use std::io;
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -59,13 +61,24 @@ pub fn cancel_sign_in(server: &ServerId) {
 
 /// Opens the browser and blocks until the user finishes, cancels or the time runs out.
 pub fn sign_in(server: &ServerId, client_id: &str, client_secret: &str) -> FsResult<SignedIn> {
+    sign_in_with(server, client_id, client_secret, |url| {
+        open_browser(url, |page| open::that_detached(page));
+    })
+}
+
+pub(super) fn sign_in_with(
+    server: &ServerId,
+    client_id: &str,
+    client_secret: &str,
+    show: impl FnOnce(&str),
+) -> FsResult<SignedIn> {
     let waiting = PendingSignIn::register(server);
-    let flow = run(client_id, client_secret, waiting.cancel.clone());
+    let flow = run(client_id, client_secret, waiting.cancel.clone(), show);
     runtime().block_on(flow)
 }
 
-fn open_browser(url: &str) {
-    if let Err(e) = open::that_detached(url) {
+fn open_browser(url: &str, launch: impl FnOnce(&str) -> io::Result<()>) {
+    if let Err(e) = launch(url) {
         log::warn!("could not open the browser for the Google sign-in: {e}");
     }
     let without_query = url.split(['?', '#']).next().unwrap_or_default();
@@ -84,7 +97,12 @@ async fn wait_for_browser(
     }
 }
 
-async fn run(client_id: &str, client_secret: &str, cancel: Arc<Notify>) -> FsResult<SignedIn> {
+async fn run(
+    client_id: &str,
+    client_secret: &str,
+    cancel: Arc<Notify>,
+    show: impl FnOnce(&str),
+) -> FsResult<SignedIn> {
     let http = http_client()?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
     let redirect = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
@@ -97,7 +115,7 @@ async fn run(client_id: &str, client_secret: &str, cancel: Arc<Notify>) -> FsRes
         .add_extra_param("access_type", "offline")
         .add_extra_param("prompt", "consent")
         .url();
-    open_browser(url.as_str());
+    show(url.as_str());
     let code = wait_for_browser(&listener, state.secret(), &cancel).await?;
     let token = client
         .exchange_code(AuthorizationCode::new(code))
@@ -130,11 +148,15 @@ async fn revoke(refresh_token: &str) -> FsResult<()> {
     let body = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("token", refresh_token)
         .finish();
-    let response = http_client()?
+    let http = http_client()?;
+    let request = http
         .post(REVOKE_URL)
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(body)
-        .send()
+        .build()
+        .map_err(reqwest_error)?;
+    let response = http
+        .execute(reroute(request))
         .await
         .map_err(reqwest_error)?;
     let status = response.status();
@@ -144,4 +166,39 @@ async fn revoke(refresh_token: &str) -> FsResult<()> {
     Err(FsError::Protocol(format!(
         "revoking the token: HTTP {status}"
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cancelling_ends_the_wait_for_the_browser() {
+        let server = ServerId::new("gd-cancel").unwrap();
+        let waiting = PendingSignIn::register(&server);
+        cancel_sign_in(&server);
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let result = wait_for_browser(&listener, "s", &waiting.cancel).await;
+        assert!(matches!(result, Err(FsError::Auth(t)) if t == "sign-in cancelled"));
+    }
+
+    #[test]
+    fn a_finished_sign_in_is_forgotten() {
+        let server = ServerId::new("gd-forget").unwrap();
+        let waiting = PendingSignIn::register(&server);
+        assert!(pending().contains_key("gd-forget"));
+        drop(waiting);
+        assert!(!pending().contains_key("gd-forget"));
+        cancel_sign_in(&server);
+    }
+
+    #[test]
+    fn a_browser_that_does_not_open_is_not_fatal() {
+        let mut asked = String::new();
+        open_browser("https://example.invalid/auth?state=s", |url| {
+            asked = url.to_owned();
+            Err(io::Error::other("no browser"))
+        });
+        assert_eq!(asked, "https://example.invalid/auth?state=s");
+    }
 }

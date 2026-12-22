@@ -135,6 +135,61 @@ fn a_lock_holder_without_endpoint_leads_to_standalone() {
     assert!(matches!(start_at(&address, None, SHORT), Role::Standalone));
 }
 
+#[test]
+fn a_lock_file_that_cannot_be_opened_leads_to_standalone() {
+    let dir = tempfile::tempdir().unwrap();
+    let address = address(dir.path());
+    // The lock path of a test address on Windows lies in the same directory, so this works everywhere.
+    fs::create_dir_all(address.lock_path()).unwrap();
+    assert!(matches!(start_at(&address, None, SHORT), Role::Standalone));
+}
+
+#[test]
+fn a_listener_that_only_fails_gives_up() {
+    let (sender, requests) = mpsc::channel();
+    let mut attempts = 0;
+    accept_loop(
+        || {
+            attempts += 1;
+            Err(io::Error::other("no"))
+        },
+        sender,
+        Arc::default(),
+    );
+    assert_eq!(attempts, MAX_ACCEPT_FAILURES);
+    assert!(requests.try_recv().is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn an_endpoint_that_cannot_be_bound_leads_to_standalone() {
+    let dir = tempfile::tempdir().unwrap();
+    let address = address(dir.path());
+    fs::create_dir(&address.0).unwrap();
+    assert!(matches!(start_at(&address, None, SHORT), Role::Standalone));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_request_nobody_waits_for_any_more_is_not_acknowledged() {
+    let (mut client, server) = Stream::pair().unwrap();
+    protocol::write_request(&mut client, None).unwrap();
+    let (sender, requests) = mpsc::channel();
+    drop(requests);
+    serve(server, &sender, &OnceLock::new());
+    assert!(protocol::read_ack(&mut client).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_user_address_is_an_absolute_socket_path_with_a_lock_beside_it() {
+    let Some(address) = Address::of_user() else {
+        return;
+    };
+    assert!(address.0.ends_with("fx-instance.sock"), "{address:?}");
+    assert!(address.lock_path().ends_with("fx-instance.lock"));
+}
+
 #[cfg(unix)]
 #[test]
 fn the_endpoint_is_restricted_to_the_owner() {

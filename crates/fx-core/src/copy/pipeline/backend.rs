@@ -95,3 +95,67 @@ pub(crate) struct Copied {
     pub(crate) cloned: bool,
     pub(crate) warnings: Vec<io::Error>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::copy::plan::{Durability, Schedule};
+    use crate::volume::FsKind;
+
+    fn with_ctx(test: impl FnOnce(&FileCtx<'_>)) {
+        let plan = CopyPlan {
+            workers: 1,
+            schedule: Schedule::Streaming,
+            methods: &[Method::ReadWrite],
+            buf_size: 4096,
+            large_file: 1,
+            uncached_from: None,
+            durability: Durability::None,
+            experiment: None,
+            verify: false,
+        };
+        let cache = MethodCache::default();
+        let shared = Shared::new(Box::new(|| {}));
+        test(&FileCtx {
+            plan: &plan,
+            cache: &cache,
+            shared: &shared,
+            caps: FsCaps::for_fs(FsKind::Ext4),
+            durable: false,
+            pair: "a -> b",
+        });
+    }
+
+    #[test]
+    fn only_errors_about_the_pair_disable_a_method() {
+        with_ctx(|ctx| {
+            let fails = |kind: io::ErrorKind| {
+                ctx.fall_back(Method::ReadWrite, &kind.into(), Path::new("f"))
+            };
+            assert!(!fails(io::ErrorKind::NotFound));
+            assert!(fails(io::ErrorKind::InvalidInput));
+            assert!(ctx.cache.disable(Method::ReadWrite), "disabled too early");
+        });
+        with_ctx(|ctx| {
+            let unsupported = io::ErrorKind::Unsupported.into();
+            assert!(ctx.fall_back(Method::ReadWrite, &unsupported, Path::new("f")));
+            assert!(ctx.fall_back(Method::ReadWrite, &unsupported, Path::new("g")));
+            assert!(!ctx.cache.disable(Method::ReadWrite), "still enabled");
+        });
+    }
+
+    #[test]
+    fn a_rolled_back_meter_takes_back_adopted_bytes_too() {
+        with_ctx(|ctx| {
+            let done = || ctx.shared.snapshot().bytes_done;
+            let (mut meter, mut other) = (ctx.meter(), ctx.meter());
+            meter.add(3);
+            other.add(4);
+            meter.adopt(other);
+            assert_eq!(done(), 7);
+            meter.rollback();
+            meter.rollback();
+            assert_eq!(done(), 0);
+        });
+    }
+}

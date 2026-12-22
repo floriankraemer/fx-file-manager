@@ -301,3 +301,151 @@ fn listing_age(tab: &Tab) -> Option<Duration> {
     };
     SystemTime::now().duration_since(view.listed_at).ok()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::explorer::tests::settle;
+    use crate::servers::fixtures::{FakeDialer, FakeFs, remote_at, sid, ssh};
+    use crate::servers::{ConnectionManager, FormDraft, FormKind};
+    use fx_core::{Caps, LocalFs};
+    use std::time::Instant;
+
+    fn explorer() -> (tempfile::TempDir, Explorer) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        let mut ex = Explorer::new(dir.path().to_path_buf(), || {});
+        settle(&mut ex);
+        let dialer = FakeDialer::new(FakeFs::new(Caps::LOCAL));
+        ex.remotes.connections = ConnectionManager::new(dialer as _);
+        ex.remotes.book.upsert(ssh("srv"));
+        (dir, ex)
+    }
+
+    fn sub(dir: &tempfile::TempDir) -> RemoteLocation {
+        RemoteLocation {
+            path: LocalFs::remote_path(&dir.path().join("sub")).unwrap(),
+            ..remote_at("srv", "/")
+        }
+    }
+
+    fn active_path(ex: &Explorer) -> RemotePath {
+        match ex.active().location() {
+            Location::Remote(remote) => remote.path.clone(),
+            Location::Local(path) => panic!("local tab at {}", path.display()),
+        }
+    }
+
+    #[test]
+    fn a_server_folder_opens_at_the_start_or_where_it_was_left() {
+        let (dir, mut ex) = explorer();
+        ex.navigate(Location::Remote(sub(&dir)));
+        settle(&mut ex);
+        ex.run_server_action(&sid("srv"), ServerAction::OpenStartingFolder);
+        assert!(active_path(&ex).is_root());
+        ex.run_server_action(&sid("srv"), ServerAction::OpenLastFolder);
+        assert_eq!(active_path(&ex), sub(&dir).path);
+        ex.run_server_action(&sid("ghost"), ServerAction::OpenLastFolder);
+        assert_eq!(active_path(&ex), sub(&dir).path);
+    }
+
+    #[test]
+    fn open_in_new_tab_adds_a_tab_on_the_server() {
+        let (_dir, mut ex) = explorer();
+        ex.run_server_action(&sid("srv"), ServerAction::OpenInNewTab);
+        assert_eq!(ex.windows[0].tabs.len(), 2);
+        assert!(ex.active().location().is_remote());
+    }
+
+    #[test]
+    fn testing_a_saved_server_hands_back_a_token_for_the_result() {
+        let (_dir, mut ex) = explorer();
+        assert!(
+            ex.run_server_action(&sid("ghost"), ServerAction::Test)
+                .is_none()
+        );
+        let mut draft = FormDraft::new(FormKind::Ftp);
+        draft.host = "127.0.0.1".to_owned();
+        draft.port = "1".to_owned();
+        draft.name = "files".to_owned();
+        draft.anonymous = true;
+        let profile = ex.draft_profile(&draft).unwrap();
+        let id = profile.id.clone();
+        ex.remotes.book.upsert(profile);
+        let Some(ServerFollowUp::TestStarted(token)) =
+            ex.run_server_action(&id, ServerAction::Test)
+        else {
+            panic!("no test was started");
+        };
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            assert!(Instant::now() < deadline, "the test did not finish");
+            ex.poll();
+            if let Some(result) = ex.take_test_result(token) {
+                assert!(result.is_err());
+                break;
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn removing_an_unsaved_entry_sends_the_last_tab_home() {
+        let (_dir, mut ex) = explorer();
+        ex.navigate(Location::Remote(remote_at("ghost", "/")));
+        settle(&mut ex);
+        ex.run_server_action(&sid("ghost"), ServerAction::Remove);
+        assert_eq!(ex.windows[0].tabs.len(), 1);
+        assert!(!ex.active().location().is_remote());
+        ex.close_or_leave(u64::MAX);
+        assert_eq!(ex.windows[0].tabs.len(), 1);
+    }
+
+    // Only the refusing paths run: a valid SSH profile would start a real terminal.
+    #[test]
+    fn a_terminal_for_a_server_without_ssh_reports_an_error() {
+        let (_dir, mut ex) = explorer();
+        ex.run_server_action(&sid("ghost"), ServerAction::OpenSshTerminal);
+        assert_eq!(
+            ex.error_rx.try_recv().unwrap(),
+            crate::t("servers.terminal_invalid")
+        );
+    }
+
+    #[test]
+    fn the_ssh_command_starts_in_the_folder_the_user_is_in() {
+        let (dir, mut ex) = explorer();
+        assert!(ex.terminal_folder(&sid("srv")).unwrap().is_root());
+        assert!(ex.ssh_command(&sid("ghost")).is_none());
+        ex.navigate(Location::Remote(sub(&dir)));
+        assert_eq!(ex.terminal_folder(&sid("srv")), Some(sub(&dir).path));
+        let command = ex.ssh_command(&sid("srv")).unwrap();
+        assert_eq!(command[0], "ssh");
+        assert!(command.iter().any(|arg| arg.contains("srv.example")));
+    }
+
+    #[test]
+    fn a_server_tab_takes_the_colour_of_its_profile() {
+        let (_dir, mut ex) = explorer();
+        assert_eq!(ex.tab_color(ex.active()), None);
+        let mut red = ssh("srv");
+        red.color = Some("#ff0000".to_owned());
+        ex.remotes.book.upsert(red);
+        ex.navigate(Location::Remote(remote_at("srv", "/")));
+        assert_eq!(ex.tab_color(ex.active()), Some("#ff0000"));
+    }
+
+    #[test]
+    fn a_portable_device_has_no_connection_to_report() {
+        let (dir, mut ex) = explorer();
+        let device = RemoteLocation {
+            kind: ProviderKind::Portable,
+            path: LocalFs::remote_path(dir.path()).unwrap(),
+            ..remote_at("phone", "/")
+        };
+        ex.navigate(Location::Remote(device));
+        assert!(ex.connection_banner(ex.active()).is_none());
+        assert!(ex.remote_status(ex.active()).is_none());
+        assert!(ex.active().location().is_remote());
+    }
+}

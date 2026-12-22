@@ -62,6 +62,15 @@ fn discover_of_a_missing_folder_is_empty() {
 }
 
 #[test]
+fn mounts_live_under_the_runtime_directory_of_the_user() {
+    assert_eq!(root_in(Some("/run/me".into())), Path::new("/run/me/gvfs"));
+    let fallback = root_in(None);
+    let uid = rustix::process::getuid().as_raw();
+    assert_eq!(fallback, PathBuf::from(format!("/run/user/{uid}/gvfs")));
+    assert_eq!(root_in(Some(OsString::new())), fallback);
+}
+
+#[test]
 fn a_device_without_an_address_cannot_be_mounted_again() {
     let device = Device {
         path: PathBuf::from("/x"),

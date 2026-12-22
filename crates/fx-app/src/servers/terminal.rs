@@ -102,8 +102,15 @@ pub fn on_path(name: &str) -> bool {
 
 /// Starts the terminal without waiting for it. `NotFound` when no terminal program is available.
 pub fn launch_terminal(ssh_command: &[String]) -> io::Result<()> {
-    let argv = terminal_launch(TerminalOs::current(), ssh_command, &on_path)
-        .ok_or(io::ErrorKind::NotFound)?;
+    spawn_detached(terminal_launch(
+        TerminalOs::current(),
+        ssh_command,
+        &on_path,
+    ))
+}
+
+fn spawn_detached(argv: Option<Vec<String>>) -> io::Result<()> {
+    let argv = argv.ok_or(io::ErrorKind::NotFound)?;
     let program = fx_core::system_program(&argv[0]).unwrap_or_else(|_| PathBuf::from(&argv[0]));
     let mut child = Command::new(program)
         .args(&argv[1..])
@@ -113,4 +120,23 @@ pub fn launch_terminal(ssh_command: &[String]) -> io::Result<()> {
         .spawn()?;
     thread::spawn(move || child.wait());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_a_terminal_nothing_is_started() {
+        let err = spawn_detached(None).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn the_chosen_program_is_started_with_its_arguments() {
+        // This test binary stands in for the terminal: the argument is a test filter that matches nothing.
+        let stand_in = std::env::current_exe().unwrap().display().to_string();
+        let argv = vec![stand_in, "fx-no-such-test".to_owned()];
+        assert!(spawn_detached(Some(argv)).is_ok());
+    }
 }

@@ -267,3 +267,54 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+
+    fn device(path: PathBuf, kind: DeviceKind) -> Device {
+        Device {
+            path,
+            label: "dev".to_owned(),
+            kind,
+            source: "source".to_owned(),
+            offline: false,
+        }
+    }
+
+    #[test]
+    fn the_innermost_device_that_can_go_away_holds_a_path() {
+        let root = PathBuf::from("mnt");
+        let places = [
+            device_place(device(root.clone(), DeviceKind::Removable)),
+            device_place(device(root.join("usb"), DeviceKind::Removable)),
+            device_place(device(root.join("usb").join("disk"), DeviceKind::Fixed)),
+        ];
+        let held = |path: PathBuf| Place::device_holding(&places, &path).map(|d| d.path.clone());
+        let file = root.join("usb").join("disk").join("f");
+        assert_eq!(held(file), Some(root.join("usb")));
+        assert_eq!(held(PathBuf::from("home")), None);
+    }
+
+    #[test]
+    fn only_network_devices_go_into_the_network_group() {
+        let network = device_place(device("n".into(), DeviceKind::Network));
+        assert_eq!(network.group, PlaceGroup::Network);
+        assert_eq!(network.share.is_some(), cfg!(windows));
+        let stick = device_place(device("s".into(), DeviceKind::Removable));
+        assert_eq!(stick.group, PlaceGroup::Devices);
+        assert_eq!(stick.share, None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_drive_root_is_one_breadcrumb() {
+        assert_eq!(
+            breadcrumbs(Path::new(r"C:\Users")),
+            [
+                ("C:".to_owned(), PathBuf::from(r"C:\")),
+                ("Users".to_owned(), PathBuf::from(r"C:\Users")),
+            ]
+        );
+    }
+}

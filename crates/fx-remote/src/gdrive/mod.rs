@@ -11,8 +11,11 @@ mod listing;
 mod model;
 mod ops;
 mod read;
+mod route;
 mod signin;
 mod state;
+#[cfg(test)]
+mod stub_tests;
 mod tree;
 mod write;
 

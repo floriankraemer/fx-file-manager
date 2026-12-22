@@ -17,6 +17,9 @@ CI fails when code crosses these thresholds:
 - Dependencies: `make audit` runs [cargo-audit](https://crates.io/crates/cargo-audit), which checks `Cargo.lock` against the [RustSec advisory database](https://rustsec.org).
   A known vulnerability fails the build; unmaintained and unsound crates are only reported.
   Install it with `cargo install --locked cargo-audit`.
+- Quality: `.github/workflows/quality.yml` measures line coverage with `make coverage-lcov` (workspace tests plus the FTP, SFTP, WebDAV and S3 contract tests against Docker servers), uploads it to Codecov and SonarCloud, and publishes the test and coverage badge data to the `badges` branch.
+  SonarCloud runs only when the `SONAR_TOKEN` secret is set, and needs Automatic Analysis switched off in the SonarCloud project.
+  `.github/workflows/codeql.yml` runs CodeQL on the Rust sources.
 
 Fix a finding by splitting the code, not by raising a threshold or adding `#[allow]`.
 

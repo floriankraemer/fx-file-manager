@@ -644,3 +644,84 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+
+    fn refuse(_: &Path) -> Result<(), String> {
+        Err("locked".to_owned())
+    }
+
+    #[test]
+    fn a_batch_that_deletes_nothing_counts_its_failures() {
+        let paths = [PathBuf::from("a"), PathBuf::from("b")];
+        let out = delete(&paths, false, refuse);
+        let first = crate::tr("notice.trash_failed", &[("name", "a"), ("error", "locked")]);
+        let expected = crate::tr(
+            "notice.delete_all_failed",
+            &[("first", &first), ("failed", "2"), ("total", "2")],
+        );
+        assert_eq!(out.notice.text, expected);
+        assert!(out.removed.is_empty());
+    }
+
+    #[test]
+    fn a_batch_that_trashes_some_says_how_many() {
+        let paths = [PathBuf::from("a"), PathBuf::from("b")];
+        let out = delete(&paths, false, |path| match path.to_str() {
+            Some("a") => Ok(()),
+            _ => refuse(path),
+        });
+        let first = crate::tr("notice.trash_failed", &[("name", "b"), ("error", "locked")]);
+        let expected = crate::tr(
+            "notice.trash_partial",
+            &[("done", "1"), ("total", "2"), ("first", &first)],
+        );
+        assert_eq!(out.notice.text, expected);
+        assert_eq!(out.removed, [PathBuf::from("a")]);
+    }
+
+    #[test]
+    fn leftovers_of_a_failed_rollback_are_listed_up_to_a_limit() {
+        let failure = Failure {
+            failed: PathBuf::from("x"),
+            error: io::Error::other("busy"),
+            applied: 7,
+            stuck: (1..=LISTED_LEFTOVERS + 1)
+                .map(|i| PathBuf::from(format!("s{i}")))
+                .collect(),
+        };
+        let expected = crate::tr(
+            "notice.bulk_rename_rollback_failed",
+            &[
+                ("name", "x"),
+                ("error", "busy"),
+                ("done", "7"),
+                ("left", "s1, s2, s3, s4, s5, …"),
+            ],
+        );
+        assert_eq!(bulk_failed(&failure).text, expected);
+    }
+
+    #[test]
+    fn a_failed_rename_or_new_folder_says_why_and_cannot_be_undone() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = rename(&dir.path().join("missing"), &dir.path().join("to"));
+        let reason = crate::t("os_error.not_found");
+        let expected = crate::tr(
+            "notice.rename_failed",
+            &[("name", "missing"), ("error", reason)],
+        );
+        assert_eq!(out.notice.text, expected);
+        assert!(out.undo.is_none());
+
+        let out = create_folder(dir.path().join("no").join("new"));
+        let expected = crate::tr(
+            "notice.folder_failed",
+            &[("name", "new"), ("error", reason)],
+        );
+        assert_eq!(out.notice.text, expected);
+        assert!(out.undo.is_none() && out.created.is_none());
+    }
+}

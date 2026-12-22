@@ -129,7 +129,8 @@ fn file_uri(path: &Path) -> String {
 }
 
 fn hex_md5(text: &str) -> String {
-    Md5::digest(text.as_bytes())
+    // The freedesktop thumbnail spec names cache files by MD5; it protects nothing.
+    Md5::digest(text.as_bytes()) // NOSONAR
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()

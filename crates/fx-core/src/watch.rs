@@ -72,14 +72,19 @@ fn run(
     };
     let mut watched = HashSet::new();
     while let Ok(mut dirs) = rx.recv() {
-        // Only the newest set matters; skip the ones queued while a slow watch call ran.
-        while let Ok(newer) = rx.try_recv() {
-            dirs = newer;
-        }
+        dirs = newest(rx, dirs);
         let wanted: HashSet<PathBuf> = dirs.into_iter().filter(|d| watchable(d)).collect();
         apply(&mut watcher, diff(&watched, &wanted), failed);
         watched = wanted;
     }
+}
+
+/// Only the newest set matters; skips the ones queued while a slow watch call ran.
+fn newest(rx: &Receiver<Vec<PathBuf>>, mut dirs: Vec<PathBuf>) -> Vec<PathBuf> {
+    while let Ok(newer) = rx.try_recv() {
+        dirs = newer;
+    }
+    dirs
 }
 
 fn report(event: &notify::Result<Event>, changed: &impl Fn(Option<&Path>)) {
@@ -206,6 +211,65 @@ mod tests {
                 .is_some_and(|got| !same_dir(got, dir.path()))),
             "unwatched folder still reported: {late:?}"
         );
+    }
+
+    #[test]
+    fn only_the_newest_queued_set_is_watched() {
+        let (tx, rx) = mpsc::channel();
+        for set in ["b", "c"] {
+            tx.send(vec![PathBuf::from(set)]).unwrap();
+        }
+        assert_eq!(newest(&rx, vec!["a".into()]), [PathBuf::from("c")]);
+        assert_eq!(newest(&rx, vec!["a".into()]), [PathBuf::from("a")]);
+    }
+
+    #[test]
+    fn the_worker_ends_with_its_handle() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = mpsc::channel();
+        let failed = AtomicBool::new(false);
+        tx.send(vec![dir.path().to_path_buf()]).unwrap();
+        drop(tx);
+        run(&rx, |_| {}, &failed);
+        assert!(!failed.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn events_report_the_parent_or_everything_after_a_drop() {
+        use notify::event::{AccessKind, Flag};
+        use notify::{Event, EventKind};
+
+        let seen = std::cell::RefCell::new(Vec::new());
+        let changed = |dir: Option<&Path>| seen.borrow_mut().push(dir.map(Path::to_path_buf));
+        let file = PathBuf::from("/x/f");
+        let access = Event::new(EventKind::Access(AccessKind::Read)).add_path(file.clone());
+        report(&Ok(access), &changed);
+        report(&Err(notify::Error::generic("lost")), &changed);
+        report(&Ok(Event::new(EventKind::Any).add_path(file)), &changed);
+        report(
+            &Ok(Event::new(EventKind::Other).set_flag(Flag::Rescan)),
+            &changed,
+        );
+        assert_eq!(*seen.borrow(), [Some(PathBuf::from("/x")), None]);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_watched_is_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = mpsc::channel();
+        let report_to = move |event: notify::Result<Event>| {
+            report(&event, &|changed: Option<&Path>| {
+                let _ = tx.send(changed.map(Path::to_path_buf));
+            });
+        };
+        let mut watcher = RecommendedWatcher::new(report_to, Config::default()).unwrap();
+        let failed = AtomicBool::new(false);
+        let wanted = HashSet::from([dir.path().join("missing"), dir.path().to_path_buf()]);
+        apply(&mut watcher, diff(&HashSet::new(), &wanted), &failed);
+        wait_for(&rx, dir.path(), |n| {
+            fs::write(dir.path().join(format!("{n}.txt")), b"x").unwrap();
+        });
+        assert!(!failed.load(Ordering::Relaxed));
     }
 
     #[test]

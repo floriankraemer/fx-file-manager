@@ -8,7 +8,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 /// threads) it retries with one thread and finally runs `op` on the calling thread.
 // ponytail: the inline fallback still reaches rayon's global pool for nested parallelism; make walk serial if that matters.
 pub(crate) fn run_in_pool<R: Send>(threads: usize, op: impl FnOnce() -> R + Send) -> R {
-    match pool(threads).or_else(|| pool(1)) {
+    run_on(pool(threads).or_else(|| pool(1)), op)
+}
+
+fn run_on<R: Send>(pool: Option<Arc<rayon::ThreadPool>>, op: impl FnOnce() -> R + Send) -> R {
+    match pool {
         Some(pool) => pool.install(op),
         None => op(),
     }
@@ -56,5 +60,11 @@ mod tests {
         assert_eq!(run_in_pool(3, rayon::current_num_threads), 3);
         let name = run_in_pool(3, || std::thread::current().name().map(str::to_owned));
         assert!(name.is_some_and(|n| n.starts_with("fx-worker-")));
+    }
+
+    #[test]
+    fn without_a_pool_the_work_runs_on_the_caller() {
+        let caller = std::thread::current().id();
+        assert_eq!(run_on(None, || std::thread::current().id()), caller);
     }
 }

@@ -2,6 +2,7 @@
 
 use super::auth::{Credentials, TokenSource};
 use super::errors::{Failure, classify, reqwest_error};
+use super::route::reroute;
 use fx_core::{FsError, FsResult};
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{Client, Method, RequestBuilder, Response};
@@ -80,9 +81,13 @@ impl Api {
         let mut refreshed = false;
         for attempt in 0..MAX_ATTEMPTS {
             let token = self.tokens.access_token().await?;
-            let response = build(&self.http)
+            let request = build(&self.http)
                 .bearer_auth(token)
-                .send()
+                .build()
+                .map_err(reqwest_error)?;
+            let response = self
+                .http
+                .execute(reroute(request))
                 .await
                 .map_err(reqwest_error)?;
             let status = response.status().as_u16();

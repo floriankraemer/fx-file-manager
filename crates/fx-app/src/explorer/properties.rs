@@ -36,3 +36,36 @@ impl Explorer {
         changed
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::remote_paths::path_of;
+    use crate::servers::fixtures::remote_at;
+    use fx_core::Location;
+
+    fn explorer() -> (tempfile::TempDir, Explorer) {
+        let dir = tempfile::tempdir().unwrap();
+        let ex = Explorer::new(dir.path().to_path_buf(), || {});
+        (dir, ex)
+    }
+
+    #[test]
+    fn server_entries_have_no_properties_window() {
+        let (_dir, mut ex) = explorer();
+        let remote = path_of(&Location::Remote(remote_at("srv", "/a.txt")));
+        assert!(ex.open_properties(vec![remote]).is_none());
+        assert_eq!(
+            ex.take_notice().unwrap().text,
+            crate::t("notice.server_unsupported")
+        );
+    }
+
+    #[test]
+    fn system_commands_are_opt_in() {
+        let (_dir, mut ex) = explorer();
+        let none = Arc::clone(&ex.commands);
+        ex.use_system_commands();
+        assert!(!Arc::ptr_eq(&none, &ex.commands));
+    }
+}

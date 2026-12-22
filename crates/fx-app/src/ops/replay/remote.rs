@@ -33,3 +33,21 @@ fn unsupported() -> Step {
         ..Step::default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::servers::fixtures::FakeFs;
+    use fx_core::Caps;
+
+    #[test]
+    fn trash_entries_cannot_be_taken_back_on_a_server() {
+        let fs = FakeFs::new(Caps::LOCAL);
+        let step = replay(&UndoEntry::Trashed { items: Vec::new() }, &*fs);
+        assert_eq!((step.done, step.total), (0, 1));
+        assert_eq!(
+            step.first_problem.as_deref(),
+            Some(crate::t("notice.server_unsupported"))
+        );
+    }
+}

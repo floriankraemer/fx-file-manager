@@ -133,6 +133,16 @@ mod tests {
     }
 
     #[test]
+    fn unlocking_a_folder_makes_its_files_writable_again() {
+        let t = tempfile::tempdir().unwrap();
+        let file = t.path().join("f");
+        fs::write(&file, "x").unwrap();
+        set_read_only(&file, true).unwrap();
+        make_writable(t.path());
+        assert!(!fs::metadata(&file).unwrap().permissions().readonly());
+    }
+
+    #[test]
     fn only_old_folders_of_ours_are_swept_and_links_are_not_followed() {
         let t = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();

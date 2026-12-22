@@ -40,3 +40,20 @@ impl PlaceGroup {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_group_has_its_own_title() {
+        let titles = PlaceGroup::ALL.map(PlaceGroup::title);
+        for (i, title) in titles.iter().enumerate() {
+            assert!(
+                !title.is_empty() && !title.starts_with("places."),
+                "{title}"
+            );
+            assert!(!titles[..i].contains(title), "duplicate {title}");
+        }
+    }
+}
