@@ -222,7 +222,7 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn a_preview_from_the_system_cache_keeps_the_thumbnail_size() {
+    fn a_preview_reports_the_thumbnail_size_as_its_source() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("a.png");
         image::RgbaImage::new(40, 20).save(&path).unwrap();

@@ -218,3 +218,77 @@ fn stamp(time: SystemTime) -> Stamp {
         second: (of_day % 60) as u8,
     }
 }
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+
+    fn stamp_of(year: i32, month: u8, day: u8, hour: u8, minute: u8, second: u8) -> Stamp {
+        Stamp {
+            year,
+            month,
+            day,
+            hour,
+            minute,
+            second,
+        }
+    }
+
+    #[test]
+    fn an_exif_date_keeps_every_field() {
+        let taken = DateTime {
+            year: 2021,
+            month: 3,
+            day: 4,
+            hour: 5,
+            minute: 6,
+            second: 7,
+        };
+        assert_eq!(exif_stamp(taken), stamp_of(2021, 3, 4, 5, 6, 7));
+    }
+
+    #[test]
+    fn a_time_before_the_epoch_is_rounded_towards_the_past() {
+        let half = UNIX_EPOCH - Duration::from_millis(500);
+        assert_eq!(stamp(half), stamp_of(1969, 12, 31, 23, 59, 59));
+        let day = UNIX_EPOCH - Duration::from_secs(86_400);
+        assert_eq!(stamp(day), stamp_of(1969, 12, 31, 0, 0, 0));
+    }
+
+    #[test]
+    fn a_read_nobody_listens_to_stops_after_the_first_batch() {
+        let paths = vec![PathBuf::from("fx-missing"); 2 * CHUNK];
+        let (tx, rx) = mpsc::channel();
+        drop(rx);
+        let needs = MetaNeeds {
+            dates: true,
+            exif: false,
+            id3: false,
+        };
+        let job = Job::new(paths, needs, tx, Arc::new(|| {}), Arc::default());
+        job.work();
+        assert_eq!(job.next.load(Relaxed), CHUNK);
+    }
+
+    #[test]
+    fn wakes_are_throttled() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&count);
+        let wake: Wake = Arc::new(move || {
+            counter.fetch_add(1, Relaxed);
+        });
+        let (tx, _rx) = mpsc::channel();
+        let mut job = Job::new(Vec::new(), MetaNeeds::default(), tx, wake, Arc::default());
+        job.wake_if_due();
+        assert_eq!(count.load(Relaxed), 0, "too early");
+        job.started = Instant::now()
+            .checked_sub(Duration::from_secs(1))
+            .expect("the machine is up for a second");
+        job.wake_if_due();
+        assert_eq!(count.load(Relaxed), 1);
+        // A wake that is still fresh, however slow the test machine is.
+        job.last_wake_ms.store(u64::MAX, Relaxed);
+        job.wake_if_due();
+        assert_eq!(count.load(Relaxed), 1);
+    }
+}

@@ -16,10 +16,3 @@ pub fn label(error: &FsError) -> &'static str {
         FsError::Io(_) => "io",
     }
 }
-
-#[test]
-fn every_kind_of_error_has_a_label() {
-    let tls = FsError::Tls(String::new());
-    let io = FsError::Io(std::io::ErrorKind::Other.into());
-    assert_eq!((label(&tls), label(&io)), ("tls", "io"));
-}

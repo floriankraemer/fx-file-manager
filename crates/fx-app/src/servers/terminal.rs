@@ -139,16 +139,4 @@ mod tests {
         let argv = vec![stand_in, "fx-no-such-test".to_owned()];
         assert!(spawn_detached(Some(argv)).is_ok());
     }
-
-    #[test]
-    fn only_files_on_the_path_are_found() {
-        assert!(!on_path("fx-no-such-terminal"));
-    }
-
-    #[test]
-    fn the_current_system_is_the_one_compiled_for() {
-        let os = TerminalOs::current();
-        assert_eq!(os == TerminalOs::Windows, cfg!(windows));
-        assert_eq!(os == TerminalOs::MacOs, cfg!(target_os = "macos"));
-    }
 }

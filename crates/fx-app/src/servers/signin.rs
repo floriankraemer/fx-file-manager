@@ -199,7 +199,6 @@ mod tests {
 
     #[test]
     fn secrets_are_deleted_even_when_revoking_failed() {
-        log::set_max_level(log::LevelFilter::Trace);
         let mut deleted = false;
         let result = forget(&drive(), Err("offline".to_owned()), || {
             deleted = true;

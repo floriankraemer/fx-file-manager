@@ -74,3 +74,18 @@ impl Read for SftpReader {
         Ok(count)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openssh_sftp_client::Error;
+
+    #[test]
+    fn read_failures_keep_the_kind_of_an_io_error() {
+        let kept = into_io(Error::IOError(io::ErrorKind::InvalidData.into()));
+        assert_eq!(kept.kind(), io::ErrorKind::InvalidData);
+        let other = into_io(Error::UnsupportedExtension(&"x"));
+        assert_eq!(other.kind(), io::ErrorKind::Other);
+        assert!(!other.to_string().is_empty());
+    }
+}

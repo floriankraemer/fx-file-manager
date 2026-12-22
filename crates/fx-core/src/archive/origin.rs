@@ -100,6 +100,8 @@ mod tests {
         Origin(Some(b"0081;00000000;fx;".to_vec()))
             .mark(&file)
             .unwrap();
+        // The mark is metadata: the extracted bytes stay as they are.
+        assert_eq!(std::fs::read(&file).unwrap(), b"f");
     }
 
     #[cfg(any(windows, target_os = "macos"))]

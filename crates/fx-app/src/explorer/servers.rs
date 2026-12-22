@@ -498,3 +498,61 @@ fn list_remote_view(fs: &dyn FileSystem, path: &RemotePath) -> Result<DirView, F
         listed_at,
     ))
 }
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+    use crate::servers::fixtures::{remote_at, sid};
+
+    fn explorer() -> (tempfile::TempDir, Explorer) {
+        let dir = tempfile::tempdir().unwrap();
+        let ex = Explorer::new(dir.path().to_path_buf(), || {});
+        (dir, ex)
+    }
+
+    #[test]
+    fn an_unknown_server_is_neither_opened_connected_nor_removed() {
+        let (dir, mut ex) = explorer();
+        let id = sid("ghost");
+        ex.open_server(&id, true);
+        ex.connect_server(&id);
+        ex.remove_server(&id);
+        assert_eq!(ex.windows[0].tabs.len(), 1);
+        assert_eq!(ex.active().folder_path(), dir.path());
+        assert_eq!(ex.connection_state(&id), ConnectionState::Disconnected);
+    }
+
+    #[test]
+    fn a_device_tab_is_titled_after_its_folder_or_as_a_device() {
+        let (_dir, mut ex) = explorer();
+        let device = |path| {
+            Location::Remote(RemoteLocation {
+                kind: ProviderKind::Portable,
+                ..remote_at("phone", path)
+            })
+        };
+        ex.navigate(device("/"));
+        assert_eq!(ex.tab_title(ex.active()), crate::t("portable.device"));
+        ex.navigate(device("/DCIM"));
+        assert_eq!(ex.tab_title(ex.active()), "DCIM");
+    }
+
+    #[test]
+    fn a_tab_that_never_listed_shows_why_the_connection_was_lost() {
+        let (_dir, mut ex) = explorer();
+        let tab = ex.active_mut();
+        let generation = tab.begin_load();
+        let done = RemoteListed {
+            tab_id: tab.id(),
+            generation,
+            server: sid("srv"),
+            attempt: 0,
+            result: Err(FsError::NotFound),
+        };
+        assert!(ex.keep_or_fail(0, 0, &done));
+        let LoadState::Failed(text) = ex.active().state() else {
+            panic!("expected a failure");
+        };
+        assert_eq!(*text, FsError::NotFound.to_string());
+    }
+}

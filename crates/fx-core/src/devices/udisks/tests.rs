@@ -176,5 +176,5 @@ fn a_partition_without_a_drive_is_only_unmounted() {
 #[test]
 fn errors_without_a_sentence_are_still_reported() {
     let error = reason(zbus::Error::InvalidReply);
-    assert!(!error.reason().is_empty());
+    assert_eq!(error.reason(), zbus::Error::InvalidReply.to_string());
 }

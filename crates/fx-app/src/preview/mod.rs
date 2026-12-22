@@ -165,3 +165,17 @@ fn read_head(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod edge_tests {
+    use super::TextEncoding;
+
+    #[test]
+    fn every_encoding_is_named() {
+        use TextEncoding::*;
+        assert_eq!(
+            [Utf8, Utf8Bom, Utf16Le, Utf16Be].map(|e| e.label()),
+            ["UTF-8", "UTF-8 BOM", "UTF-16 LE", "UTF-16 BE"]
+        );
+    }
+}

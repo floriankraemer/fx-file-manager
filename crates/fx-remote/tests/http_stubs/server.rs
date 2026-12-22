@@ -172,11 +172,15 @@ fn read_headers(reader: &mut impl BufRead) -> Vec<(String, String)> {
 }
 
 fn write_response(mut stream: TcpStream, method: &str, response: &Response) {
-    let mut head = format!(
-        "HTTP/1.1 {} Stub\r\nContent-Length: {}\r\nConnection: close\r\n",
-        response.status,
-        response.body.len()
-    );
+    let mut head = format!("HTTP/1.1 {} Stub\r\nConnection: close\r\n", response.status);
+    // A stub may announce a size it does not send, as for a HEAD of a huge object.
+    let announced = response
+        .headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("content-length"));
+    if !announced {
+        head.push_str(&format!("Content-Length: {}\r\n", response.body.len()));
+    }
     for (name, value) in &response.headers {
         head.push_str(&format!("{name}: {value}\r\n"));
     }

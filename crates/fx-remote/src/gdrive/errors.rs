@@ -216,13 +216,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_refused_connection_is_a_lost_connection_with_its_causes() {
-        // A port that was free a moment ago: nothing listens there.
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|l| l.local_addr())
-            .unwrap()
-            .port();
-        let url = format!("http://127.0.0.1:{port}");
+    async fn a_dropped_connection_is_a_lost_connection_with_its_causes() {
+        // A server that hangs up, as a "closed" port can be reused or silently drop packets.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || listener.incoming().for_each(drop));
         let error = reqwest::Client::new().get(url).send().await.unwrap_err();
         let top = error.to_string();
         assert!(matches!(

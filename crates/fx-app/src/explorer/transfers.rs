@@ -184,3 +184,23 @@ impl Explorer {
         changed
     }
 }
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+
+    #[test]
+    fn copying_nothing_says_so_and_pasting_an_empty_clipboard_does_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut ex = Explorer::new(dir.path().to_path_buf(), || {});
+        ex.paste(None);
+        assert!(ex.take_notice().is_none());
+        assert!(!ex.transfers_active());
+        ex.copy_paths_to_clipboard(Vec::new(), false);
+        assert_eq!(
+            ex.take_notice().unwrap().text,
+            crate::t("notice.nothing_selected")
+        );
+        assert!(!ex.can_paste());
+    }
+}
