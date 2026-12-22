@@ -146,3 +146,51 @@ impl From<GlobScopeChoice> for GlobScope {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_translated(labels: &[&str]) {
+        for (i, label) in labels.iter().enumerate() {
+            assert!(!label.is_empty() && !label.contains('_'), "{label}");
+            assert!(!labels[..i].contains(label), "duplicate {label}");
+        }
+    }
+
+    #[test]
+    fn every_choice_has_its_own_label() {
+        assert_translated(&DragModifier::ALL.map(DragModifier::label));
+        assert_translated(&ConflictChoice::ALL.map(ConflictChoice::label));
+        assert_translated(&GlobScopeChoice::ALL.map(GlobScopeChoice::label));
+    }
+
+    #[test]
+    fn drag_copy_modifier_follows_the_platform() {
+        let expected = if cfg!(target_os = "macos") {
+            DragModifier::Alt
+        } else {
+            DragModifier::Ctrl
+        };
+        assert_eq!(DragModifier::default(), expected);
+    }
+
+    #[test]
+    fn choices_map_to_the_engine_values() {
+        assert_eq!(
+            ConflictChoice::ALL.map(ConflictPolicy::from),
+            [
+                ConflictPolicy::Ask,
+                ConflictPolicy::Skip,
+                ConflictPolicy::Overwrite,
+                ConflictPolicy::KeepBoth,
+                ConflictPolicy::OverwriteIfNewer,
+                ConflictPolicy::SkipIdentical,
+            ]
+        );
+        assert_eq!(
+            GlobScopeChoice::ALL.map(GlobScope::from),
+            [GlobScope::Name, GlobScope::RelativePath]
+        );
+    }
+}

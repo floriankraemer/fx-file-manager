@@ -115,13 +115,13 @@ fn take_lock(path: &Path) -> io::Result<Option<File>> {
 }
 
 fn listen(lock: File, address: &Address) -> io::Result<Primary> {
-    let listener = Listener::bind(address)?;
+    let mut listener = Listener::bind(address)?;
     let (sender, requests) = mpsc::channel();
     let waker = Arc::new(OnceLock::new());
     let wake = Arc::clone(&waker);
     thread::Builder::new()
         .name("fx-instance".into())
-        .spawn(move || accept_loop(listener, sender, wake))?;
+        .spawn(move || accept_loop(move || listener.accept(), sender, wake))?;
     Ok(Primary {
         requests,
         waker,
@@ -129,10 +129,14 @@ fn listen(lock: File, address: &Address) -> io::Result<Primary> {
     })
 }
 
-fn accept_loop(mut listener: Listener, sender: Sender<Request>, waker: Arc<OnceLock<Waker>>) {
+fn accept_loop(
+    mut accept: impl FnMut() -> io::Result<Stream>,
+    sender: Sender<Request>,
+    waker: Arc<OnceLock<Waker>>,
+) {
     let mut failures = 0;
     while failures < MAX_ACCEPT_FAILURES {
-        let stream = match listener.accept() {
+        let stream = match accept() {
             Ok(stream) => stream,
             Err(e) => {
                 failures += 1;

@@ -2,10 +2,15 @@
 
 use crate::settings::home_dir;
 use std::fs;
+use std::path::PathBuf;
 
 /// Reads `~/.ssh/config`; no file or no home folder gives no hosts.
 pub fn read_ssh_config_hosts() -> Vec<String> {
-    let Some(path) = home_dir().map(|home| home.join(".ssh").join("config")) else {
+    hosts_in(home_dir())
+}
+
+fn hosts_in(home: Option<PathBuf>) -> Vec<String> {
+    let Some(path) = home.map(|home| home.join(".ssh").join("config")) else {
         return Vec::new();
     };
     fs::read_to_string(path).map_or_else(|_| Vec::new(), |text| parse_ssh_config_hosts(&text))
@@ -35,4 +40,20 @@ fn host_names(line: &str) -> impl Iterator<Item = &str> {
     names
         .split_whitespace()
         .filter(move |name| is_host && !name.contains(['*', '?', '!']))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hosts_come_from_the_config_below_the_home_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().to_path_buf();
+        assert!(hosts_in(None).is_empty());
+        assert!(hosts_in(Some(root.clone())).is_empty());
+        fs::create_dir(root.join(".ssh")).unwrap();
+        fs::write(root.join(".ssh").join("config"), "Host web *.lan web\n").unwrap();
+        assert_eq!(hosts_in(Some(root)), ["web"]);
+    }
 }

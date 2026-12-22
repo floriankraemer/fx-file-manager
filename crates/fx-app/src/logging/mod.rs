@@ -32,7 +32,11 @@ struct FileLogger {
 /// Returns the log file path, or `None` when no log directory is available or writable; the app
 /// then runs without a log rather than failing.
 pub fn init() -> Option<PathBuf> {
-    let path = log_dir()?.join("fx.log");
+    init_in(log_dir()?)
+}
+
+fn init_in(dir: PathBuf) -> Option<PathBuf> {
+    let path = dir.join("fx.log");
     let sink = RotatingFile::open(path.clone(), MAX_FILE_BYTES, KEEP).ok()?;
     let own = level_from_env();
     let logger = FileLogger {
@@ -211,5 +215,79 @@ mod tests {
             line.ends_with("] fx_core::copy: copied 3 files\n"),
             "{line}"
         );
+    }
+}
+
+#[cfg(test)]
+mod sink_tests {
+    use super::*;
+    use log::Level;
+
+    fn logger(path: PathBuf) -> FileLogger {
+        FileLogger {
+            sink: Mutex::new(RotatingFile::open(path, MAX_FILE_BYTES, KEEP).unwrap()),
+            own: LevelFilter::Debug,
+            deps: LevelFilter::Warn,
+            echo_stderr: true,
+        }
+    }
+
+    fn emit(logger: &FileLogger, target: &str, level: Level, message: &str) {
+        logger.log(
+            &Record::builder()
+                .target(target)
+                .level(level)
+                .args(format_args!("{message}"))
+                .build(),
+        );
+    }
+
+    #[test]
+    fn dependencies_are_held_to_a_quieter_level_than_fx() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("fx.log");
+        let logger = logger(path.clone());
+
+        emit(&logger, "fx_core::copy", Level::Debug, "own debug");
+        emit(&logger, "fx_core::copy", Level::Trace, "own trace");
+        emit(&logger, "wgpu_core", Level::Info, "dep info");
+        emit(&logger, "wgpu_core", Level::Warn, "dep warn");
+        logger.flush();
+
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(
+            text.contains("own debug") && text.contains("dep warn"),
+            "{text}"
+        );
+        assert_eq!(text.lines().count(), 2, "{text}");
+    }
+
+    #[test]
+    fn the_log_directory_is_absolute_and_belongs_to_fx() {
+        let Some(dir) = log_dir() else { return };
+        assert!(dir.is_absolute());
+        assert!(dir.components().any(|c| c.as_os_str() == "fx"), "{dir:?}");
+    }
+
+    /// The only test that installs the global logger: there is one per process.
+    #[test]
+    fn once_installed_the_logger_also_records_panics() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = init_in(dir.path().to_path_buf()).unwrap();
+        assert_eq!(init_in(dir.path().to_path_buf()), None, "installed twice");
+
+        assert!(std::panic::catch_unwind(|| panic!("boom for the log")).is_err());
+
+        if std::env::var_os("FX_LOG").is_none() {
+            let text = std::fs::read_to_string(path).unwrap();
+            assert!(text.contains("boom for the log"), "{text}");
+        }
+    }
+
+    #[test]
+    fn level_defaults_to_info() {
+        if std::env::var_os("FX_LOG").is_none() {
+            assert_eq!(level_from_env(), LevelFilter::Info);
+        }
     }
 }

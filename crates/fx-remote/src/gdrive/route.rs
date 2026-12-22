@@ -2,11 +2,6 @@
 
 use reqwest::Request;
 
-#[cfg(not(test))]
-pub(super) fn reroute(request: Request) -> Request {
-    request
-}
-
 #[cfg(test)]
 thread_local! {
     /// Port 9 answers nothing, so a test without a stub never reaches Google.
@@ -18,8 +13,14 @@ pub(super) fn point_at(port: u16) {
     PORT.set(port);
 }
 
+pub(super) fn reroute(request: Request) -> Request {
+    #[cfg(test)]
+    let request = to_stub(request);
+    request
+}
+
 #[cfg(test)]
-pub(super) fn reroute(mut request: Request) -> Request {
+fn to_stub(mut request: Request) -> Request {
     let url = request.url_mut();
     url.set_scheme("http").expect("http is a valid scheme");
     url.set_host(Some("127.0.0.1")).expect("a valid host");

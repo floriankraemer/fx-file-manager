@@ -16,6 +16,9 @@ mod paths;
 mod read;
 mod write;
 
+#[cfg(test)]
+mod stub_tests;
+
 use std::io::Read;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
