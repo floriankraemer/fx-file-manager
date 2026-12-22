@@ -2,8 +2,10 @@
 //!
 //! Every option is declared once in [`ROWS`]; pages and search both derive from that registry.
 
+mod engine_rows;
 mod keyboard;
 mod layout;
+mod note;
 mod rows;
 
 use super::CONTENT_PADDING;
@@ -13,7 +15,7 @@ use eframe::egui::{
     self, Align, Context, Key, Layout, Modifiers, RichText, ScrollArea, TextEdit, Ui,
     ViewportBuilder, ViewportClass, ViewportCommand, ViewportId,
 };
-use fx_app::{Explorer, Settings, t};
+use fx_app::{EngineInfo, Explorer, Settings, t};
 use keyboard::keyboard_section;
 use layout::{category_row, form, group_box, title};
 pub use rows::Form;
@@ -122,6 +124,10 @@ pub struct State {
     embedded: bool,
     /// The user asked for the list of saved servers.
     manage_servers: bool,
+    /// What the last probe found about each search engine.
+    engines: Vec<EngineInfo>,
+    /// The engines were probed since the Search page was last opened.
+    probed: bool,
 }
 
 impl State {
@@ -139,6 +145,8 @@ impl State {
             previewed: saved.clone(),
             embedded: false,
             manage_servers: false,
+            engines: Vec::new(),
+            probed: false,
         }
     }
 
@@ -148,6 +156,16 @@ impl State {
         let folder = self.start_text.trim();
         settings.start_folder = (!folder.is_empty()).then(|| PathBuf::from(folder));
         settings
+    }
+
+    /// Probes the engines each time the Search page is opened, and keeps the latest answer for it.
+    fn sync_engines(&mut self, explorer: &mut Explorer) {
+        let on_page = self.category == Category::Search;
+        if on_page && !self.probed {
+            explorer.refresh_engine_availability();
+        }
+        self.probed = on_page;
+        self.engines = explorer.engine_infos();
     }
 
     /// Whether the saved servers were asked for since the last call.
@@ -198,6 +216,7 @@ fn page(ui: &mut Ui, st: &mut State, current_folder: String) {
     let mut f = Form {
         draft: &mut st.draft,
         start_text: &mut st.start_text,
+        engines: &st.engines,
         current_folder,
         manage_servers: &mut st.manage_servers,
     };
@@ -320,6 +339,7 @@ pub fn show(ctx: &Context, explorer: &mut Explorer, st: &mut State) -> bool {
         .with_inner_size([960.0, 640.0])
         .with_min_inner_size([740.0, 510.0]);
     let mut out = Outcome::default();
+    st.sync_engines(explorer);
     ctx.show_viewport_immediate(viewport_id(), builder, |ui, class| {
         window(ui, class, explorer, st, &mut out);
     });

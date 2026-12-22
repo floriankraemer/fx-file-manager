@@ -1,9 +1,7 @@
 //! `search` must agree with a naive recursive std::fs filter.
 
-use fx_core::{
-    Backend, EntryKind, GlobScope, SearchEvent, SearchOptions, SearchQuery, WalkControl,
-    WalkOptions, search,
-};
+use fx_core::{Backend, EntryKind, WalkControl, WalkOptions};
+use fx_search::{GlobScope, SearchEvent, SearchOptions, SearchQuery, search};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

@@ -69,7 +69,7 @@ impl SearchSlot {
 mod tests {
     use super::*;
     use crate::search::SearchStatus;
-    use fx_core::{SearchOptions, SearchQuery};
+    use fx_search::{SearchOptions, SearchQuery};
     use std::path::PathBuf;
 
     fn view(root: &str) -> SearchView {
@@ -82,7 +82,7 @@ mod tests {
         let mut slot = SearchSlot::default();
         let old = slot.begin(view("/r"));
         let new = slot.begin(view("/r"));
-        let done = || SearchEvent::Done(SearchStatus::Complete);
+        let done = || SearchEvent::Done(SearchStatus::Complete, 0);
         assert!(!slot.apply(old, done()));
         assert!(slot.view().unwrap().is_running());
         assert!(slot.apply(new, done()));
@@ -92,9 +92,9 @@ mod tests {
     fn clearing_makes_in_flight_events_stale_and_cancels_the_walk() {
         let mut slot = SearchSlot::default();
         let generation = slot.begin(view("/r"));
-        let control = slot.view().unwrap().control();
+        let progress = slot.view().unwrap().progress();
         slot.clear();
-        assert!(control.is_cancelled());
+        assert!(progress.is_cancelled());
         assert!(!slot.apply(generation, SearchEvent::Hits(Vec::new())));
     }
 

@@ -32,6 +32,8 @@ pub enum SearchAction {
     /// Esc: close the unreadable-folders window, else stop a running search, else close.
     Escape,
     ShowUnreadable,
+    /// Run the query again on the live walk instead of the index.
+    LiveInstead,
     ToggleCase,
     OpenHit(usize),
     OpenSelected,
@@ -131,6 +133,7 @@ pub fn execute(
         SearchAction::Close => close(explorer, state),
         SearchAction::Escape => escape(explorer, state),
         SearchAction::ShowUnreadable => state.unreadable_open = true,
+        SearchAction::LiveInstead => explorer.search_live_instead(),
         SearchAction::ToggleCase => explorer.toggle_search_case(),
         SearchAction::OpenHit(row) => explorer.open_search_hit(row),
         SearchAction::OpenSelected => open_selected(explorer),

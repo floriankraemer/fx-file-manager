@@ -5,7 +5,8 @@ The `fx` binary lists, walks, copies and moves from the command line.
 ```
 fx [PATH]  [--names] [--no-sort] [--backend native|std] [--storage ssd|hdd|network|removable] [--quiet]
 fx walk [PATH] [--print] [--backend native|std] [--storage ssd|hdd|network|removable] [--quiet]
-fx find PATH PATTERN [--relative] [--case-sensitive] [--backend native|std] [--storage ssd|hdd|network|removable] [--quiet]
+fx find PATH PATTERN [--engine auto|ID] [--relative] [--case-sensitive] [--backend native|std] [--storage ssd|hdd|network|removable] [--quiet]
+fx engines [PATH]
 fx cp SRC... DEST [--conflict POLICY] [--storage KIND] [--workers N] [--method METHOD] [--schedule SCHEDULE] [--quiet]
 fx mv SRC... DEST [same options as cp]
 ```
@@ -29,8 +30,24 @@ Local paths take the same code path as before.
 Plain text is a substring, matched case-insensitively (ASCII letters only) unless `--case-sensitive` is given.
 A pattern with `*` or `?` is a wildcard match on the name, or on the path relative to `PATH` with `--relative`; the same case rule applies.
 Folders that cannot be read are reported on stderr as `unreadable: PATH: ERROR` and the walk goes on.
-The summary line reports matches, folders walked, the number of unreadable folders, the time to the first result and the total time.
+`--engine` picks the search engine: `auto` (the default) uses a fresh index that covers `PATH` and walks otherwise, `walk` always walks, and an engine id from `fx engines` uses that engine.
+An engine that is unknown, unavailable or does not cover `PATH` is replaced by the walk, and the summary line says so.
+`--backend` and `--storage` only apply to the walk.
+The summary line reports matches, folders scanned (or index records examined), the number of unreadable folders, the time to the first result, the total time, the environment and the engine used, with the age of its index when it has one.
 `--quiet` skips the match output and the unreadable-folder lines, which is what the benchmarks use.
+
+## Engines
+
+`fx engines [PATH]` lists every search engine compiled into this build, whether it is a live walk or an index, whether it can search `PATH` (the current folder by default) and how old its index is.
+
+```
+ENGINE           KIND   STATE
+plocate          index  ready, updated 3 hours ago
+walk             live   ready
+```
+
+The states are `ready`, `does not index this folder` and `unavailable: REASON`.
+See [Search engines](search-engines.md).
 
 ## Copy and move
 

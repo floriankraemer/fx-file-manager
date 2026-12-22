@@ -583,6 +583,13 @@ search_glob_scope = "通配符匹配范围"
 search_glob_scope_note = "适用于包含 * 或 ? 的查询。纯文本始终匹配名称。"
 search_warn_root = "从文件系统根目录搜索前提醒"
 search_case_sensitive = "搜索时区分大小写"
+search_use_indexes = "使用搜索引擎和索引"
+search_use_indexes_note = "允许 Everything、Spotlight、plocate 等已安装的索引程序回答搜索。关闭后，每次搜索都会遍历文件夹，且不会联系其他程序。"
+search_engine = "搜索引擎"
+search_engine_note = "自动：索引覆盖该文件夹且足够新时使用索引，否则遍历文件夹。"
+search_engine_auto = "自动"
+search_max_index_age = "索引最长有效时间（分钟）"
+search_max_index_age_note = "自动模式会忽略更旧的索引。最小为 1。"
 
 [settings.cat]
 search = "搜索"
@@ -598,6 +605,7 @@ servers = "服务器"
 [settings.group]
 icon_view = "图标视图"
 search = "搜索"
+search_engines = "搜索引擎"
 interface = "界面"
 startup = "启动"
 files = "文件"
@@ -1051,6 +1059,29 @@ unreadable.other = "{n} 个文件夹无法读取"
 unreadable_title = "无法读取的文件夹"
 col_error = "原因"
 unreadable_capped = "显示前 {n} 个，共 {total} 个。"
+live_instead = "改为实时搜索"
+live_forced = "已实时搜索"
+index_info = "{engine}，{age}前更新"
+stale_dropped.other = "已移除 {n} 个过时的结果"
+
+[search.engine]
+walk = "实时搜索"
+everything = "Everything"
+spotlight = "Spotlight"
+plocate = "plocate"
+windows_search = "Windows Search"
+
+[search.engine_state]
+checking = "检查中…"
+ready = "就绪"
+not_covered = "未索引此文件夹"
+unavailable = "不可用"
+
+[search.fallback]
+unknown = "搜索引擎“{engine}”不存在，已实时搜索"
+not_covered = "{engine} 未索引此文件夹，已实时搜索"
+unavailable = "{engine} 不可用（{reason}），已实时搜索"
+
 
 [search.scope]
 name = "仅文件名"
@@ -1252,3 +1283,9 @@ partial = "{label}：已撤销{done}/{total}项。第一个问题：{error}"
 redo_partial = "{label}：已重做{done}/{total}项。第一个问题：{error}"
 nothing_to_undo = "没有可撤销的操作"
 nothing_to_redo = "没有可重做的操作"
+
+[index_age]
+under_minute = "不到一分钟"
+minutes.other = "{n} 分钟"
+hours.other = "{n} 小时"
+days.other = "{n} 天"

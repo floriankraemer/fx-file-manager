@@ -189,6 +189,17 @@ pub fn age(modified: Option<SystemTime>, now: SystemTime) -> (AgeBucket, String)
     (bucket, crate::tr(key, &[("n", &(secs / unit).to_string())]))
 }
 
+/// Age in whole units for prose such as "updated 2 minutes ago": minutes below an hour, hours below a day, days from there.
+pub fn format_age_long(age: std::time::Duration) -> String {
+    let secs = age.as_secs();
+    match secs {
+        s if s < SECS_PER_MINUTE => crate::t("index_age.under_minute").to_owned(),
+        s if s < SECS_PER_HOUR => crate::tn("index_age.minutes", s / SECS_PER_MINUTE, &[]),
+        s if s < SECS_PER_DAY => crate::tn("index_age.hours", s / SECS_PER_HOUR, &[]),
+        s => crate::tn("index_age.days", s / SECS_PER_DAY, &[]),
+    }
+}
+
 /// Text after the last dot, or `""` when there is none. Leading-dot names such as `.bashrc` have no extension.
 pub fn extension(name: &str) -> &str {
     match name.rfind('.') {
@@ -286,6 +297,16 @@ mod tests {
         assert_eq!(age(ago(730 * day), now), (AgeBucket::Years, "2y".into()));
         assert_eq!(age(Some(now + Duration::from_secs(60)), now).1, "0m");
         assert_eq!(age(None, now).1, "");
+    }
+
+    #[test]
+    fn long_ages_pick_the_largest_whole_unit() {
+        let secs = Duration::from_secs;
+        assert_eq!(format_age_long(secs(30)), "less than a minute");
+        assert_eq!(format_age_long(secs(60)), "1 minute");
+        assert_eq!(format_age_long(secs(120)), "2 minutes");
+        assert_eq!(format_age_long(secs(3 * 3600 + 59)), "3 hours");
+        assert_eq!(format_age_long(secs(86_400 * 2)), "2 days");
     }
 
     #[test]

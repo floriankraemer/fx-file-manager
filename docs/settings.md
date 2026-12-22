@@ -182,6 +182,14 @@ Recursive search below the current folder lives in the `[search]` table.
   The `Aa` button in the search bar sets the same value.
 - `warn_root` (default `true`): show a notice once per session before the first search from a filesystem root such as `/` or `C:\`.
   "Don't show again" sets it to `false`; turn it back on here.
+- `use_indexes` (default `true`): let search engines and indexes answer searches.
+  With `false`, every search walks the folders and fx contacts no other program.
+- `engine` (default `"auto"`): `"auto"` or an engine id (`"walk"`, `"everything"`, `"spotlight"`, `"plocate"`, `"windows_search"`).
+  `"auto"` uses the first engine whose index covers the folder and is newer than `max_index_age`, else the walk.
+  A named engine that cannot serve the folder falls back to the walk, and the status bar says so.
+  Ignored while `use_indexes` is `false`.
+- `max_index_age` (default `60`): oldest index in minutes that `"auto"` still uses.
+  Values below `1` are raised to `1`.
 
 Without `case_sensitive`, matching ignores ASCII case.
 Hidden matches follow `show_hidden`: a match counts as hidden when the entry itself is hidden (dot name, or the OS hidden attribute) or when a folder between the search folder and the match starts with a dot.
@@ -405,4 +413,7 @@ result_cap = 100000
 glob_scope = "name"
 case_sensitive = false
 warn_root = true
+use_indexes = true
+engine = "auto"
+max_index_age = 60
 ```

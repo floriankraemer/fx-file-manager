@@ -1,8 +1,9 @@
 //! Measures how long `search` takes to return after its cancel flag is set mid-walk.
 //!
-//! `cargo run --release -p fx-core --example search_cancel -- <ROOT> [RUNS]`
+//! `cargo run --release -p fx-search --example search_cancel -- <ROOT> [RUNS]`
 
-use fx_core::{SearchOptions, SearchQuery, WalkControl, WalkOptions, search};
+use fx_core::{WalkControl, WalkOptions};
+use fx_search::{SearchOptions, SearchQuery, search};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use std::{env, thread};

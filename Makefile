@@ -27,7 +27,7 @@ DOCKER_USER = --user $(shell id -u):$(shell id -g) --group-add 2000 -e HOME=/tmp
 # Build artifacts older than this many days are removed by `make prune`.
 PRUNE_DAYS ?= 7
 COVERAGE_IGNORE := fx-gui/|icon-theme/src/lib.rs
-COUPLING_CRATES := fx-core fx-remote fx-thumbs fx-app fx-gui fx-cli icon-theme
+COUPLING_CRATES := fx-core fx-search fx-remote fx-thumbs fx-app fx-gui fx-cli icon-theme
 
 RUN_LINUX = $(DOCKER) run --rm --init $(DOCKER_USER) $(DOCKER_MOUNTS) $(LINUX_IMAGE)
 

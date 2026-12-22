@@ -3,10 +3,11 @@
 use super::Explorer;
 use super::open::OpenTarget;
 use crate::ops::NoticeKind;
-use crate::search::{SearchRequest, SearchView};
+use crate::search::{EngineInfo, EngineProbe, SearchRequest, SearchRunner, SearchView};
 use crate::settings::Settings;
-use fx_core::{SearchOptions, SearchQuery};
+use fx_search::{EngineRegistry, FallbackReason, SearchOptions, SearchQuery};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// Whether `request_search` began the search.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,12 +71,15 @@ impl Explorer {
 
     pub(super) fn start_search(&mut self, text: &str) {
         let (w, index) = (self.current, self.win().active);
-        self.begin_search(w, index, text);
+        self.begin_search(w, index, text, false);
     }
 
     /// Replaces the search of tab `index` of window `w` and starts its worker.
-    fn begin_search(&mut self, w: usize, index: usize, text: &str) {
+    /// `force_live` searches on the walk whatever `search.use_indexes` and `search.engine` say.
+    fn begin_search(&mut self, w: usize, index: usize, text: &str, force_live: bool) {
         let search = &self.settings.search;
+        let mut config = search.engine_config();
+        config.use_indexes &= !force_live;
         let query = SearchQuery::new(
             text,
             SearchOptions {
@@ -86,8 +90,11 @@ impl Explorer {
         let (cap, show_hidden) = (search.result_cap, self.settings.show_hidden);
         let tab = &mut self.windows[w].tabs[index];
         let (root, tab_id) = (tab.path().to_path_buf(), tab.id());
-        let view = SearchView::new(root.clone(), text.to_owned(), query.clone());
-        let control = view.control();
+        let mut view = SearchView::new(root.clone(), text.to_owned(), query.clone());
+        if force_live {
+            view = view.forced_live();
+        }
+        let progress = view.progress();
         let generation = tab.search_slot_mut().begin(view);
         self.searches.spawn(SearchRequest {
             tab_id,
@@ -96,8 +103,67 @@ impl Explorer {
             query,
             show_hidden,
             cap,
-            control,
+            progress,
+            config,
         });
+    }
+
+    /// Runs the active tab's query again on the live walk, once; the settings stay as they are.
+    pub fn search_live_instead(&mut self) {
+        let Some(text) = self.search().map(|search| search.query().to_owned()) else {
+            return;
+        };
+        let (w, index) = (self.current, self.win().active);
+        self.begin_search(w, index, &text, true);
+    }
+
+    /// Lists the compiled-in engines with what the last background probe found; see `refresh_engine_availability`.
+    pub fn engine_infos(&self) -> Vec<EngineInfo> {
+        self.engine_probe.infos()
+    }
+
+    /// The user-facing sentence for a search the walk answered in place of the engine the user chose.
+    pub fn fallback_text(&self, reason: &FallbackReason) -> String {
+        match reason {
+            FallbackReason::UnknownEngine(id) => {
+                crate::tr("search.fallback.unknown", &[("engine", id)])
+            }
+            FallbackReason::NotCovered { engine } => crate::tr(
+                "search.fallback.not_covered",
+                &[("engine", self.engine_name(engine))],
+            ),
+            FallbackReason::Unavailable { engine, reason } => crate::tr(
+                "search.fallback.unavailable",
+                &[("engine", self.engine_name(engine)), ("reason", reason)],
+            ),
+        }
+    }
+
+    fn engine_name(&self, id: &'static str) -> &'static str {
+        let infos = self.engine_infos();
+        infos
+            .iter()
+            .find(|info| info.id == id)
+            .map_or(id, |info| crate::t(info.name_key))
+    }
+
+    /// Asks every engine in the background whether it can search the active tab's folder;
+    /// `engine_infos` shows the answer after a later `poll`. Does nothing while `search.use_indexes` is off,
+    /// because no engine may be contacted then.
+    pub fn refresh_engine_availability(&mut self) {
+        if !self.settings.search.use_indexes {
+            return;
+        }
+        let root = self.active().path().to_path_buf();
+        self.engine_probe.refresh(&root);
+    }
+
+    /// Replaces the compiled-in engines, so tests can plug in fakes.
+    pub fn with_engines(mut self, registry: EngineRegistry) -> Self {
+        let registry = Arc::new(registry);
+        self.searches = SearchRunner::new(Arc::clone(&self.wake), Arc::clone(&registry));
+        self.engine_probe = EngineProbe::new(registry, Arc::clone(&self.wake));
+        self
     }
 
     /// Whether `new` changes what a search finds, so running ones must start over.
@@ -107,6 +173,7 @@ impl Explorer {
             || new_search.case_sensitive != old.case_sensitive
             || new_search.glob_scope != old.glob_scope
             || new_search.result_cap != old.result_cap
+            || new_search.engine_config() != old.engine_config()
     }
 
     /// Restarts every tab's search, in all windows, under the current settings.
@@ -122,7 +189,7 @@ impl Explorer {
             .filter_map(|(w, i, tab)| Some((w, i, tab.search()?.query().to_owned())))
             .collect();
         for (w, index, text) in running {
-            self.begin_search(w, index, &text);
+            self.begin_search(w, index, &text, false);
         }
     }
 

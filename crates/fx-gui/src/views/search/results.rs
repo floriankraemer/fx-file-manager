@@ -8,7 +8,8 @@ use eframe::egui::{
 };
 use egui_extras::{Column, TableBuilder, TableRow};
 use fx_app::{Explorer, SearchStatus, SearchView, format_elapsed, t, tn, tr};
-use fx_core::{EntryKind, Hit};
+use fx_core::EntryKind;
+use fx_search::Hit;
 use std::ops::Range;
 
 const NAME_WIDTH: f32 = 340.0;

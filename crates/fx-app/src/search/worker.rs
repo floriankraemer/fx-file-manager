@@ -1,5 +1,8 @@
-use super::{SearchEvent, SearchStatus};
-use fx_core::{Hit, SearchEvent as CoreEvent, SearchQuery, WalkControl, WalkOptions, search};
+use super::{EngineUsed, SearchEvent, SearchStatus};
+use fx_search::{
+    EngineRegistry, Hit, SearchConfig, SearchEvent as CoreEvent, SearchOutcome, SearchProgress,
+    SearchQuery,
+};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
@@ -17,7 +20,8 @@ pub(crate) struct SearchRequest {
     pub query: SearchQuery,
     pub show_hidden: bool,
     pub cap: usize,
-    pub control: Arc<WalkControl>,
+    pub progress: Arc<SearchProgress>,
+    pub config: SearchConfig,
 }
 
 /// An event tagged with the tab and the generation of the search that produced it.
@@ -32,17 +36,24 @@ pub(crate) struct SearchRunner {
     tx: Sender<SearchMsg>,
     rx: Receiver<SearchMsg>,
     wake: Arc<dyn Fn() + Send + Sync>,
+    registry: Arc<EngineRegistry>,
 }
 
 impl SearchRunner {
-    pub(crate) fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
+    pub(crate) fn new(wake: Arc<dyn Fn() + Send + Sync>, registry: Arc<EngineRegistry>) -> Self {
         let (tx, rx) = mpsc::channel();
-        Self { tx, rx, wake }
+        Self {
+            tx,
+            rx,
+            wake,
+            registry,
+        }
     }
 
     pub(crate) fn spawn(&self, request: SearchRequest) {
         let tx = self.tx.clone();
         let wake = Arc::clone(&self.wake);
+        let registry = Arc::clone(&self.registry);
         thread::spawn(move || {
             let (tab_id, generation) = (request.tab_id, request.generation);
             let send = |event| {
@@ -54,7 +65,7 @@ impl SearchRunner {
                 });
                 wake();
             };
-            run(&request, send);
+            run(&registry, &request, send);
         });
     }
 
@@ -74,49 +85,73 @@ impl SearchRunner {
     }
 }
 
-fn run(request: &SearchRequest, send: impl Fn(SearchEvent) + Sync) {
+/// Picks the engine here, on the worker, because checking an engine may do I/O.
+fn run(registry: &EngineRegistry, request: &SearchRequest, send: impl Fn(SearchEvent) + Sync) {
     let delivery = Delivery::new(request);
     let started = Instant::now();
-    let opts = WalkOptions::default();
-    let walked = search(
-        &request.root,
-        &request.query,
-        &opts,
-        &request.control,
-        |event| match event {
-            CoreEvent::Hits(hits) => {
-                let hits = delivery.admit(hits);
-                if !hits.is_empty() {
-                    send(SearchEvent::Hits(hits));
-                }
+    let selection = registry.pick(&request.root, &request.config);
+    let engine = selection.engine;
+    send(SearchEvent::Engine(EngineUsed {
+        id: engine.id(),
+        name_key: engine.name_key(),
+        live: engine.capabilities().live,
+        index_as_of: selection.index_as_of,
+        fallback: selection.fallback,
+    }));
+    let engine_request = fx_search::SearchRequest {
+        root: &request.root,
+        query: &request.query,
+        // One beyond the cap, so an engine that stops early at its limit still lets the overflow show.
+        limit: request.cap.saturating_add(1),
+        progress: &request.progress,
+    };
+    let result = engine.search(&engine_request, &|event| match event {
+        CoreEvent::Hits(hits) => {
+            let hits = delivery.admit(hits);
+            if !hits.is_empty() {
+                send(SearchEvent::Hits(hits));
             }
-            CoreEvent::Unreadable(folder) => send(SearchEvent::Unreadable(folder)),
-        },
-    );
+        }
+        CoreEvent::Unreadable(folder) => send(SearchEvent::Unreadable(folder)),
+    });
     log_end(
         &request.root,
-        &request.control,
+        engine.id(),
+        &request.progress,
         started,
-        walked.as_ref().err(),
+        &result,
     );
-    let status = match walked {
+    let dropped = result.as_ref().map_or(0, |outcome| outcome.dropped_stale);
+    send(SearchEvent::Done(status(&result, &delivery), dropped));
+}
+
+fn status(
+    result: &Result<SearchOutcome, fx_search::SearchError>,
+    delivery: &Delivery,
+) -> SearchStatus {
+    match result {
         Err(err) => SearchStatus::Failed(err.to_string()),
         Ok(_) if delivery.overflowed() => SearchStatus::StoppedAtCap,
         Ok(_) => SearchStatus::Complete,
-    };
-    send(SearchEvent::Done(status));
+    }
 }
 
-fn log_end(root: &Path, control: &WalkControl, started: Instant, err: Option<&fx_core::ListError>) {
-    match err {
-        None => log::info!(
-            "search in {} walked {} dirs, {} unreadable, in {:?}",
+fn log_end(
+    root: &Path,
+    engine: &str,
+    progress: &SearchProgress,
+    started: Instant,
+    result: &Result<SearchOutcome, fx_search::SearchError>,
+) {
+    match result {
+        Ok(_) => log::info!(
+            "{engine} search in {} scanned {}, {} unreadable, in {:?}",
             root.display(),
-            control.dirs_read(),
-            control.unreadable(),
+            progress.scanned(),
+            progress.unreadable(),
             started.elapsed()
         ),
-        Some(err) => log::warn!("search root {} failed: {err}", root.display()),
+        Err(err) => log::warn!("{engine} search in {} failed: {err}", root.display()),
     }
 }
 
@@ -127,7 +162,7 @@ struct Delivery<'a> {
     cap: usize,
     admitted: AtomicUsize,
     overflowed: AtomicBool,
-    control: &'a WalkControl,
+    progress: &'a SearchProgress,
 }
 
 impl<'a> Delivery<'a> {
@@ -137,7 +172,7 @@ impl<'a> Delivery<'a> {
             cap: request.cap,
             admitted: AtomicUsize::new(0),
             overflowed: AtomicBool::new(false),
-            control: &request.control,
+            progress: &request.progress,
         }
     }
 
@@ -151,7 +186,7 @@ impl<'a> Delivery<'a> {
         if hits.len() > room {
             hits.truncate(room);
             self.overflowed.store(true, Relaxed);
-            self.control.cancel();
+            self.progress.cancel();
         }
         hits
     }
@@ -174,7 +209,8 @@ mod tests {
             query: SearchQuery::new("x", Default::default()),
             show_hidden,
             cap,
-            control: Arc::default(),
+            progress: Arc::default(),
+            config: SearchConfig::default(),
         }
     }
 
@@ -203,10 +239,10 @@ mod tests {
         let delivery = Delivery::new(&request);
         assert_eq!(delivery.admit(hits(3, false)).len(), 3);
         assert!(!delivery.overflowed());
-        assert!(!request.control.is_cancelled());
+        assert!(!request.progress.is_cancelled());
         assert!(delivery.admit(hits(1, false)).is_empty());
         assert!(delivery.overflowed());
-        assert!(request.control.is_cancelled());
+        assert!(request.progress.is_cancelled());
     }
 
     #[test]

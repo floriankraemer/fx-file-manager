@@ -16,7 +16,7 @@ Applied in pull request #75.
 | M06 | The summary, the transfer handle and the view model share one error report. | `fx-core` `copy/progress.rs`, `fx-app` `transfers.rs` | 40 MB or more per 100,000 errors, plus allocation churn |
 | M11 | Rasterised icons are no longer cached on the CPU, and textures of unused sizes are freed. | `icon-theme` `render.rs`, `fx-gui` `views/icons.rs` | 10 MB typical, up to 80 MB after zooming |
 | M14 | Queued and finished thumbnails are dropped when no window shows the Icons view. | `fx-app` `thumbnails.rs` | Up to 57 MB |
-| M16 | A search batch no longer reserves one hit slot per folder entry on its first hit. | `fx-core` `search/mod.rs` | 3.2 MB per matching 100,000-entry folder in flight |
+| M16 | A search batch no longer reserves one hit slot per folder entry on its first hit. | `fx-search` `engines/walk.rs` | 3.2 MB per matching 100,000-entry folder in flight |
 | M17 | A finished directory listing is shrunk to its size. | `fx-core` `list.rs` | About 2 MB per 100,000 entries |
 
 Behaviour changes that came with these:
@@ -43,7 +43,7 @@ Risk is the chance and cost of breaking behaviour, performance or platform suppo
 | M15 | Replace the CJK and custom font heap copies with egui's memory-mapped system font fallback. | `fx-gui` `theme.rs` | 4 to 20 MB, only with Chinese or a custom font | Medium |
 | M18 | Write `stat` results straight into the entries instead of through temporary buffers. | `fx-core` `sys/linux.rs` | 7 to 10 MB peak per 100,000 entries | Low to medium |
 | M19 | Keep the selection as rows or indices instead of copied names. | `fx-app` `tab.rs` | About 8 MB per 100,000 selected | Medium to high |
-| M20 | Share the parent folder path between search hits. | `fx-core` `search/mod.rs` | About 6 MB per 100,000 hits | Medium |
+| M20 | Share the parent folder path between search hits. | `fx-search` `engines/walk.rs` | About 6 MB per 100,000 hits | Medium |
 | M21 | Limit the font atlas to 2048 pixels through `max_texture_side`. | `fx-gui` | 2 to 16 MB, more with `glow` | Low to medium |
 | M22 | Remove a hardlink table entry once all its links are copied. | `fx-core` `copy/pipeline/links.rs` | About 10 MB per 100,000 link groups | Medium |
 | M23 | Do not store each folder's paths twice in the streaming copy. | `fx-core` `copy/pipeline/streaming.rs`, `dirs.rs` | About 3 MB per 10,000 queued folders | Low |

@@ -115,7 +115,7 @@ fn find_matches_names_ignoring_case_unless_asked() {
     let expected = dir.path().join("sub").join("b.txt");
     assert_eq!(stdout, format!("{}\n", expected.display()));
     assert!(
-        stderr.starts_with("1 match · 2 dirs walked · first result "),
+        stderr.starts_with("1 match · 2 dirs scanned · first result "),
         "{stderr}"
     );
 
@@ -129,7 +129,7 @@ fn find_matches_names_ignoring_case_unless_asked() {
     ]));
     assert!(stdout.is_empty(), "{stdout}");
     assert!(
-        stderr.starts_with("0 matches · 2 dirs walked · no match · "),
+        stderr.starts_with("0 matches · 2 dirs scanned · no match · "),
         "{stderr}"
     );
 }

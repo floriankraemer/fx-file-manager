@@ -37,8 +37,8 @@ Every keystroke cancels the running walk and starts a new one; there is no index
 
 Module map, from the bottom layer up:
 
-- `fx-core` `search/query.rs` decides what matches: substring or glob, ASCII case folding unless match case is on, and the byte range to highlight.
-- `fx-core` `search/mod.rs` runs `walk_cancellable` with a visitor.
+- `fx-search` `query.rs` decides what matches: substring or glob, ASCII case folding unless match case is on, and the byte range to highlight.
+- `fx-search` `engines/walk.rs` is the `walk` engine: it runs `walk_cancellable` with a visitor. `registry.rs` picks the engine, `filter.rs` is the match, verify and batch rule for index engines.
   It sends one `Hits` event per folder, never empty, and one `Unreadable` event per folder that cannot be read.
 - `fx-core` `walk.rs` provides `WalkControl`, which holds the cancel flag, the live counters and the storage kind of the root, and the `WalkVisitor` trait that the search implements.
 - `fx-app` `search/slot.rs` holds the search of a tab and its generation.
