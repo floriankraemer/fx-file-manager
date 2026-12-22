@@ -4,7 +4,8 @@
 mod server;
 
 use super::route::point_at;
-use super::{connect, revoke_sign_in};
+use super::signin::sign_in_with;
+use super::{SignedIn, connect, revoke_sign_in};
 use crate::profile::{ServerConfig, ServerProfile};
 use crate::runtime::runtime;
 use crate::secrets::Secrets;
@@ -204,6 +205,47 @@ fn io_kind(result: FsResult<()>) -> io::ErrorKind {
         Err(FsError::Io(e)) => e.kind(),
         other => panic!("not an io error: {other:?}"),
     }
+}
+
+/// Plays the browser: follows the sign-in page straight back to the loopback redirect.
+fn consent(page: &str) {
+    let page = url::Url::parse(page).unwrap();
+    let param = |name: &str| {
+        let found = page.query_pairs().find(|(key, _)| key == name);
+        found.expect("the parameter is set").1.into_owned()
+    };
+    let redirect = url::Url::parse(&param("redirect_uri")).unwrap();
+    let port = redirect.port().unwrap();
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let head = format!("GET /?state={}&code=c HTTP/1.1\r\n\r\n", param("state"));
+    stream.write_all(head.as_bytes()).unwrap();
+}
+
+fn sign_in_against_stub() -> FsResult<SignedIn> {
+    let server = ServerId::new("gd-sign-in").unwrap();
+    sign_in_with(&server, "cid", "cs", consent)
+}
+
+#[test]
+fn signing_in_yields_the_account_and_the_refresh_token() {
+    let _stub = start(|r| {
+        let token = json!({ "access_token": "at", "token_type": "Bearer", "refresh_token": "rt" });
+        (r.method == "POST" && r.path() == "/token").then(|| answer(token))
+    });
+    let signed = sign_in_against_stub().unwrap();
+    assert_eq!(
+        (signed.email.as_str(), signed.refresh_token.as_str()),
+        ("me@example.com", "rt")
+    );
+}
+
+#[test]
+fn signing_in_without_a_refresh_token_fails() {
+    let _stub = start(|_| None);
+    assert!(matches!(
+        sign_in_against_stub().err(),
+        Some(FsError::Auth(t)) if t.contains("refresh token")
+    ));
 }
 
 #[test]

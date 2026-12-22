@@ -47,19 +47,59 @@ async fn establish(destination: &Destination) -> FsResult<(Sftp, PathBuf)> {
     let session = Sftp::new_with_auxiliary(stdin, stdout, SftpOptions::new(), keep_child).await;
     let sftp = match session {
         Ok(sftp) => sftp,
-        Err(error) => return Err(explain_failure(error, stderr).await),
+        Err(error) => return Err(explain_failure(error, &drain_stderr(stderr).await)),
     };
     let home = sftp.fs().canonicalize(".").await.map_err(map_sftp)?;
     Ok((sftp, home))
 }
 
-async fn explain_failure(
-    error: openssh_sftp_client::Error,
-    stderr: tokio::process::ChildStderr,
-) -> FsError {
-    let said = drain_stderr(stderr).await;
+/// What `ssh` said explains a failed session better than the SFTP error does.
+fn explain_failure(error: openssh_sftp_client::Error, said: &str) -> FsError {
     if said.trim().is_empty() {
         return map_sftp(error);
     }
-    classify_ssh_text(&said)
+    classify_ssh_text(said)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profile::FtpSecurity;
+    use crate::runtime::runtime;
+    use fx_core::{RemotePath, ServerId};
+    use openssh_sftp_client::Error;
+
+    #[test]
+    fn a_profile_of_another_kind_is_unsupported() {
+        let profile = ServerProfile {
+            id: ServerId::new("not-ssh").unwrap(),
+            name: "ftp".to_owned(),
+            color: None,
+            icon: None,
+            starting_folder: RemotePath::root(),
+            config: ServerConfig::Ftp {
+                host: "h".to_owned(),
+                port: None,
+                security: FtpSecurity::Plain,
+                user: "u".to_owned(),
+                anonymous: false,
+                root: String::new(),
+            },
+        };
+        assert!(matches!(
+            connect(&profile, &Secrets::new(), runtime()).err(),
+            Some(FsError::Unsupported)
+        ));
+    }
+
+    #[test]
+    fn what_ssh_said_wins_over_the_sftp_error() {
+        let silent = explain_failure(Error::UnsupportedExtension(&"x"), " \n");
+        assert!(matches!(silent, FsError::Unsupported));
+        let refused = explain_failure(
+            Error::UnsupportedExtension(&"x"),
+            "Permission denied (publickey).",
+        );
+        assert!(matches!(refused, FsError::Auth(_)));
+    }
 }

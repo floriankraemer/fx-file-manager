@@ -12,5 +12,8 @@ mod process;
 mod read;
 mod write;
 
+#[cfg(test)]
+mod stub_tests;
+
 pub(crate) use connect::connect;
 pub use terminal::ssh_terminal_command;
