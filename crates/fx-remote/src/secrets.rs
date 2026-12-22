@@ -117,6 +117,7 @@ pub fn load_secrets(profile: &ServerProfile) -> Result<Secrets, SecretError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::profile::ServerConfig;
 
     #[test]
     fn values_are_stored_by_name() {
@@ -167,5 +168,116 @@ mod tests {
     #[test]
     fn secret_error_names_the_keychain() {
         assert_eq!(SecretError("boom".to_owned()).to_string(), "keychain: boom");
+    }
+
+    fn profile(id: &str) -> ServerProfile {
+        memory_keychain::install();
+        ServerProfile {
+            id: ServerId::new(id).unwrap(),
+            name: "s".to_owned(),
+            color: None,
+            icon: None,
+            starting_folder: fx_core::RemotePath::root(),
+            config: ServerConfig::Ftp {
+                host: "h".to_owned(),
+                port: None,
+                security: crate::profile::FtpSecurity::Plain,
+                user: "u".to_owned(),
+                anonymous: false,
+                root: String::new(),
+            },
+        }
+    }
+
+    #[test]
+    fn saved_secrets_load_again_and_blank_fields_keep_them() {
+        let profile = profile("secrets-roundtrip");
+        let name = profile.secret_names()[0];
+        assert!(load_secrets(&profile).unwrap().is_blank());
+        store_secret(&profile.id, name, "old").unwrap();
+        let blank = Secrets::new().with(name, "");
+        store_secrets_unless_blank(&profile.id, &blank).unwrap();
+        assert_eq!(load_secrets(&profile).unwrap().get(name), Some("old"));
+        let entered = Secrets::new().with(name, "new");
+        store_secrets_unless_blank(&profile.id, &entered).unwrap();
+        assert_eq!(load_secrets(&profile).unwrap().get(name), Some("new"));
+        delete_secrets(&profile).unwrap();
+        assert_eq!(load_secrets(&profile).unwrap().get(name), None);
+        delete_secret(&profile.id, name).unwrap();
+    }
+
+    #[test]
+    fn a_failing_keychain_is_an_error_not_a_missing_secret() {
+        let profile = profile(memory_keychain::BROKEN);
+        let name = profile.secret_names()[0];
+        assert!(load_secrets(&profile).is_err());
+        assert!(store_secret(&profile.id, name, "v").is_err());
+        assert!(delete_secrets(&profile).is_err());
+    }
+
+    /// Stands in for the OS keychain. keyring's own mock forgets a value with its `Entry`.
+    mod memory_keychain {
+        use keyring::credential::{Credential, CredentialApi, CredentialBuilderApi};
+        use std::any::Any;
+        use std::collections::BTreeMap;
+        use std::sync::{Mutex, Once};
+
+        /// Every call for this server fails.
+        pub const BROKEN: &str = "secrets-broken";
+
+        static STORE: Mutex<BTreeMap<String, Vec<u8>>> = Mutex::new(BTreeMap::new());
+
+        struct Item(String);
+        struct Builder;
+
+        pub fn install() {
+            static ONCE: Once = Once::new();
+            ONCE.call_once(|| keyring::set_default_credential_builder(Box::new(Builder)));
+        }
+
+        impl CredentialBuilderApi for Builder {
+            fn build(
+                &self,
+                _target: Option<&str>,
+                _service: &str,
+                user: &str,
+            ) -> keyring::Result<Box<Credential>> {
+                Ok(Box::new(Item(user.to_owned())))
+            }
+
+            fn as_any(&self) -> &dyn Any {
+                self
+            }
+        }
+
+        impl Item {
+            fn key(&self) -> keyring::Result<&str> {
+                let locked = || keyring::Error::NoStorageAccess("locked".into());
+                let open = !self.0.starts_with(BROKEN);
+                open.then_some(self.0.as_str()).ok_or_else(locked)
+            }
+        }
+
+        impl CredentialApi for Item {
+            fn set_secret(&self, secret: &[u8]) -> keyring::Result<()> {
+                let key = self.key()?.to_owned();
+                STORE.lock().unwrap().insert(key, secret.to_vec());
+                Ok(())
+            }
+
+            fn get_secret(&self) -> keyring::Result<Vec<u8>> {
+                let found = STORE.lock().unwrap().get(self.key()?).cloned();
+                found.ok_or(keyring::Error::NoEntry)
+            }
+
+            fn delete_credential(&self) -> keyring::Result<()> {
+                let removed = STORE.lock().unwrap().remove(self.key()?);
+                removed.map(drop).ok_or(keyring::Error::NoEntry)
+            }
+
+            fn as_any(&self) -> &dyn Any {
+                self
+            }
+        }
     }
 }

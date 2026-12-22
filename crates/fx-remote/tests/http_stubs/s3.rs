@@ -721,3 +721,116 @@ fn the_capabilities_advertise_server_side_operations() {
     );
     assert_eq!(caps.max_streams, None);
 }
+
+const TOO_BIG: u64 = 6 * 1024 * 1024 * 1024;
+
+/// A bucket that answers requests matching `deny` with its own response.
+fn start_denying(
+    bucket: Bucket,
+    deny: impl Fn(&Request) -> Option<Response> + Send + Sync + 'static,
+) -> (Arc<dyn FileSystem>, Arc<Bucket>) {
+    let bucket = Arc::new(bucket);
+    let shared = Arc::clone(&bucket);
+    let stub = Stub::start(move |request| deny(request).unwrap_or_else(|| shared.handle(request)));
+    let fs = connect(&profile(&stub, ""), &secrets()).expect("connects");
+    (fs, bucket)
+}
+
+fn deny_deletes(request: &Request) -> Option<Response> {
+    let deletes = request.method == "DELETE" || request.has_param("delete");
+    deletes.then(|| error(403, "AccessDenied"))
+}
+
+fn protocol_text(result: Result<(), FsError>) -> String {
+    match result {
+        Err(FsError::Protocol(text)) => text,
+        other => panic!("expected a protocol error, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_bucket_root_is_neither_source_nor_target() {
+    let (_, fs, _) = start(Bucket::new().with("a", b"1"));
+    for (from, to) in [("/", "/x"), ("/a", "/")] {
+        let refused = fs.rename(&path(from), &path(to));
+        assert!(matches!(refused, Err(FsError::Unsupported)), "{from} {to}");
+    }
+}
+
+#[test]
+fn a_move_that_cannot_delete_says_the_copy_was_made() {
+    let (fs, bucket) = start_denying(
+        Bucket::new().with("a", b"1").with("d/x", b"2"),
+        deny_deletes,
+    );
+    let object = protocol_text(fs.rename(&path("/a"), &path("/b")));
+    assert!(object.contains("original could not be removed"), "{object}");
+    let folder = protocol_text(fs.rename(&path("/d"), &path("/e")));
+    assert!(
+        folder.contains("originals could not be removed"),
+        "{folder}"
+    );
+    assert_eq!(bucket.keys(), ["a", "b", "d/x", "e/x"]);
+}
+
+#[test]
+fn a_folder_copy_that_fails_on_its_first_object_reports_the_cause() {
+    let mut bucket = five_under_d();
+    bucket.fail_copy_to = Some("e/a".to_owned());
+    let (_, fs, bucket) = start(bucket);
+    let failed = protocol_text(fs.rename(&path("/d"), &path("/e")));
+    assert!(!failed.contains("objects were copied"), "{failed}");
+    assert_eq!(bucket.keys().len(), 5);
+}
+
+#[test]
+fn a_success_status_with_an_error_document_is_a_failed_copy() {
+    let (fs, bucket) = start_denying(Bucket::new().with("a", b"1"), |request| {
+        request
+            .header("x-amz-copy-source")
+            .map(|_| error(200, "AccessDenied"))
+    });
+    assert!(matches!(
+        fs.rename(&path("/a"), &path("/b")),
+        Err(FsError::PermissionDenied)
+    ));
+    assert_eq!(bucket.keys(), ["a"]);
+}
+
+#[test]
+fn an_object_too_big_for_one_copy_request_stays_where_it_is() {
+    let (fs, bucket) = start_denying(Bucket::new().with("big", b"1"), |request| {
+        let asks_size = request.method == "HEAD" && request.path().ends_with("/big");
+        asks_size.then(|| Response::new(200).header("Content-Length", &TOO_BIG.to_string()))
+    });
+    let refused = protocol_text(fs.rename(&path("/big"), &path("/other")));
+    assert!(refused.contains("5 GiB"), "{refused}");
+    assert_eq!(bucket.keys(), ["big"]);
+}
+
+/// A listing answer holding `d/a` and an object too big to copy.
+fn listing_with_a_huge_object() -> String {
+    let object = |key: &str, size: u64| {
+        format!(
+            "<Contents><Key>{key}</Key><LastModified>2009-10-12T17:50:30.000Z</LastModified><Size>{size}</Size></Contents>"
+        )
+    };
+    format!(
+        "<ListBucketResult xmlns=\"{NS}\"><Name>{NAME}</Name><IsTruncated>false</IsTruncated>{}{}</ListBucketResult>",
+        object("d/a", 1),
+        object("d/big", TOO_BIG)
+    )
+}
+
+#[test]
+fn a_folder_copy_stops_at_an_object_too_big_and_says_how_far_it_got() {
+    let (fs, bucket) = start_denying(Bucket::new().with("d/a", b"1"), |request| {
+        let whole_folder = request.param("prefix").as_deref() == Some("d/")
+            && !request.has_param("delimiter")
+            && request.param("max-keys").as_deref() != Some("1");
+        whole_folder.then(|| Response::new(200).body(listing_with_a_huge_object()))
+    });
+    let refused = protocol_text(fs.rename(&path("/d"), &path("/e")));
+    assert!(refused.contains("only 1 objects were copied"), "{refused}");
+    assert_eq!(bucket.keys(), ["d/a", "e/a"]);
+}

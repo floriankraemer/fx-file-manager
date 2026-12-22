@@ -6,6 +6,7 @@ use fx_core::{FileSystem, FsError, RemotePath};
 use openssh_sftp_client::{Sftp, SftpOptions};
 use std::io::{self, Write};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 
 const INIT: u8 = 1;
@@ -13,6 +14,8 @@ const VERSION: u8 = 2;
 const OPEN: u8 = 3;
 const WRITE: u8 = 6;
 const LSTAT: u8 = 7;
+const SETSTAT: u8 = 9;
+const REMOVE: u8 = 13;
 const MKDIR: u8 = 14;
 const REALPATH: u8 = 16;
 const STATUS: u8 = 101;
@@ -53,11 +56,20 @@ fn reply(kind: u8, full: bool) -> (u8, Vec<u8>) {
     }
 }
 
-async fn serve(mut stream: DuplexStream, full: bool) -> io::Result<()> {
+/// Every packet the client sent, type byte first.
+type Seen = Arc<Mutex<Vec<Vec<u8>>>>;
+
+fn sent(seen: &Seen, kind: u8) -> Vec<Vec<u8>> {
+    let seen = seen.lock().unwrap();
+    seen.iter().filter(|p| p[0] == kind).cloned().collect()
+}
+
+async fn serve(mut stream: DuplexStream, full: bool, seen: Seen) -> io::Result<()> {
     loop {
         let len = stream.read_u32().await? as usize;
         let mut packet = vec![0; len];
         stream.read_exact(&mut packet).await?;
+        seen.lock().unwrap().push(packet.clone());
         let (kind, body) = match packet[0] {
             INIT => (VERSION, 3u32.to_be_bytes().to_vec()),
             other => {
@@ -72,13 +84,21 @@ async fn serve(mut stream: DuplexStream, full: bool) -> io::Result<()> {
 }
 
 fn connected(full: bool) -> SftpFs {
+    observed(full).0
+}
+
+fn observed(full: bool) -> (SftpFs, Seen) {
     let (client, server) = tokio::io::duplex(64 * 1024);
-    runtime().handle().spawn(serve(server, full));
+    let seen = Seen::default();
+    runtime()
+        .handle()
+        .spawn(serve(server, full, Arc::clone(&seen)));
     let (read, write) = tokio::io::split(client);
     let sftp = runtime()
         .block_on(Sftp::new(write, read, SftpOptions::new()))
         .expect("the stand-in speaks SFTP");
-    SftpFs::new(runtime(), sftp, PathBuf::from("/home"))
+    let fs = SftpFs::new(runtime(), sftp, PathBuf::from("/home"));
+    (fs, seen)
 }
 
 fn path(text: &str) -> RemotePath {
@@ -105,18 +125,26 @@ fn rename_refuses_a_taken_target() {
 
 #[test]
 fn permissions_and_keep_alive_reach_the_server() {
-    let fs = connected(false);
+    let (fs, seen) = observed(false);
     fs.set_permissions(&path("~/f"), 0o100_644).unwrap();
+    let changes = sent(&seen, SETSTAT);
+    assert_eq!(changes.len(), 1);
+    // The file type bits are not permissions and stay behind.
+    assert!(changes[0].ends_with(&0o644u32.to_be_bytes()));
+    let asked = sent(&seen, REALPATH).len();
     fs.keep_alive().unwrap();
+    assert_eq!(sent(&seen, REALPATH).len(), asked + 1);
 }
 
 #[test]
 fn a_flushed_upload_commits() {
-    let fs = connected(false);
+    let (fs, seen) = observed(false);
     let mut writer = fs.create_new(&path("/new"), None).unwrap();
     writer.write_all(b"data").unwrap();
     writer.flush().unwrap();
     writer.commit().unwrap();
+    assert!(sent(&seen, WRITE).iter().any(|p| p.ends_with(b"data")));
+    assert!(sent(&seen, REMOVE).is_empty());
 }
 
 #[test]

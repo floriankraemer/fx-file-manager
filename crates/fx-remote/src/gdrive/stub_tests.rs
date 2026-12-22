@@ -221,8 +221,9 @@ fn consent(page: &str) {
     stream.write_all(head.as_bytes()).unwrap();
 }
 
-fn sign_in_against_stub() -> FsResult<SignedIn> {
-    let server = ServerId::new("gd-sign-in").unwrap();
+/// Pending sign-ins are process-wide and keyed by server, so each test brings its own id.
+fn sign_in_against_stub(id: &str) -> FsResult<SignedIn> {
+    let server = ServerId::new(id).unwrap();
     sign_in_with(&server, "cid", "cs", consent)
 }
 
@@ -232,7 +233,7 @@ fn signing_in_yields_the_account_and_the_refresh_token() {
         let token = json!({ "access_token": "at", "token_type": "Bearer", "refresh_token": "rt" });
         (r.method == "POST" && r.path() == "/token").then(|| answer(token))
     });
-    let signed = sign_in_against_stub().unwrap();
+    let signed = sign_in_against_stub("gd-sign-in").unwrap();
     assert_eq!(
         (signed.email.as_str(), signed.refresh_token.as_str()),
         ("me@example.com", "rt")
@@ -243,7 +244,7 @@ fn signing_in_yields_the_account_and_the_refresh_token() {
 fn signing_in_without_a_refresh_token_fails() {
     let _stub = start(|_| None);
     assert!(matches!(
-        sign_in_against_stub().err(),
+        sign_in_against_stub("gd-sign-in-without-token").err(),
         Some(FsError::Auth(t)) if t.contains("refresh token")
     ));
 }
