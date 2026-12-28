@@ -1,7 +1,8 @@
 //! The fields of each rule kind.
 
 use super::token::template_field;
-use super::widgets::{choice, dim};
+use super::widgets::dim;
+use crate::views::controls::{self, choice};
 use eframe::egui::{DragValue, Id, TextEdit, Ui};
 use fx_app::bulk_rename::{CaseMode, ExtCase, InsertAt, NumberMode, Rule};
 use fx_app::t;
@@ -33,22 +34,19 @@ fn replace(ui: &mut Ui, id: Id, rule: &mut Rule) -> bool {
         return false;
     };
     ui.label(dim(t("bulk_rename.ui.find")));
-    let mut changed = ui
-        .add(TextEdit::singleline(find).desired_width(f32::INFINITY))
-        .changed();
+    let find = TextEdit::singleline(find).desired_width(f32::INFINITY);
+    let mut changed = ui.add(controls::field(find)).changed();
     ui.label(dim(t("bulk_rename.ui.replace_with")));
     changed |= template_field(ui, id.with("with"), replace);
     ui.horizontal_wrapped(|ui| {
-        changed |= ui.checkbox(regex, t("bulk_rename.ui.regex")).changed();
-        changed |= ui
-            .checkbox(case_sensitive, t("bulk_rename.ui.match_case"))
-            .changed();
-        changed |= ui
-            .checkbox(first_only, t("bulk_rename.ui.first_only"))
-            .changed();
-        changed |= ui
-            .checkbox(include_ext, t("bulk_rename.ui.include_ext"))
-            .changed();
+        for (on, key) in [
+            (regex, "bulk_rename.ui.regex"),
+            (case_sensitive, "bulk_rename.ui.match_case"),
+            (first_only, "bulk_rename.ui.first_only"),
+            (include_ext, "bulk_rename.ui.include_ext"),
+        ] {
+            changed |= controls::switch(ui, on, t(key)).changed();
+        }
     });
     changed
 }
@@ -98,7 +96,7 @@ fn number(ui: &mut Ui, rule: &mut Rule) -> bool {
             .changed();
         ui.label(dim(t("bulk_rename.ui.separator")));
         let field = TextEdit::singleline(separator).desired_width(SEPARATOR_WIDTH);
-        changed |= ui.add(field).changed();
+        changed |= ui.add(controls::field(field)).changed();
     });
     changed
 }
@@ -114,9 +112,7 @@ fn case(ui: &mut Ui, rule: &mut Rule) -> bool {
         (CaseMode::Sentence, t("bulk_rename.ui.case.sentence")),
     ];
     let mut changed = choice(ui, mode, &options);
-    changed |= ui
-        .checkbox(include_ext, t("bulk_rename.ui.include_ext"))
-        .changed();
+    changed |= controls::switch(ui, include_ext, t("bulk_rename.ui.include_ext")).changed();
     changed
 }
 

@@ -1,8 +1,10 @@
 //! The dialog header: title, preset controls and close button.
 
 use super::widgets::{dim, icon_button};
+use crate::views::controls;
 use crate::views::icons::Icon;
 use eframe::egui::{Align, ComboBox, Key, Layout, TextEdit, Ui};
+use egui_theme::widgets::Button;
 use fx_app::bulk_rename::Session;
 use fx_app::{Explorer, Preset, t, tn, tr};
 
@@ -59,11 +61,13 @@ fn controls(
 
 fn preset_controls(ui: &mut Ui, session: &Session, explorer: &Explorer) -> Option<Choice> {
     let picked = preset_combo(ui, session.preset(), explorer);
-    let save = ui.button(t("bulk_rename.ui.preset_save")).clicked();
+    let save = ui
+        .add(Button::new(t("bulk_rename.ui.preset_save")))
+        .clicked();
     let delete = ui
         .add_enabled(
             session.preset().is_some(),
-            eframe::egui::Button::new(t("bulk_rename.ui.preset_delete")),
+            Button::new(t("bulk_rename.ui.preset_delete")),
         )
         .clicked();
     if save {
@@ -94,16 +98,15 @@ fn preset_combo(ui: &mut Ui, current: Option<&str>, explorer: &Explorer) -> Opti
 }
 
 fn name_prompt(ui: &mut Ui, text: &mut String) -> Option<Choice> {
-    let field = ui.add(
-        TextEdit::singleline(text)
-            .hint_text(t("bulk_rename.ui.preset_name"))
-            .desired_width(180.0),
-    );
+    let edit = TextEdit::singleline(text)
+        .hint_text(t("bulk_rename.ui.preset_name"))
+        .desired_width(180.0);
+    let field = ui.add(controls::field(edit));
     field.request_focus();
     let named = !text.trim().is_empty();
     let entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-    let save = ui.add_enabled(named, eframe::egui::Button::new(t("bulk_rename.ui.save")));
-    let cancel = ui.button(t("button.cancel"));
+    let save = ui.add_enabled(named, controls::primary(t("bulk_rename.ui.save")));
+    let cancel = ui.add(Button::new(t("button.cancel")));
     if named && (save.clicked() || entered) {
         return Some(Choice::Confirm(text.trim().to_owned()));
     }
@@ -113,9 +116,11 @@ fn name_prompt(ui: &mut Ui, text: &mut String) -> Option<Choice> {
 fn replace_prompt(ui: &mut Ui, name: &str) -> Option<Choice> {
     ui.label(tr("bulk_rename.ui.preset_replace", &[("name", name)]));
     let replace = ui
-        .button(t("bulk_rename.ui.preset_replace_confirm"))
+        .add(controls::primary(t(
+            "bulk_rename.ui.preset_replace_confirm",
+        )))
         .clicked();
-    let cancel = ui.button(t("button.cancel")).clicked();
+    let cancel = ui.add(Button::new(t("button.cancel"))).clicked();
     if replace {
         return Some(Choice::Confirm(name.to_owned()));
     }

@@ -2,7 +2,9 @@
 
 use super::Outcome;
 use crate::theme;
-use eframe::egui::{Align, Button, Layout, RichText, Ui};
+use crate::views::controls;
+use eframe::egui::{Align, Layout, Ui};
+use egui_theme::widgets::Button;
 use fx_app::bulk_rename::Session;
 use fx_app::{t, tn};
 
@@ -17,7 +19,7 @@ fn buttons(ui: &mut Ui, session: &mut Session) -> Outcome {
     let label = tn("bulk_rename.ui.title", session.renamable() as u64, &[]);
     let mut outcome = Outcome::Open;
     ui.horizontal(|ui| {
-        if ui.button(t("bulk_rename.ui.reset")).clicked() {
+        if ui.add(Button::new(t("bulk_rename.ui.reset"))).clicked() {
             session.reset();
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -28,9 +30,8 @@ fn buttons(ui: &mut Ui, session: &mut Session) -> Outcome {
 }
 
 fn primary_and_cancel(ui: &mut Ui, label: &str, ready: bool) -> Outcome {
-    let text = RichText::new(label).color(theme::on_accent());
-    let rename = ui.add_enabled(ready, Button::new(text).fill(theme::accent()));
-    let cancel = ui.button(t("button.cancel"));
+    let rename = ui.add_enabled(ready, controls::primary(label));
+    let cancel = ui.add(Button::new(t("button.cancel")));
     if rename.clicked() {
         return Outcome::Submit;
     }

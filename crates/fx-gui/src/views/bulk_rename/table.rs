@@ -5,6 +5,7 @@ use crate::views::icons::{self, lucide};
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{Align, Color32, Label, Layout, Sense, TextFormat, TextStyle, Ui, vec2};
 use egui_extras::{Column, TableBuilder, TableRow};
+use egui_theme::widgets::toggle;
 use fx_app::bulk_rename::{PlanItem, PreviewTab, Session, Status, changed_ranges};
 use fx_app::t;
 use std::borrow::Cow;
@@ -12,7 +13,7 @@ use std::ops::Range;
 use std::path::MAIN_SEPARATOR;
 
 const ROW_HEIGHT: f32 = 24.0;
-const TICK_WIDTH: f32 = 26.0;
+const TICK_WIDTH: f32 = 40.0;
 const ARROW_WIDTH: f32 = 24.0;
 const STATUS_WIDTH: f32 = 150.0;
 const NAME_MIN_WIDTH: f32 = 90.0;
@@ -88,7 +89,8 @@ fn cells(row: &mut TableRow, session: &Session, index: usize, input: &mut Input)
     let ink = ink(&item.status);
     row.col(|ui| {
         let mut ticked = item.status != Status::Skipped;
-        if ui.checkbox(&mut ticked, "").changed() {
+        let name = file_name(&item.from);
+        if toggle(ui, &mut ticked, &name).changed() {
             input.toggled = Some(index);
         }
     });
