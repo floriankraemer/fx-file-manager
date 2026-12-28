@@ -9,15 +9,17 @@ use crate::views::modal::entered;
 use crate::views::tab_drag::Slot;
 use eframe::egui::containers::menu::menu_style;
 use eframe::egui::{
-    Align, Button, Context, Frame, Id, Layout, Margin, Popup, PopupCloseBehavior, Rect, Role,
-    Sense, Stroke, TextEdit, Ui, WidgetInfo, vec2,
+    Align, Align2, Context, Frame, Id, Layout, Margin, Popup, PopupCloseBehavior, Rect, TextEdit,
+    Ui, vec2,
 };
+use egui_theme::theme::CONTROL_HEIGHT;
+use egui_theme::widgets::{self, Button as DesignButton, Kind};
 use fx_app::{Explorer, GroupColor, TabGroup, WindowId, t};
 
-const SWATCH: f32 = 18.0;
-const SWATCH_SPACING: f32 = 6.0;
+const SWATCH: f32 = 24.0;
+const SWATCH_SPACING: f32 = 4.0;
 const PADDING: i8 = 8;
-/// Nine swatches in a row, with the padding around them.
+/// Nine swatches in a row, with the padding and the selection ring around them.
 const WIDTH: f32 = 9.0 * SWATCH + 8.0 * SWATCH_SPACING + 2.0 * PADDING as f32;
 
 #[derive(Clone, Copy)]
@@ -133,6 +135,8 @@ fn name_field(ui: &mut Ui, explorer: &mut Explorer, group: &TabGroup, fresh: boo
         .show(ui, |ui| {
             let field = TextEdit::singleline(&mut name)
                 .hint_text(t("tab_group.name_hint"))
+                .min_size(vec2(0.0, CONTROL_HEIGHT))
+                .align(Align2::LEFT_CENTER)
                 .desired_width(f32::INFINITY);
             ui.add(field)
         })
@@ -180,28 +184,19 @@ fn color_row(ui: &mut Ui, current: GroupColor) -> Option<GroupColor> {
 }
 
 pub(in crate::views) fn swatch(ui: &mut Ui, color: GroupColor, selected: bool) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(SWATCH, SWATCH), Sense::click());
-    let label = t(color_key(color));
-    response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, selected, label));
-    let painter = ui.painter();
-    painter.circle_filled(rect.center(), SWATCH / 2.0, theme::group_color(color));
-    if selected {
-        let ring = Stroke::new(2.0, theme::accent());
-        painter.circle_stroke(rect.center(), SWATCH / 2.0 + 3.0, ring);
-    }
-    response.on_hover_text(label).clicked()
+    let fill = Some(theme::group_color(color));
+    widgets::swatch(ui, fill, t(color_key(color)), selected).clicked()
 }
 
 fn confirm_buttons(ui: &mut Ui) -> Option<Choice> {
     let mut choice = None;
     padded().show(ui, |ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let done = Button::new(t("tab_group.done")).stroke(Stroke::new(1.0, theme::accent()));
+            let done = DesignButton::new(t("tab_group.done")).kind(Kind::Primary);
             if ui.add(done).clicked() {
                 choice = Some(Choice::Done);
             }
-            let cancel = Button::new(t("button.cancel")).fill(theme::panel_hi());
-            if ui.add(cancel).clicked() {
+            if ui.add(DesignButton::new(t("button.cancel"))).clicked() {
                 choice = Some(Choice::Cancel);
             }
         });

@@ -14,7 +14,7 @@ use fx_app::{Explorer, SavedGroup, TabGroup, t, tn};
 
 const WIDTH: f32 = 270.0;
 /// Side of the button that deletes a saved group.
-const DELETE: f32 = 24.0;
+const DELETE: f32 = 32.0;
 /// Kept free below the menu when it has to scroll.
 const MARGIN: f32 = 80.0;
 

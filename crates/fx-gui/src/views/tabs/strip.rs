@@ -16,8 +16,8 @@ use egui_theme::widgets::{Button, Kind};
 use fx_app::{Explorer, TabGroup};
 
 /// The tabs' height plus the room below them for the group lines.
-const ROW_HEIGHT: f32 = 32.0;
-const TAB_HEIGHT: f32 = 28.0;
+const ROW_HEIGHT: f32 = 36.0;
+const TAB_HEIGHT: f32 = 32.0;
 
 /// Where the parts of the strip go.
 struct Plan {

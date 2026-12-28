@@ -5,18 +5,19 @@ use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
     Align2, Color32, FontId, Galley, Rect, Response, Role, Sense, Ui, WidgetInfo, pos2, vec2,
 };
+use egui_theme::theme::SMALL_TEXT_SIZE;
+use egui_theme::widgets::focus_ring;
 use fx_app::{TabGroup, t};
 use std::sync::Arc;
 
 const HEIGHT: f32 = 20.0;
+/// The design system's chip radius.
+const RADIUS: f32 = 4.0;
 const PADDING: f32 = 8.0;
 /// Longer names are cut off.
 const MAX_WIDTH: f32 = 140.0;
 /// Side of the square of a group without a name.
 const SQUARE: f32 = 16.0;
-const FONT_SIZE: f32 = 12.5;
-/// The default font has no bold face, so the name is painted twice this far apart.
-const BOLD: f32 = 0.6;
 const LINE: f32 = 2.0;
 /// How much shorter than the chip the line under a lone chip is on each side.
 const LINE_INSET: f32 = 4.0;
@@ -31,7 +32,7 @@ pub fn display_name(name: &str) -> &str {
 }
 
 fn galley(ui: &Ui, name: &str, color: Color32) -> Arc<Galley> {
-    let font = FontId::proportional(FONT_SIZE);
+    let font = FontId::proportional(SMALL_TEXT_SIZE);
     let mut job = LayoutJob::simple_singleline(name.to_owned(), font, color);
     job.wrap = TextWrapping::truncate_at_width(MAX_WIDTH - 2.0 * PADDING);
     ui.painter().layout_job(job)
@@ -56,9 +57,9 @@ pub fn show(ui: &mut Ui, slot: Rect, group: &TabGroup) -> Response {
     let id = ui.scope_id().with(("chip", group.id));
     let response = ui.interact(rect, id, Sense::click_and_drag());
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, display_name(&group.name)));
-    let corner = if named { 6.0 } else { 4.0 };
     let fill = theme::group_color(group.color);
-    ui.painter().rect_filled(rect, corner, fill);
+    ui.painter().rect_filled(rect, RADIUS, fill);
+    focus_ring(ui, &response, RADIUS as u8);
     if named {
         paint_name(ui, rect, group);
     }
@@ -71,8 +72,7 @@ fn paint_name(ui: &Ui, rect: Rect, group: &TabGroup) {
     let at = Align2::CENTER_CENTER
         .align_size_within_rect(galley.size(), rect)
         .min;
-    ui.painter().galley(at, galley.clone(), ink);
-    ui.painter().galley(at + vec2(BOLD, 0.0), galley, ink);
+    ui.painter().galley(at, galley, ink);
 }
 
 /// Paints the group's line along the bottom of `row`: from the chip to the last tab shown,

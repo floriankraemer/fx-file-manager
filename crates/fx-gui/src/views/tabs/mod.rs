@@ -14,6 +14,7 @@ mod tests;
 
 use crate::action::Action;
 use eframe::egui::{Frame, Margin, Style, Ui};
+use egui_theme::widgets::{CONTENT_PADDING, bar_frame};
 use fx_app::Explorer;
 
 pub use editor::open as edit_group;
@@ -21,10 +22,10 @@ pub use intent::new_group;
 
 /// The frame of the panel the strip sits in: no bottom margin, so the strip rests on the border.
 pub fn frame(style: &Style) -> Frame {
-    Frame::side_top_panel(style).inner_margin(Margin {
-        left: 8,
-        right: 8,
-        top: 6,
+    bar_frame(style.visuals.panel_fill).inner_margin(Margin {
+        left: CONTENT_PADDING,
+        right: CONTENT_PADDING,
+        top: 4,
         bottom: 0,
     })
 }
