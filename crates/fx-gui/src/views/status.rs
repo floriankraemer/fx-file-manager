@@ -2,8 +2,11 @@ use super::search;
 use crate::action::Action;
 use crate::theme;
 use eframe::egui::{Layout, Ui};
+use egui_theme::widgets;
 use fx_app::{Explorer, LoadState, format_millis, format_size, tn, tr};
 use fx_core::EntryKind;
+
+const BUSY_SIZE: f32 = 16.0;
 
 pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
     if let Some(search) = explorer.search() {
@@ -15,7 +18,7 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
         ui.horizontal(|ui| {
             ui.colored_label(theme::dim(), remote.as_deref().unwrap_or(" "));
             if explorer.busy() {
-                ui.spinner();
+                widgets::busy(ui, BUSY_SIZE);
             }
         });
         return;
@@ -46,7 +49,7 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
         ui.colored_label(theme::dim(), text);
         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
             if explorer.busy() {
-                ui.spinner();
+                widgets::busy(ui, BUSY_SIZE);
             }
             let selected = tab
                 .selected()

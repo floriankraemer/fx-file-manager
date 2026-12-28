@@ -5,6 +5,8 @@ use crate::{action::Action, theme};
 use eframe::egui::accesskit::SortDirection;
 use eframe::egui::{Align, CursorIcon, Layout, RichText, Sense, Stroke, Ui, vec2};
 use egui_extras::{Column, TableBuilder, TableRow};
+use egui_theme::theme::CONTROL_HEIGHT;
+use egui_theme::widgets;
 use fx_app::{
     Density, DirView, Explorer, ListColumn, LoadState, Settings, SortColumn, SortSpec, ViewMode,
     age, cloud_status_label, extension, format_size, format_time, tr,
@@ -13,7 +15,10 @@ use fx_core::{CloudStatus, Entry, EntryKind};
 use std::path::Path;
 use std::time::SystemTime;
 
-const SORT_ICON_WIDTH: f32 = 14.0;
+const SORT_ICON_WIDTH: f32 = 16.0;
+const BUSY_SIZE: f32 = 20.0;
+/// The design system's chip radius.
+const CHIP_RADIUS: u8 = 4;
 
 pub(super) fn row_height(density: Density) -> f32 {
     match density {
@@ -148,7 +153,9 @@ pub fn show(
 
     theme::dense_rows(ui);
     let scroll = table_builder(ui, settings, &columns, scroll_row)
-        .header(22.0, |row| header_row(row, &header, &mut spans, &mut out))
+        .header(CONTROL_HEIGHT, |row| {
+            header_row(row, &header, &mut spans, &mut out)
+        })
         .body(|body| {
             body.rows(
                 theme::row_height(row_height(density), list_font_size),
@@ -188,7 +195,7 @@ pub(super) fn loaded_view(ui: &mut Ui, tab: &fx_app::Tab) -> Option<std::sync::A
     match tab.state() {
         LoadState::Loading => {
             ui.centered_and_justified(|ui| {
-                ui.spinner();
+                widgets::busy(ui, BUSY_SIZE);
             });
             None
         }
@@ -217,6 +224,8 @@ fn store_header_layout(
 fn load_error(ui: &mut Ui, path: &Path, message: &str) {
     ui.vertical_centered(|ui| {
         ui.add_space(40.0);
+        let (rect, _) = ui.allocate_exact_size(vec2(BUSY_SIZE, BUSY_SIZE), Sense::hover());
+        icons::glyph(ui, rect, Icon::ERROR, theme::error());
         ui.colored_label(
             theme::error(),
             tr(
@@ -295,7 +304,7 @@ fn sort_glyph(column: Option<SortColumn>, sort: SortSpec) -> Option<Icon> {
 
 /// The column name, followed by the sort direction on the sort column.
 fn header_label(ui: &mut Ui, title: &str, direction: Option<Icon>) {
-    let text = RichText::new(title).strong().color(theme::header_text());
+    let text = RichText::new(title).color(theme::header_text());
     let label = ui.add(egui::Label::new(text).selectable(false));
     let Some(direction) = direction else {
         return;
@@ -324,7 +333,7 @@ fn header_cell(
     ui.painter().hline(
         r.x_range(),
         r.bottom(),
-        Stroke::new(1.5, theme::accent().gamma_multiply(0.5)),
+        Stroke::new(1.0, egui_theme::theme::colors(ui.ctx()).separator),
     );
     // The whole cell is the click target, not just the label.
     let resp = ui.interact(r, ui.scope_id().with("sort"), Sense::click_and_drag());
@@ -404,7 +413,7 @@ fn paint_drag_chip(ui: &Ui, pointer: egui::Pos2, title: &str) {
     );
     let rect = egui::Rect::from_min_size(pointer + egui::vec2(12.0, 10.0), galley.size())
         .expand2(egui::vec2(8.0, 3.0));
-    painter.rect_filled(rect, 6.0, theme::accent());
+    painter.rect_filled(rect, f32::from(CHIP_RADIUS), theme::accent());
     painter.galley(rect.min + egui::vec2(8.0, 3.0), galley, theme::on_accent());
 }
 
@@ -434,16 +443,28 @@ fn entry_row(
 }
 
 fn entry_cells(row: &mut TableRow, entry: &Entry, name: &str, ctx: &RowContext) {
+    let selected = ctx.entries.tab.is_selected(row.index());
     for column in ctx.columns {
-        row.col(|ui| match column {
-            ListColumn::Name => name_cell(ui, entry, name),
-            ListColumn::Ext => ext_cell(ui, entry, name),
-            ListColumn::Size => size_cell(ui, entry),
-            ListColumn::Modified => time_cell(ui, entry.modified),
-            ListColumn::Created => time_cell(ui, entry.created),
-            ListColumn::Age => age_cell(ui, entry, ctx.now),
-            ListColumn::Status => status_cell(ui, entry),
+        row.col(|ui| {
+            // egui_extras would write selected rows in the accent colour.
+            if selected {
+                let text = egui_theme::theme::colors(ui.ctx()).selected_text;
+                ui.visuals_mut().override_text_color = Some(text);
+            }
+            cell(ui, *column, entry, name, ctx.now);
         });
+    }
+}
+
+fn cell(ui: &mut Ui, column: ListColumn, entry: &Entry, name: &str, now: SystemTime) {
+    match column {
+        ListColumn::Name => name_cell(ui, entry, name),
+        ListColumn::Ext => ext_cell(ui, entry, name),
+        ListColumn::Size => size_cell(ui, entry),
+        ListColumn::Modified => time_cell(ui, entry.modified),
+        ListColumn::Created => time_cell(ui, entry.created),
+        ListColumn::Age => age_cell(ui, entry, now),
+        ListColumn::Status => status_cell(ui, entry),
     }
 }
 
@@ -524,7 +545,7 @@ fn age_badge(ui: &mut Ui, text: &str, color: egui::Color32) {
     egui::Frame::new()
         .fill(color.gamma_multiply(0.25))
         .stroke(egui::Stroke::new(1.0, color))
-        .corner_radius(egui::CornerRadius::same(8))
+        .corner_radius(egui::CornerRadius::same(CHIP_RADIUS))
         .inner_margin(egui::Margin::symmetric(5, 0))
         .show(ui, |ui| {
             ui.label(RichText::new(text).small().color(color));
