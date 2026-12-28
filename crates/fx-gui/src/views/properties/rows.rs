@@ -3,6 +3,7 @@
 use super::sharing;
 use super::widgets::{CHOICE_WIDTH, LABEL_WIDTH, buttons_row, choice, label_cell};
 use crate::theme;
+use crate::views::controls::{self, Tone};
 use crate::views::icons::{self, Icon};
 use crate::views::modal::entered;
 use eframe::egui::style::ScrollStyle;
@@ -10,6 +11,8 @@ use eframe::egui::{
     Button, Checkbox, CursorIcon, Frame, Grid, Label, Rect, RichText, Role, ScrollArea, Sense,
     Shape, Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2,
 };
+use egui_theme::theme::BOX_RADIUS;
+use egui_theme::widgets::Button as DesignButton;
 use fx_app::{AccountRow, Check, Item, Press, Properties, Right, RightBox, Sid, Tri, t};
 
 /// Room for the copy icon at the end of a value row.
@@ -116,15 +119,8 @@ fn heading(ui: &mut Ui, text: &str) {
 }
 
 pub(super) fn note(ui: &mut Ui, text: &str, error: bool) {
-    let color = if error { theme::error() } else { theme::dim() };
-    Frame::new()
-        .stroke(Stroke::new(1.0, color))
-        .corner_radius(6)
-        .inner_margin(8)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(Label::new(RichText::new(text).color(color)).wrap());
-        });
+    let tone = if error { Tone::Error } else { Tone::Info };
+    controls::notice(ui, tone, text);
     ui.add_space(8.0);
 }
 
@@ -132,16 +128,16 @@ pub(super) fn note(ui: &mut Ui, text: &str, error: bool) {
 /// Returns the text the user asked to copy.
 fn failures(ui: &mut Ui, rows: &[(String, String)]) -> Option<String> {
     let line = Frame::new()
-        .stroke(Stroke::new(1.0, theme::dim()))
-        .corner_radius(6)
-        .inner_margin(6)
+        .stroke(Stroke::new(1.0, theme::border()))
+        .corner_radius(BOX_RADIUS)
+        .inner_margin(crate::views::CONTENT_PADDING)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             failure_scroll(ui, rows)
         })
         .inner;
     let all = ui
-        .small_button(t("props.unreadable_copy"))
+        .add(DesignButton::new(t("props.unreadable_copy")))
         .clicked()
         .then(|| failure_text(rows));
     ui.add_space(8.0);
@@ -210,7 +206,7 @@ fn name_field(ui: &mut Ui, label: &str, properties: &mut Properties) {
     ui.horizontal(|ui| {
         let label = label_cell(ui, label);
         let field = TextEdit::singleline(properties.name_draft()).desired_width(f32::INFINITY);
-        let response = ui.add(field).labelled_by(label.id);
+        let response = ui.add(controls::field(field)).labelled_by(label.id);
         submitted = entered(ui, &response);
     });
     if let Some(error) = properties.name_error() {
@@ -338,7 +334,9 @@ fn octal(
         let field = TextEdit::singleline(&mut text)
             .desired_width(OCTAL_WIDTH)
             .hint_text(t("props.mixed"));
-        let response = ui.add_enabled(enabled, field).labelled_by(label.id);
+        let response = ui
+            .add_enabled(enabled, controls::field(field))
+            .labelled_by(label.id);
         response.changed()
     });
     if let Some(error) = error {
@@ -351,7 +349,9 @@ fn octal(
 fn toggle(ui: &mut Ui, label: &str, checked: bool, enabled: bool) -> Option<bool> {
     let mut on = checked;
     ui.add_space(8.0);
-    let response = ui.add_enabled(enabled, Checkbox::new(&mut on, label));
+    let response = ui
+        .add_enabled_ui(enabled, |ui| controls::switch(ui, &mut on, label))
+        .inner;
     response.changed().then_some(on)
 }
 
@@ -429,13 +429,13 @@ fn add_account(ui: &mut Ui, properties: &mut Properties) {
     ui.horizontal(|ui| {
         let label = label_cell(ui, t("props.sec.add_label"));
         let field = TextEdit::singleline(properties.account_draft()).desired_width(CHOICE_WIDTH);
-        let response = ui.add(field).labelled_by(label.id);
+        let response = ui.add(controls::field(field)).labelled_by(label.id);
         let submitted = entered(ui, &response);
         let idle = !properties.looking_up();
-        let button = ui.add_enabled(idle, Button::new(t("props.sec.add")));
+        let button = ui.add_enabled(idle, DesignButton::new(t("props.sec.add")));
         add = button.clicked() || submitted && idle;
         if !idle {
-            ui.spinner();
+            controls::busy(ui);
         }
     });
     if let Some(error) = properties.account_error() {
@@ -450,7 +450,7 @@ fn buttons(ui: &mut Ui, list: &[(Press, String, bool)]) -> Option<Press> {
     buttons_row(ui, |ui| {
         let mut clicked = None;
         for (press, text, enabled) in list {
-            if ui.add_enabled(*enabled, Button::new(text)).clicked() {
+            if ui.add_enabled(*enabled, DesignButton::new(text)).clicked() {
                 clicked = Some(*press);
             }
         }

@@ -2,12 +2,13 @@
 
 use super::rows;
 use crate::theme;
+use crate::views::controls;
 use crate::views::{CONTENT_PADDING, modal};
 use eframe::egui::{
-    Align, Align2, Area, Button, CentralPanel, Context, Frame, Id, Key, Layout, Margin, Modifiers,
-    Order, Panel, Popup, RichText, ScrollArea, Ui, ViewportBuilder, ViewportClass, ViewportId,
-    vec2,
+    Align, Align2, Area, CentralPanel, Context, Frame, Id, Key, Layout, Margin, Modifiers, Order,
+    Panel, Popup, ScrollArea, Ui, ViewportBuilder, ViewportClass, ViewportId, vec2,
 };
+use egui_theme::widgets::Button;
 use fx_app::{Properties, TabKind, t, tr};
 use std::time::{Duration, Instant};
 
@@ -101,11 +102,9 @@ impl Window {
         if !kinds.contains(&self.tab) {
             self.tab = TabKind::General;
         }
-        ui.horizontal(|ui| {
-            for kind in kinds {
-                ui.selectable_value(&mut self.tab, kind, kind.label());
-            }
-        });
+        let options: Vec<(TabKind, &str)> =
+            kinds.into_iter().map(|kind| (kind, kind.label())).collect();
+        controls::choice(ui, &mut self.tab, &options);
     }
 
     fn body(&mut self, ui: &mut Ui) {
@@ -113,10 +112,10 @@ impl Window {
             rows::note(ui, error, true);
         }
         if self.properties.applying() {
-            ui.spinner();
+            controls::busy(ui);
         }
         let Some(tab) = self.properties.tabs().iter().find(|t| t.kind == self.tab) else {
-            ui.spinner();
+            controls::busy(ui);
             return;
         };
         let items = tab.items.clone();
@@ -143,8 +142,8 @@ impl Window {
         let dismissed = modal::modal(ctx, &id, |ui| {
             ui.add(eframe::egui::Label::new(question).wrap());
             modal::button_row(ui, |ui| {
-                yes = ui.button(t("button.apply")).clicked();
-                let cancel = ui.button(t("button.cancel"));
+                yes = ui.add(controls::primary(t("button.apply"))).clicked();
+                let cancel = ui.add(Button::new(t("button.cancel")));
                 modal::default_focus(ui, &cancel);
                 no = cancel.clicked();
             });
@@ -166,7 +165,7 @@ impl Window {
     fn footer(&mut self, ui: &mut Ui) -> bool {
         let mut cancelled = false;
         ui.horizontal(|ui| {
-            if ui.button(t("props.copy_all")).clicked() {
+            if ui.add(Button::new(t("props.copy_all"))).clicked() {
                 let text = self.properties.copy_all();
                 self.copy(ui.ctx(), text, t("props.copied_all").to_owned());
             }
@@ -189,13 +188,12 @@ impl Window {
     fn button(&mut self, ui: &mut Ui, choice: Choice) -> bool {
         match choice {
             Choice::Ok => {
-                let text = RichText::new(t("button.ok")).color(theme::on_accent());
-                if ui.add(Button::new(text).fill(theme::accent())).clicked() {
+                if ui.add(controls::primary(t("button.ok"))).clicked() {
                     self.properties.confirm();
                 }
                 false
             }
-            Choice::Cancel => ui.button(t("button.cancel")).clicked(),
+            Choice::Cancel => ui.add(Button::new(t("button.cancel"))).clicked(),
             Choice::Apply => {
                 let apply = Button::new(t("button.apply"));
                 if ui.add_enabled(self.properties.can_apply(), apply).clicked() {

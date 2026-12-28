@@ -2,8 +2,10 @@
 
 use super::widgets::{CHOICE_WIDTH, buttons_row, choice, label_cell};
 use crate::theme;
+use crate::views::controls;
 use crate::views::modal::entered;
-use eframe::egui::{Button, Checkbox, RichText, TextEdit, Ui};
+use eframe::egui::{Button, RichText, TextEdit, Ui};
+use egui_theme::widgets::Button as DesignButton;
 use fx_app::{Field, Item, Properties, Switch, t};
 
 /// Draws a row of the Sharing tab; returns the value the user asked to copy.
@@ -43,7 +45,9 @@ fn switch(
     properties: &mut Properties,
 ) {
     let mut on = checked;
-    let response = ui.add_enabled(enabled, Checkbox::new(&mut on, label));
+    let response = ui
+        .add_enabled_ui(enabled, |ui| controls::switch(ui, &mut on, label))
+        .inner;
     if response.changed() {
         properties.switch(which, on);
     }
@@ -61,7 +65,9 @@ fn field(
     let changed = ui.horizontal(|ui| {
         let label = label_cell(ui, label);
         let field = TextEdit::singleline(&mut text).desired_width(f32::INFINITY);
-        ui.add(field).labelled_by(label.id).changed()
+        ui.add(controls::field(field))
+            .labelled_by(label.id)
+            .changed()
     });
     if let Some(error) = error {
         ui.colored_label(theme::error(), error);
@@ -103,9 +109,9 @@ fn add_member(ui: &mut Ui, properties: &mut Properties) {
     ui.horizontal(|ui| {
         let label = label_cell(ui, t("props.share.add_label"));
         let field = TextEdit::singleline(properties.member_draft()).desired_width(CHOICE_WIDTH);
-        let response = ui.add(field).labelled_by(label.id);
+        let response = ui.add(controls::field(field)).labelled_by(label.id);
         let submitted = entered(ui, &response);
-        add = ui.button(t("props.share.add")).clicked() || submitted;
+        add = ui.add(DesignButton::new(t("props.share.add"))).clicked() || submitted;
     });
     if let Some(error) = properties.member_error() {
         ui.colored_label(theme::error(), error);
@@ -117,5 +123,5 @@ fn add_member(ui: &mut Ui, properties: &mut Properties) {
 
 /// Returns the value when the button asks to copy it.
 fn copy_button(ui: &mut Ui, label: &str, value: &str) -> Option<String> {
-    buttons_row(ui, |ui| ui.button(label).clicked()).then(|| value.to_owned())
+    buttons_row(ui, |ui| ui.add(DesignButton::new(label)).clicked()).then(|| value.to_owned())
 }
