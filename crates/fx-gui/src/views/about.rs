@@ -37,7 +37,7 @@ pub fn focus(ctx: &Context) {
 pub fn show(ctx: &Context) -> bool {
     let builder = ViewportBuilder::default()
         .with_title(t("menu.about"))
-        .with_inner_size([420.0, 360.0])
+        .with_inner_size([480.0, 360.0])
         .with_resizable(false);
     let mut close = false;
     ctx.show_viewport_immediate(viewport_id(), builder, |ui, _class| {
