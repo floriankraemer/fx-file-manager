@@ -4,6 +4,7 @@ use super::fields;
 use super::widgets::{dim, icon_button};
 use crate::theme;
 use crate::views::icons::Icon;
+use crate::views::icons::lucide;
 use crate::views::menu;
 use eframe::egui::{Align, Frame, Id, Layout, Popup, RichText, ScrollArea, Stroke, Ui};
 use fx_app::bulk_rename::{Rule, Session, Step};
@@ -139,7 +140,7 @@ fn add_rule(ui: &mut Ui, steps: &mut Vec<Step>) -> bool {
     let mut added = None;
     Popup::menu(&button).show(|ui| {
         for rule in Rule::defaults() {
-            if menu::item(ui, t(title_key(&rule)), "", true) {
+            if menu::item(ui, lucide::PLUS, t(title_key(&rule)), "", true) {
                 added = Some(rule);
             }
         }

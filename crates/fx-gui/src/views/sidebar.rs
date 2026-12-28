@@ -535,6 +535,14 @@ fn eject_button(ui: &mut Ui, row: Rect, action: &mut Option<Action>, device: Opt
     }
 }
 
+fn action_icon(action: DeviceAction) -> Icon {
+    match action {
+        DeviceAction::SafelyRemove | DeviceAction::Eject | DeviceAction::Unmount => lucide::EJECT,
+        DeviceAction::Disconnect => lucide::DISCONNECT,
+        DeviceAction::Reconnect => Icon::REFRESH,
+    }
+}
+
 fn action_label(action: DeviceAction) -> &'static str {
     match action {
         DeviceAction::SafelyRemove => t("cmd.safely_remove"),
@@ -707,7 +715,13 @@ fn context_menu(
 
 fn properties_item(ui: &mut Ui, target: &RowTarget<'_>, actions: &mut Vec<crate::action::Action>) {
     let properties = &hint(Command::Properties);
-    if menu::item(ui, t("cmd.properties"), properties, target.usable) {
+    if menu::item(
+        ui,
+        Icon::INFO,
+        t("cmd.properties"),
+        properties,
+        target.usable,
+    ) {
         actions.push(crate::action::Action::PropertiesOf(vec![
             target.path.to_path_buf(),
         ]));
@@ -716,10 +730,16 @@ fn properties_item(ui: &mut Ui, target: &RowTarget<'_>, actions: &mut Vec<crate:
 
 fn open_items(ui: &mut Ui, target: &RowTarget<'_>, action: &mut Option<Action>) {
     let path = target.path.to_path_buf();
-    if menu::item(ui, t("cmd.open"), "", target.usable) {
+    if menu::item(ui, Icon::OPEN_FOLDER, t("cmd.open"), "", target.usable) {
         *action = Some(Action::Navigate(path.clone()));
     }
-    if menu::item(ui, t("cmd.open_new_tab"), "", target.usable) {
+    if menu::item(
+        ui,
+        lucide::NEW_TAB,
+        t("cmd.open_new_tab"),
+        "",
+        target.usable,
+    ) {
         *action = Some(Action::OpenInNewTab(path));
     }
 }
@@ -734,7 +754,7 @@ fn device_items(
 ) {
     let offered = device.actions();
     for act in &offered {
-        if menu::item(ui, action_label(*act), "", true) {
+        if menu::item(ui, action_icon(*act), action_label(*act), "", true) {
             *action = Some(Action::RunDevice(device.clone(), *act));
         }
     }
@@ -752,22 +772,29 @@ fn clipboard_items(
 ) {
     let path = target.path;
     let movable = target.usable && Explorer::archive_folder_of(path).is_some();
-    if menu::item(ui, t("cmd.cut"), &hint(Command::Cut), movable) {
+    if menu::item(ui, lucide::CUT, t("cmd.cut"), &hint(Command::Cut), movable) {
         *action = Some(Action::Copy(path.to_path_buf(), true));
     }
-    if menu::item(ui, t("cmd.copy"), &hint(Command::Copy), target.usable) {
+    if menu::item(
+        ui,
+        Icon::COPY,
+        t("cmd.copy"),
+        &hint(Command::Copy),
+        target.usable,
+    ) {
         *action = Some(Action::Copy(path.to_path_buf(), false));
     }
     let paste = &hint(Command::Paste);
     if menu::item(
         ui,
+        lucide::PASTE,
         t("cmd.paste"),
         paste,
         target.usable && explorer.can_paste(),
     ) {
         *action = Some(Action::PasteInto(path.to_path_buf()));
     }
-    if menu::item(ui, t("cmd.copy_path"), "", true) {
+    if menu::item(ui, Icon::COPY_PATH, t("cmd.copy_path"), "", true) {
         *action = Some(Action::CopyPath(path.to_path_buf()));
     }
 }
@@ -785,10 +812,22 @@ fn compress_items(
     }
     let name = explorer.quick_zip_name_of(path);
     let label = tr("cmd.compress_zip", &[("name", &name)]);
-    if menu::item(ui, &label, &hint(Command::CompressZip), true) {
+    if menu::item(
+        ui,
+        lucide::ARCHIVE,
+        &label,
+        &hint(Command::CompressZip),
+        true,
+    ) {
         *action = Some(Action::CompressZip(path.to_path_buf()));
     }
-    if menu::item(ui, t("cmd.compress"), &hint(Command::Compress), true) {
+    if menu::item(
+        ui,
+        lucide::ARCHIVE,
+        t("cmd.compress"),
+        &hint(Command::Compress),
+        true,
+    ) {
         actions.push(crate::action::Action::CompressPath(path.to_path_buf()));
     }
     ui.separator();
@@ -802,10 +841,22 @@ fn change_items(
 ) {
     let path = target.path;
     let renamable = target.usable && Explorer::archive_folder_of(path).is_some();
-    if menu::item(ui, t("cmd.rename"), &hint(Command::Rename), renamable) {
+    if menu::item(
+        ui,
+        Icon::PEN,
+        t("cmd.rename"),
+        &hint(Command::Rename),
+        renamable,
+    ) {
         actions.push(crate::action::Action::RenamePath(path.to_path_buf()));
     }
-    if menu::item(ui, t("cmd.delete"), &hint(Command::Delete), true) {
+    if menu::item(
+        ui,
+        Icon::DISCARD,
+        t("cmd.delete"),
+        &hint(Command::Delete),
+        true,
+    ) {
         *action = Some(Action::Delete(path.to_path_buf()));
     }
 }
@@ -822,15 +873,23 @@ fn bookmark_items(
         .iter()
         .position(|b| b.path.as_local() == Some(target.path));
     if let Some(b) = target.bookmark
-        && menu::item(ui, t("cmd.rename_bookmark"), "", true)
+        && menu::item(ui, Icon::PEN, t("cmd.rename_bookmark"), "", true)
     {
         actions.push(crate::action::Action::RenameBookmark(b.index));
     }
     match marked {
-        Some(i) if menu::item(ui, t("cmd.remove_bookmark"), "", true) => {
+        Some(i)
+            if menu::item(
+                ui,
+                lucide::BOOKMARK_REMOVE,
+                t("cmd.remove_bookmark"),
+                "",
+                true,
+            ) =>
+        {
             *action = Some(Action::RemoveBookmark(i));
         }
-        None if menu::item(ui, t("cmd.add_bookmark"), "", true) => {
+        None if menu::item(ui, lucide::BOOKMARK_ADD, t("cmd.add_bookmark"), "", true) => {
             *action = Some(Action::AddBookmark(target.path.to_path_buf()));
         }
         _ => {}

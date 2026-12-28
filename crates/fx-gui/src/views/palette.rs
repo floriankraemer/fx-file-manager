@@ -2,6 +2,7 @@
 
 use super::menu;
 use crate::command::{self, COMMANDS, Command};
+use crate::views::icons::lucide;
 use eframe::egui::{Context, Id, Key, Modal, Modifiers, ScrollArea, TextEdit, Ui};
 use fx_app::{Explorer, t};
 
@@ -142,6 +143,7 @@ fn list(
                 let enabled = command::enabled(command, explorer);
                 let response = menu::item_at(
                     ui,
+                    lucide::COMMAND,
                     t(command.def().title),
                     &command::hint(command),
                     enabled,

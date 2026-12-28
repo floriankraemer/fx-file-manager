@@ -2,6 +2,8 @@
 
 use crate::action::Action;
 use crate::theme;
+use crate::views::icons::Icon;
+use crate::views::icons::lucide;
 use crate::views::menu;
 use crate::views::modal::entered;
 use crate::views::tab_drag::Slot;
@@ -209,21 +211,31 @@ fn confirm_buttons(ui: &mut Ui) -> Option<Choice> {
 
 fn entries(ui: &mut Ui) -> Option<Choice> {
     let mut choice = None;
-    let mut entry = |ui: &mut Ui, key: &'static str, value: Choice| {
-        if menu::item(ui, t(key), "", true) {
+    let mut entry = |ui: &mut Ui, icon: Icon, key: &'static str, value: Choice| {
+        if menu::item(ui, icon, t(key), "", true) {
             choice = Some(value);
         }
     };
     ui.separator();
-    entry(ui, "tab_group.new_tab", Choice::NewTab);
+    entry(ui, lucide::NEW_TAB, "tab_group.new_tab", Choice::NewTab);
     // Without native multi-window support there is nowhere to move to.
     if !ui.ctx().embed_viewports() {
-        entry(ui, "tab_group.move_to_window", Choice::MoveToWindow);
+        entry(
+            ui,
+            Icon::APP_WINDOW,
+            "tab_group.move_to_window",
+            Choice::MoveToWindow,
+        );
     }
-    entry(ui, "tab_group.save_and_close", Choice::SaveAndClose);
+    entry(
+        ui,
+        Icon::SAVE,
+        "tab_group.save_and_close",
+        Choice::SaveAndClose,
+    );
     ui.separator();
-    entry(ui, "tab_group.ungroup", Choice::Ungroup);
-    entry(ui, "tab_group.delete", Choice::Delete);
+    entry(ui, lucide::UNGROUP, "tab_group.ungroup", Choice::Ungroup);
+    entry(ui, Icon::DISCARD, "tab_group.delete", Choice::Delete);
     choice
 }
 

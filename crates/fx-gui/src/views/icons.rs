@@ -235,7 +235,31 @@ pub mod lucide {
         PLUS = "plus",
         SERVER = "server",
         GLOBE = "globe",
+        COMMAND = "command",
+        EXIT = "log-out",
+        CUT = "scissors",
+        PASTE = "clipboard-paste",
+        NEW_TAB = "square-plus",
+        BOOKMARK_ADD = "bookmark-plus",
+        BOOKMARK_REMOVE = "bookmark-minus",
+        CLOUD_KEEP = "cloud-check",
+        ARCHIVE = "file-archive",
+        EXTRACT = "folder-output",
+        SELECT_ALL = "list-checks",
+        GROUP = "group",
+        UNGROUP = "ungroup",
+        MOVE_TO_GROUP = "folder-input",
+        OTHER_PANE = "columns-2",
+        FOLDER = "folder",
+        TEST = "activity",
+        DISCONNECT = "unplug",
     }
+
+    /// The design system has no blank icon; unchecked menu entries keep their icon slot with this.
+    pub const BLANK: Icon = Icon::new(
+        "blank",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"/>"#,
+    );
 }
 
 /// Paints an action icon centered in `rect`, at the size the design system gives rows and buttons.

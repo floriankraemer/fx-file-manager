@@ -5,6 +5,7 @@ use super::intent::Intent;
 use super::overflow;
 use crate::theme;
 use crate::views::icons::Icon;
+use crate::views::icons::lucide;
 use crate::views::menu;
 use eframe::egui::{
     Align, Layout, Popup, PopupCloseBehavior, Rect, RectAlign, ScrollArea, Sense, Ui, vec2,
@@ -61,7 +62,7 @@ fn tab_entry(ui: &mut Ui, explorer: &Explorer, index: usize, group: Option<&TabG
             let dot = theme::group_color(group.color);
             menu::dot_item(ui, dot, &title, hint, active)
         }
-        None => menu::item_at(ui, &title, hint, true, active),
+        None => menu::item_at(ui, lucide::BLANK, &title, hint, true, active),
     };
     response.clicked()
 }

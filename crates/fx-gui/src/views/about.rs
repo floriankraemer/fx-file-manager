@@ -1,7 +1,6 @@
 //! About window: version, build identity, author and license.
 
 use super::CONTENT_PADDING;
-use super::menu::ENTRY_PADDING;
 use super::modal::button_row;
 use crate::theme;
 use eframe::egui::{
@@ -81,7 +80,6 @@ fn content(ui: &mut Ui) -> bool {
     ui.label(RichText::new(t("about.icons")).small().color(theme::dim()));
     let mut close = false;
     ui.scope(|ui| {
-        ui.spacing_mut().button_padding = ENTRY_PADDING;
         button_row(ui, |ui| {
             close = ui.button(t("button.close")).clicked();
             if ui

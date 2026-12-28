@@ -4,23 +4,38 @@ use super::menu::{self, bar_style};
 use super::search::SearchAction;
 use crate::action::Action;
 use crate::command::{Command, hint};
+use crate::views::icons::Icon;
+use crate::views::icons::lucide;
 use eframe::egui::{self, Ui};
 use fx_app::{Density, Explorer, t, tr};
 
 pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
     egui::MenuBar::new().style(bar_style).ui(ui, |ui| {
         ui.menu_button(t("menu.file"), |ui| {
-            if menu::item(ui, t("cmd.new_window"), &hint(Command::NewWindow), true) {
+            if menu::item(
+                ui,
+                Icon::APP_WINDOW,
+                t("cmd.new_window"),
+                &hint(Command::NewWindow),
+                true,
+            ) {
                 actions.push(Action::NewWindow);
                 ui.close();
             }
             let searchable = explorer.active_archive().is_none();
-            if menu::item(ui, t("command.search"), &hint(Command::Search), searchable) {
+            if menu::item(
+                ui,
+                Icon::SEARCH,
+                t("command.search"),
+                &hint(Command::Search),
+                searchable,
+            ) {
                 actions.push(Action::Search(SearchAction::Open));
                 ui.close();
             }
             if menu::item(
                 ui,
+                lucide::COMMAND,
                 t("command.command_palette"),
                 &hint(Command::Palette),
                 true,
@@ -30,6 +45,7 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
             }
             if menu::item(
                 ui,
+                lucide::PLUG,
                 t("connect.menu_item"),
                 &hint(Command::ConnectToServer),
                 true,
@@ -37,12 +53,18 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
                 actions.push(Action::ConnectToServer);
                 ui.close();
             }
-            if menu::item(ui, t("cmd.settings"), &hint(Command::OpenSettings), true) {
+            if menu::item(
+                ui,
+                Icon::SETTINGS,
+                t("cmd.settings"),
+                &hint(Command::OpenSettings),
+                true,
+            ) {
                 actions.push(Action::OpenSettings);
                 ui.close();
             }
             ui.separator();
-            if menu::item(ui, t("cmd.exit"), &hint(Command::Exit), true) {
+            if menu::item(ui, lucide::EXIT, t("cmd.exit"), &hint(Command::Exit), true) {
                 actions.push(Action::Exit);
                 ui.close();
             }
@@ -50,7 +72,7 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
         ui.menu_button(t("menu.edit"), |ui| edit_menu(ui, explorer, actions));
         ui.menu_button(t("menu.view"), |ui| view_menu(ui, explorer, actions));
         ui.menu_button(t("menu.help"), |ui| {
-            if menu::item(ui, t("menu.about"), &hint(Command::About), true) {
+            if menu::item(ui, Icon::INFO, t("menu.about"), &hint(Command::About), true) {
                 actions.push(Action::OpenAbout);
                 ui.close();
             }
@@ -63,7 +85,13 @@ fn edit_menu(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
         || t("undo_history.menu_undo_none").to_owned(),
         |label| tr("undo_history.menu_undo", &[("label", &label)]),
     );
-    if menu::item(ui, &undo, &hint(Command::Undo), explorer.can_undo()) {
+    if menu::item(
+        ui,
+        Icon::UNDO,
+        &undo,
+        &hint(Command::Undo),
+        explorer.can_undo(),
+    ) {
         actions.push(Action::Undo);
         ui.close();
     }
@@ -71,13 +99,25 @@ fn edit_menu(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
         || t("undo_history.menu_redo_none").to_owned(),
         |label| tr("undo_history.menu_redo", &[("label", &label)]),
     );
-    if menu::item(ui, &redo, &hint(Command::Redo), explorer.can_redo()) {
+    if menu::item(
+        ui,
+        Icon::REDO,
+        &redo,
+        &hint(Command::Redo),
+        explorer.can_redo(),
+    ) {
         actions.push(Action::Redo);
         ui.close();
     }
     ui.separator();
     let history = t("undo_history.menu_open");
-    if menu::item(ui, history, &hint(Command::UndoHistory), true) {
+    if menu::item(
+        ui,
+        Icon::HISTORY,
+        history,
+        &hint(Command::UndoHistory),
+        true,
+    ) {
         actions.push(Action::OpenUndoHistory);
         ui.close();
     }

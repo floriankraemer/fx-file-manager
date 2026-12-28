@@ -1,6 +1,8 @@
 use super::{SearchAction, State, unreadable};
 use crate::command::{Command, hint};
 use crate::views::icons;
+use crate::views::icons::Icon;
+use crate::views::icons::lucide;
 use crate::views::{menu, table};
 use crate::{action::Action, theme};
 use eframe::egui::{
@@ -233,11 +235,12 @@ fn kind_label(hit: &Hit) -> &'static str {
 }
 
 fn row_menu(ui: &mut Ui, row: usize, out: &mut Interaction) {
-    if menu::item(ui, t("cmd.open"), "Enter", true) {
+    if menu::item(ui, Icon::OPEN_FOLDER, t("cmd.open"), "Enter", true) {
         out.open = Some(row);
     }
     if menu::item(
         ui,
+        lucide::FOLDER,
         t("search.reveal"),
         &hint(Command::RevealSearchHit),
         true,
@@ -245,7 +248,7 @@ fn row_menu(ui: &mut Ui, row: usize, out: &mut Interaction) {
         out.reveal = Some(row);
     }
     ui.separator();
-    if menu::item(ui, t("cmd.copy_path"), "", true) {
+    if menu::item(ui, Icon::COPY_PATH, t("cmd.copy_path"), "", true) {
         out.copy_path = Some(row);
     }
 }

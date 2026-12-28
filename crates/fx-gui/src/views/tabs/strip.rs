@@ -5,13 +5,14 @@ use super::layout::{self, Item};
 use super::overflow::{self, BUTTON, GAP};
 use super::{chip, list, tab, tab_menu};
 use crate::command::{Command, tip};
-use crate::views::menu::bar_button;
+use crate::views::icons::lucide;
 use crate::views::server_look;
 use crate::views::tab_drag::{self, Dragged, DraggedItem, Slot, Span, Strip};
 use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{
     self, Align, DragAndDrop, Id, PointerButton, Rect, Response, Sense, Ui, UiBuilder, pos2, vec2,
 };
+use egui_theme::widgets::{Button, Kind};
 use fx_app::{Explorer, TabGroup};
 
 /// The tabs' height plus the room below them for the group lines.
@@ -264,9 +265,16 @@ fn new_tab_button(ui: &mut Ui, at: egui::Pos2, intents: &mut Vec<Intent>) {
     let rect = Rect::from_min_size(at, vec2(BUTTON, TAB_HEIGHT));
     let mut child = ui.new_child(UiBuilder::new().id_salt("new-tab").max_rect(rect));
     let clicked = child
-        .centered_and_justified(|ui| bar_button(ui, "+", true))
+        .centered_and_justified(|ui| {
+            let hint = tip("tip.new_tab", Command::NewTab);
+            let button = Button::new("+")
+                .icon(lucide::PLUS)
+                .text(None)
+                .kind(Kind::Ghost)
+                .hint(&hint);
+            ui.add(button)
+        })
         .inner
-        .on_hover_text(tip("tip.new_tab", Command::NewTab))
         .clicked();
     if clicked {
         intents.push(Intent::NewTab);
