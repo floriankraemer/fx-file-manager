@@ -288,9 +288,11 @@ mod platform {
 
         #[test]
         fn x_server_reports_the_pointer_when_one_is_running() {
-            if x11rb::connect(None).is_err() {
+            // Held while querying: Xvfb resets when its last client leaves, which would
+            // cut off the connection made right after.
+            let Ok(_probe) = x11rb::connect(None) else {
                 return;
-            }
+            };
             assert!(query_x_pointer().is_some());
         }
     }
