@@ -7,6 +7,7 @@ use eframe::egui::{
     CentralPanel, Context, Frame, Grid, Key, Modifiers, RichText, Ui, ViewportBuilder,
     ViewportCommand, ViewportId,
 };
+use egui_theme::widgets::Button;
 use fx_app::t;
 
 const NAME: &str = "fx";
@@ -81,10 +82,9 @@ fn content(ui: &mut Ui) -> bool {
     let mut close = false;
     ui.scope(|ui| {
         button_row(ui, |ui| {
-            close = ui.button(t("button.close")).clicked();
+            close = ui.add(Button::new(t("button.close"))).clicked();
             if ui
-                .button(t("button.copy"))
-                .on_hover_text(t("about.copy_tip"))
+                .add(Button::new(t("button.copy")).hint(t("about.copy_tip")))
                 .clicked()
             {
                 ui.ctx().copy_text(report(NAME, VERSION, HASH, DATE));

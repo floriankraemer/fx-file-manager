@@ -1,12 +1,14 @@
 //! One connection form: the fields of a type, a status line and the buttons that test, save or connect.
 
 use super::gdrive::{self, Click};
-use super::widgets::{self, Tone, notice, primary, section, take_submit};
+use super::widgets::{self, section, take_submit};
 use super::{ftp, s3, webdav};
 use super::{kinds, ssh};
 use crate::theme;
+use crate::views::controls::{self, Tone, notice, primary};
 use crate::views::icons::{self, Icon};
-use eframe::egui::{Align, Button, Label, Layout, RichText, ScrollArea, Sense, Ui, vec2};
+use eframe::egui::{Align, Label, Layout, RichText, ScrollArea, Sense, Ui, vec2};
+use egui_theme::widgets::{Button, Kind};
 use fx_app::{DraftError, DriveSignIn, Explorer, FormDraft, FormKind, TestResult, t, tr};
 use std::time::Duration;
 
@@ -389,7 +391,7 @@ fn remove_button(ui: &mut Ui, form: &Form) -> Option<Step> {
     } else {
         "connect.remove"
     };
-    let button = Button::new(RichText::new(t(key)).color(theme::error()));
+    let button = Button::new(t(key)).kind(Kind::Danger);
     ui.add(button).clicked().then_some(Step::Remove)
 }
 
@@ -400,7 +402,7 @@ fn show_status(ui: &mut Ui, status: &Status) {
             ui.add(Label::new(RichText::new(*text).color(theme::dim())).truncate());
         }
         Status::Running => {
-            ui.spinner();
+            controls::busy(ui);
             ui.label(RichText::new(t("connect.testing")).color(theme::dim()));
         }
         Status::Passed(elapsed) => passed(ui, *elapsed),
@@ -411,7 +413,7 @@ fn show_status(ui: &mut Ui, status: &Status) {
 
 fn passed(ui: &mut Ui, elapsed: Duration) {
     let (rect, _) = ui.allocate_exact_size(vec2(ICON, ICON), Sense::hover());
-    icons::glyph(ui, rect, Icon::APPLY, theme::accent());
+    icons::glyph(ui, rect, Icon::APPLY, theme::accent_text());
     let ms = elapsed.as_millis().to_string();
     ui.label(tr("connect.test_ok", &[("ms", &ms)]));
 }

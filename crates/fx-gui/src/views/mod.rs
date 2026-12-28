@@ -10,6 +10,7 @@ pub mod bulk_rename;
 pub mod commandbar;
 pub mod compress;
 pub mod connect;
+mod controls;
 pub mod dialogs;
 mod disconnect;
 pub mod dnd;

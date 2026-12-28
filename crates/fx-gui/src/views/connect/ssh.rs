@@ -1,6 +1,7 @@
 //! The SSH / SFTP form.
 
-use super::widgets::{TextField, Tone, hint, notice, section, text_row};
+use super::widgets::{TextField, hint, section, text_row};
+use crate::views::controls::{Tone, notice};
 use eframe::egui::Ui;
 use fx_app::{FormDraft, t};
 

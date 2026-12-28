@@ -6,6 +6,8 @@ use eframe::egui::{
     Align, Label, Layout, Popup, Rect, RichText, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui,
     UiBuilder, WidgetInfo, pos2, vec2,
 };
+use egui_theme::theme::CONTROL_RADIUS;
+use egui_theme::widgets::focus_ring;
 
 pub const ROW_HEIGHT: f32 = 40.0;
 const ROW_PAD: f32 = 8.0;
@@ -23,12 +25,8 @@ pub fn dropdown(ui: &mut Ui, placeholder: &str, entries: &[Entry]) -> Option<usi
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, placeholder));
-    paint_box(
-        ui,
-        rect,
-        placeholder,
-        response.hovered() || response.has_focus(),
-    );
+    paint_box(ui, rect, placeholder, response.hovered());
+    focus_ring(ui, &response, CONTROL_RADIUS);
     let mut picked = None;
     Popup::menu(&response).width(rect.width()).show(|ui| {
         ScrollArea::vertical()
@@ -39,12 +37,13 @@ pub fn dropdown(ui: &mut Ui, placeholder: &str, entries: &[Entry]) -> Option<usi
 }
 
 fn paint_box(ui: &mut Ui, rect: Rect, placeholder: &str, lit: bool) {
-    let fill = if lit { theme::panel_hi() } else { theme::bg() };
+    let colors = egui_theme::theme::colors(ui.ctx());
+    let edge = if lit { colors.control } else { colors.border };
     ui.painter().rect(
         rect,
-        6,
-        fill,
-        Stroke::new(1.0, theme::border()),
+        CONTROL_RADIUS,
+        colors.hi,
+        Stroke::new(1.0, edge),
         StrokeKind::Inside,
     );
     let chevron = Rect::from_center_size(

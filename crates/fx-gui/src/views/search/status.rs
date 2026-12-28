@@ -1,6 +1,7 @@
 use super::SearchAction;
 use crate::action::Action;
 use crate::theme;
+use crate::views::controls;
 use eframe::egui::{self, CursorIcon, Label, Layout, RichText, Sense, Ui};
 use fx_app::{SearchStatus, SearchView, format_elapsed, t, tn};
 use std::time::Duration;
@@ -11,7 +12,7 @@ const SEARCH_REPAINT: Duration = Duration::from_millis(100);
 pub fn summary(ui: &mut Ui, search: &SearchView, actions: &mut Vec<Action>) {
     ui.horizontal(|ui| {
         if search.is_running() {
-            ui.spinner();
+            controls::busy(ui);
             ui.ctx().request_repaint_after(SEARCH_REPAINT);
         }
         let (text, color) = match search.status() {

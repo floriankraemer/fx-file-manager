@@ -1,12 +1,13 @@
 //! The undo history window: both stacks, newest first, and the buttons to go back or forward to a row.
 
-use super::connect;
+use super::controls;
 use super::modal::{button_row, modal_sized};
 use crate::theme;
 use eframe::egui::{
-    Button, Context, Label, Rect, RichText, Role, ScrollArea, Sense, Stroke, Ui, UiBuilder,
-    WidgetInfo, pos2, vec2,
+    Context, Label, Rect, RichText, Role, ScrollArea, Sense, Stroke, Ui, UiBuilder, WidgetInfo,
+    pos2, vec2,
 };
+use egui_theme::widgets::Button;
 use fx_app::{Explorer, HistoryRow, format_time, t, tn, tr};
 
 const WIDTH: f32 = 420.0;
@@ -203,7 +204,7 @@ fn hint_text(picked: Option<Pick>, redo_len: usize, busy: bool) -> String {
 fn buttons(ui: &mut Ui, picked: Option<Pick>, busy: bool) -> Option<Step> {
     let mut step = None;
     button_row(ui, |ui| {
-        let close = ui.add(connect::primary(t("button.close")));
+        let close = ui.add(controls::primary(t("button.close")));
         let redo = ui.add_enabled(
             !busy && matches!(picked, Some(Pick::Redo(_))),
             Button::new(t("undo_history.redo_to")),

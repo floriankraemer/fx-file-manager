@@ -3,8 +3,8 @@
 use super::bulk_rename;
 use super::compress;
 use super::connect;
+use super::controls::{self, Tone};
 use super::disconnect;
-use super::icons::{self, Icon};
 use super::modal::{button_row, default_focus, modal, name_field};
 #[cfg(windows)]
 use super::network_folder;
@@ -12,7 +12,8 @@ use super::search;
 use super::servers_list;
 use super::undo_history;
 use crate::theme;
-use eframe::egui::{self, Button, Context, RichText, Ui};
+use eframe::egui::{self, Context, RichText, Ui};
+use egui_theme::widgets::{Button, Kind};
 use fx_app::{
     Explorer, RemoteDeletePrompt, format_size, format_time, stem_chars, t, tn, tr, validate_name,
 };
@@ -227,7 +228,7 @@ fn conflict_dialog(
         conflict_header(ui, c);
         conflict_table(ui, c);
         ui.add_space(6.0);
-        ui.checkbox(apply_to_all, t("conflict.apply_all"));
+        controls::switch(ui, apply_to_all, t("conflict.apply_all"));
         let mut answer = ConflictAnswer::Pending;
         let can_replace = explorer.can_replace_at(&c.dst);
         button_row(ui, |ui| answer = conflict_buttons(ui, c, can_replace));
@@ -299,11 +300,11 @@ fn describe_side(is_dir: bool, size: u64, modified: Option<std::time::SystemTime
 fn conflict_buttons(ui: &mut Ui, c: &Conflict, can_replace: bool) -> ConflictAnswer {
     // A file cannot replace a folder (or the reverse): only skip or keep both.
     let replaceable = can_replace && !c.src_is_dir && !c.dst_is_dir;
-    let keep = ui.button(t("conflict.keep_both"));
+    let keep = ui.add(controls::primary(t("conflict.keep_both")));
     let replace = ui.add_enabled(replaceable, Button::new(t("conflict.replace")));
-    let skip = ui.button(t("conflict.skip"));
+    let skip = ui.add(Button::new(t("conflict.skip")));
     default_focus(ui, &keep);
-    let cancel = ui.button(t("conflict.cancel_transfer"));
+    let cancel = ui.add(Button::new(t("conflict.cancel_transfer")));
     if replace.clicked() {
         return ConflictAnswer::Resolve(Resolution::Overwrite);
     }
@@ -384,7 +385,8 @@ fn delete(ctx: &Context, explorer: &mut Explorer, paths: &[PathBuf], permanent: 
             ui.heading(&look.title);
         }
         if let Some(warning) = &look.warning {
-            warning_box(ui, warning);
+            ui.add_space(6.0);
+            controls::notice(ui, Tone::Error, warning);
         }
         list_names(ui, paths);
         let mut close = false;
@@ -393,22 +395,6 @@ fn delete(ctx: &Context, explorer: &mut Explorer, paths: &[PathBuf], permanent: 
         });
         close
     })
-}
-
-fn warning_box(ui: &mut Ui, text: &str) {
-    ui.add_space(6.0);
-    egui::Frame::new()
-        .stroke(egui::Stroke::new(1.0, theme::error()))
-        .corner_radius(6)
-        .inner_margin(8)
-        .show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                let (icon, _) =
-                    ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                icons::glyph(ui, icon, Icon::WARNING, theme::error());
-                ui.add(egui::Label::new(text).wrap());
-            });
-        });
 }
 
 fn delete_title(paths: &[PathBuf], permanent: bool) -> String {
@@ -447,12 +433,12 @@ fn delete_buttons(
     look: &DeleteLook,
     permanent: bool,
 ) -> bool {
-    let color = if look.permanent {
-        theme::error()
+    let kind = if look.permanent {
+        Kind::Danger
     } else {
-        theme::accent()
+        Kind::Primary
     };
-    let confirm = ui.add(Button::new(RichText::new(look.confirm).color(color)));
+    let confirm = ui.add(Button::new(look.confirm).kind(kind));
     let cancel = ui.add(Button::new(t("button.cancel")));
     default_focus(ui, if look.permanent { &cancel } else { &confirm });
     if confirm.clicked() {
@@ -497,8 +483,8 @@ fn name_dialog(ctx: &Context, form: &NameForm, text: &mut String, fresh: &mut bo
         }
         let valid = error.is_none();
         button_row(ui, |ui| {
-            let ok = ui.add_enabled(valid, Button::new(t(form.confirm)));
-            let cancel = ui.button(t("button.cancel"));
+            let ok = ui.add_enabled(valid, controls::primary(t(form.confirm)));
+            let cancel = ui.add(Button::new(t("button.cancel")));
             outcome = if valid && (ok.clicked() || submit) {
                 NameOutcome::Confirmed
             } else if cancel.clicked() {

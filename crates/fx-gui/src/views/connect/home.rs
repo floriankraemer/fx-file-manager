@@ -3,11 +3,13 @@
 use super::kinds;
 use super::select::{self, Entry};
 use crate::theme;
+use crate::views::controls;
 use crate::views::icons::lucide;
 use crate::views::modal::button_row;
 use eframe::egui::{
     Id, Key, Modifiers, Response, RichText, Role, ScrollArea, Sense, TextEdit, Ui, WidgetInfo, vec2,
 };
+use egui_theme::widgets::Button;
 use fx_app::{ConnectRow, ConnectRowKind, ConnectTarget, Explorer, FormDraft, FormKind, t, tr};
 
 const ROW_HEIGHT: f32 = select::ROW_HEIGHT;
@@ -176,12 +178,11 @@ fn ssh_picker(ui: &mut Ui, explorer: &mut Explorer, hosts: &[ConnectRow]) -> Opt
 }
 
 fn search(ui: &mut Ui, home: &mut Home) {
-    let response = ui.add(
-        TextEdit::singleline(&mut home.query)
-            .id(search_id())
-            .hint_text(t("connect.search_hint"))
-            .desired_width(f32::INFINITY),
-    );
+    let edit = TextEdit::singleline(&mut home.query)
+        .id(search_id())
+        .hint_text(t("connect.search_hint"))
+        .desired_width(f32::INFINITY);
+    let response = ui.add(controls::search_field(ui, edit));
     if response.changed() {
         home.selected = 0;
         home.reveal = true;
@@ -292,7 +293,9 @@ fn decide(
 
 fn close_button(ui: &mut Ui) -> bool {
     let mut closed = false;
-    button_row(ui, |ui| closed = ui.button(t("button.close")).clicked());
+    button_row(ui, |ui| {
+        closed = ui.add(Button::new(t("button.close"))).clicked()
+    });
     closed
 }
 

@@ -1,9 +1,11 @@
 //! The Google Drive form: the user's own OAuth client, then a sign-in in the browser.
 
-use super::widgets::{TextField, hint, primary, text_row, value_row};
+use super::widgets::{TextField, hint, text_row, value_row};
 use crate::theme;
+use crate::views::controls::{self, primary};
 use crate::views::icons::{self, lucide};
 use eframe::egui::{Align, Label, Layout, RichText, Sense, Ui, vec2};
+use egui_theme::widgets::Button;
 use fx_app::{FormDraft, t};
 
 const DOCS: &str = concat!(
@@ -81,9 +83,9 @@ fn action(ui: &mut Ui, view: &View<'_>, editing: bool) -> Option<Click> {
 /// Returns true when Cancel was clicked.
 fn waiting_row(ui: &mut Ui) -> bool {
     ui.horizontal(|ui| {
-        ui.spinner();
+        controls::busy(ui);
         ui.label(RichText::new(t("connect.drive.waiting")).color(theme::dim()));
-        ui.link(t("button.cancel")).clicked()
+        ui.add(Button::new(t("button.cancel"))).clicked()
     })
     .inner
 }

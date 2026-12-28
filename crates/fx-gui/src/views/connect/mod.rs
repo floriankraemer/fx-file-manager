@@ -18,8 +18,6 @@ use form::Form;
 use fx_app::{Explorer, FormDraft, ServerProfile, t};
 use home::{Home, Pick};
 
-pub use widgets::primary;
-
 const WIDTH: f32 = 560.0;
 
 pub enum Outcome {
