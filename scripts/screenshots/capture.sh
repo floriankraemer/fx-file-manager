@@ -202,17 +202,17 @@ searching() {
 	key ctrl+f
 	text "re"
 	pause 1
-	shot search 1200x320+0+63
+	shot search 1200x302+0+81
 	start "$HOME/Projects"
 	key ctrl+f
 	text "*.rs"
 	pause 1
-	shot search-wildcard 1200x220+0+63
+	shot search-wildcard 1200x202+0+81
 	start "$HOME"
 	key ctrl+f
 	text "unicorn"
 	pause 1
-	shot search-no-matches 1200x420+0+63
+	shot search-no-matches 1200x402+0+81
 	unreadable_folders
 	start /
 	key ctrl+f
