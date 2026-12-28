@@ -1,13 +1,12 @@
 use super::{SearchAction, State, unreadable};
 use crate::command::{Command, hint};
+use crate::views::controls::{self, Tone};
 use crate::views::icons;
 use crate::views::icons::Icon;
 use crate::views::icons::lucide;
 use crate::views::{menu, table};
 use crate::{action::Action, theme};
-use eframe::egui::{
-    self, Align, Color32, Layout, RichText, Sense, Stroke, TextFormat, Ui, text::LayoutJob,
-};
+use eframe::egui::{self, Align, Layout, RichText, Sense, Stroke, TextFormat, Ui, text::LayoutJob};
 use egui_extras::{Column, TableBuilder, TableRow};
 use fx_app::{Explorer, SearchStatus, SearchView, format_elapsed, t, tn, tr};
 use fx_core::{EntryKind, Hit};
@@ -63,30 +62,16 @@ fn row_height(explorer: &Explorer) -> f32 {
 
 fn banners(ui: &mut Ui, view: &SearchView) {
     match view.status() {
-        SearchStatus::StoppedAtCap => banner(
+        SearchStatus::StoppedAtCap => controls::notice(
             ui,
-            theme::error(),
+            Tone::Warning,
             &tr("search.cap_note", &[("n", &view.matches().to_string())]),
         ),
         SearchStatus::Failed(error) => {
-            banner(
-                ui,
-                theme::error(),
-                &tr("search.failed", &[("error", error)]),
-            );
+            controls::notice(ui, Tone::Error, &tr("search.failed", &[("error", error)]))
         }
         _ => {}
     }
-}
-
-fn banner(ui: &mut Ui, color: Color32, text: &str) {
-    egui::Frame::new()
-        .fill(color.gamma_multiply(0.15))
-        .inner_margin(egui::Margin::symmetric(8, 4))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(text).color(color));
-        });
 }
 
 fn empty(ui: &mut Ui, view: &SearchView) {
@@ -132,11 +117,9 @@ fn header(mut header: TableRow) {
     for title in [t("col.name"), t("search.col_folder"), t("prop.type")] {
         header.col(|ui| {
             let r = ui.max_rect();
-            ui.painter().hline(
-                r.x_range(),
-                r.bottom(),
-                Stroke::new(1.5, theme::accent().gamma_multiply(0.5)),
-            );
+            let line = egui_theme::theme::colors(ui.ctx()).separator;
+            ui.painter()
+                .hline(r.x_range(), r.bottom(), Stroke::new(1.0, line));
             ui.add(
                 egui::Label::new(RichText::new(title).strong().color(theme::header_text()))
                     .selectable(false),
@@ -179,7 +162,7 @@ fn name_cell(ui: &mut Ui, kind: EntryKind, name: &str, matched: Option<Range<usi
 fn name_job(ui: &Ui, name: &str, matched: Option<Range<usize>>) -> LayoutJob {
     let font = theme::list_style().resolve(ui.style());
     let plain = TextFormat::simple(font.clone(), ui.visuals().text_color());
-    let accent = theme::accent();
+    let accent = theme::accent_text();
     let hit = TextFormat {
         color: accent,
         background: accent.gamma_multiply(0.2),

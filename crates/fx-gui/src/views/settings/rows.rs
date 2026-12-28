@@ -2,6 +2,7 @@
 
 use super::Category;
 use crate::theme;
+use crate::views::controls;
 use eframe::egui::{self, Align, Id, Layout, Rect, TextEdit, Ui, style::WidgetVisuals, vec2};
 use egui_theme::icons::{self, Icon};
 use egui_theme::settings::rows::{Row, choice_row, line, slider_row, toggle_row, warning};
@@ -775,7 +776,8 @@ fn chevron(ui: &Ui, rect: Rect, visuals: &WidgetVisuals, _open: bool) {
 /// The font combo's popup: a filter field and the matching system fonts.
 fn font_list(ui: &mut Ui, family: &mut Option<String>, filter_id: egui::Id) {
     let mut filter: String = ui.data_mut(|d| d.get_temp(filter_id).unwrap_or_default());
-    ui.add(TextEdit::singleline(&mut filter).hint_text(t("settings.font_filter")));
+    let edit = TextEdit::singleline(&mut filter).hint_text(t("settings.font_filter"));
+    ui.add(controls::field(edit));
     let needle = filter.to_lowercase();
     ui.data_mut(|d| d.insert_temp(filter_id, filter));
     if needle.is_empty() {

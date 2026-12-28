@@ -1,20 +1,22 @@
 use super::{SearchAction, State};
 use crate::command::{Command, hint};
+use crate::views::controls;
 use crate::views::icons::{self, Icon};
 use crate::{action::Action, theme};
 use eframe::egui::{
-    self, Align, Color32, Id, Key, Layout, Modifiers, Rect, Role, Sense, Stroke, StrokeKind,
-    TextEdit, TextStyle, Ui, WidgetInfo,
+    self, Align, Id, Key, Layout, Modifiers, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui,
     text::{CCursor, CCursorRange},
     vec2,
 };
+use egui_theme::theme::CONTROL_HEIGHT;
+use egui_theme::widgets::{Button, Kind, bar_frame, kbd};
 use fx_app::{Explorer, SearchView, t, tr};
 use std::path::Path;
 
-const BAR_HEIGHT: f32 = 28.0;
+const BAR_HEIGHT: f32 = CONTROL_HEIGHT;
 const ICON_SLOT: f32 = 20.0;
 const CHIP_HEIGHT: f32 = 20.0;
-const TOGGLE_WIDTH: f32 = 30.0;
+const CHIP_RADIUS: u8 = 4;
 const LABEL_MAX_WIDTH: f32 = 220.0;
 /// Below this width the label moves into the field's hint and the end button drops its text.
 const NARROW: f32 = 520.0;
@@ -40,10 +42,13 @@ pub fn bar(ui: &mut Ui, explorer: &Explorer, state: &mut State, actions: &mut Ve
     if !state.open {
         return;
     }
-    egui::Panel::top("search").show(ui, |ui| row(ui, explorer, state, actions));
+    let panel = egui_theme::theme::colors(ui.ctx()).panel;
+    egui::Panel::top("search")
+        .frame(bar_frame(panel))
+        .show(ui, |ui| row(ui, explorer, state, actions));
 }
 
-/// One 28 px row: icon, label, the field, then the fixed-size chips and buttons on the right.
+/// One 32 px row: icon, label, the field, then the fixed-size chips and buttons on the right.
 fn row(ui: &mut Ui, explorer: &Explorer, state: &mut State, actions: &mut Vec<Action>) {
     let view = explorer.search();
     let narrow = ui.available_width() < NARROW;
@@ -61,13 +66,7 @@ fn row(ui: &mut Ui, explorer: &Explorer, state: &mut State, actions: &mut Vec<Ac
                 actions,
             );
             if view.is_some_and(SearchView::on_network) {
-                chip(
-                    ui,
-                    t("search.network"),
-                    theme::dim(),
-                    true,
-                    t("search.network_tip"),
-                );
+                kbd(ui, t("search.network")).on_hover_text(t("search.network_tip"));
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let label = tr(
@@ -84,112 +83,72 @@ fn row(ui: &mut Ui, explorer: &Explorer, state: &mut State, actions: &mut Vec<Ac
 /// Clear once it ended.
 fn end_button(ui: &mut Ui, view: Option<&SearchView>, narrow: bool, actions: &mut Vec<Action>) {
     let running = view.is_some_and(SearchView::is_running);
-    let (glyph, key, action, color) = if running {
-        let network = view.is_some_and(SearchView::on_network);
-        let color = if network {
-            theme::error()
-        } else {
-            theme::text()
-        };
-        (Icon::STOP_CIRCLE, "search.stop", SearchAction::Stop, color)
+    let network = view.is_some_and(SearchView::on_network);
+    let stop = if network { Kind::Danger } else { Kind::Ghost };
+    let (glyph, key, action, kind) = if running {
+        (Icon::STOP_CIRCLE, "search.stop", SearchAction::Stop, stop)
     } else {
         (
             Icon::CANCEL,
             "search.clear",
             SearchAction::Close,
-            theme::text(),
+            Kind::Ghost,
         )
     };
     let label = format!("{} · {}", t(key), hint(Command::CloseSearch));
-    let shown = if narrow { "" } else { label.as_str() };
-    let response = glyph_button(ui, glyph, shown, &label, color);
-    if response.on_hover_text(&label).clicked() {
+    let shown = (!narrow).then_some(label.as_str());
+    let button = Button::new(&label)
+        .icon(glyph)
+        .text(shown)
+        .kind(kind)
+        .hint(&label);
+    if ui.add(button).clicked() {
         raise(actions, action);
     }
-}
-
-fn glyph_button(
-    ui: &mut Ui,
-    glyph: Icon,
-    shown: &str,
-    label: &str,
-    color: Color32,
-) -> egui::Response {
-    let galley = ui.painter().layout_no_wrap(
-        shown.to_owned(),
-        TextStyle::Button.resolve(ui.style()),
-        color,
-    );
-    let pad = 8.0;
-    let gap = if shown.is_empty() { 0.0 } else { 4.0 };
-    let width = pad * 2.0 + ICON_SLOT + gap + galley.size().x;
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, BAR_HEIGHT), Sense::click());
-    resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
-    if resp.hovered() {
-        ui.painter().rect_filled(rect, 4.0, theme::panel_hi());
-    }
-    let icon = Rect::from_min_size(rect.min + vec2(pad, 0.0), vec2(ICON_SLOT, BAR_HEIGHT));
-    icons::glyph(ui, icon, glyph, color);
-    let text_at = egui::pos2(icon.right() + gap, rect.center().y - galley.size().y / 2.0);
-    ui.painter().galley(text_at, galley, color);
-    resp
 }
 
 /// Lit while the search runs as a glob; unlit before any search exists.
 fn glob_chip(ui: &mut Ui, view: Option<&SearchView>) {
     let lit = view.is_some_and(SearchView::is_glob);
-    chip(
-        ui,
-        t("search.glob_chip"),
-        theme::accent(),
-        lit,
-        t("search.glob_tip"),
-    );
+    let text = t("search.glob_chip");
+    let response = if lit {
+        lit_chip(ui, text)
+    } else {
+        kbd(ui, text)
+    };
+    response.on_hover_text(t("search.glob_tip"));
 }
 
-fn chip(ui: &mut Ui, text: &str, color: Color32, lit: bool, tip: &str) {
-    let color = if lit {
-        color
-    } else {
-        theme::dim().gamma_multiply(0.7)
-    };
-    let galley =
-        ui.painter()
-            .layout_no_wrap(text.to_owned(), TextStyle::Small.resolve(ui.style()), color);
-    let size = vec2(galley.size().x + 14.0, CHIP_HEIGHT);
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
-    let painter = ui.painter();
-    if lit {
-        painter.rect_filled(rect, 8.0, color.gamma_multiply(0.2));
-    }
-    painter.rect_stroke(rect, 8.0, Stroke::new(1.0, color), StrokeKind::Inside);
-    painter.galley(rect.center() - galley.size() / 2.0, galley, color);
-    resp.on_hover_text(tip);
+/// A key chip in the selected look.
+fn lit_chip(ui: &mut Ui, text: &str) -> egui::Response {
+    let colors = egui_theme::theme::colors(ui.ctx());
+    let font = TextStyle::Small.resolve(ui.style());
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, colors.selected_text);
+    let size = vec2(galley.size().x + 12.0, CHIP_HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    ui.painter().rect(
+        rect,
+        CHIP_RADIUS,
+        colors.selected_bg,
+        Stroke::new(1.0, colors.accent),
+        StrokeKind::Inside,
+    );
+    let at = rect.center() - galley.size() / 2.0;
+    ui.painter().galley(at, galley, colors.selected_text);
+    response
 }
 
 /// The `Aa` button: selected while searches match case.
 fn case_toggle(ui: &mut Ui, on: bool, state: &mut State, actions: &mut Vec<Action>) {
     let label = t("search.case_tip");
-    let color = if on {
-        theme::accent_text()
-    } else {
-        theme::dim()
-    };
-    let galley = ui.painter().layout_no_wrap(
-        t("search.case_chip").to_owned(),
-        TextStyle::Button.resolve(ui.style()),
-        color,
-    );
-    let (rect, resp) = ui.allocate_exact_size(vec2(TOGGLE_WIDTH, BAR_HEIGHT), Sense::click());
-    resp.widget_info(|| WidgetInfo::selected(Role::Button, true, on, label));
-    let painter = ui.painter();
-    if on {
-        painter.rect_filled(rect.shrink2(vec2(0.0, 2.0)), 4.0, color.gamma_multiply(0.2));
-    } else if resp.hovered() {
-        painter.rect_filled(rect, 4.0, theme::panel_hi());
-    }
-    painter.galley(rect.center() - galley.size() / 2.0, galley, color);
-    if resp.on_hover_text(label).clicked() {
+    let button = Button::new(label)
+        .text(Some(t("search.case_chip")))
+        .kind(Kind::Ghost)
+        .selected(on)
+        .hint(label);
+    if ui.add(button).clicked() {
         raise(actions, SearchAction::ToggleCase);
         state.refocus = true;
         ui.ctx().request_repaint();
@@ -209,12 +168,11 @@ fn field(
     let label_id = (!narrow).then(|| bar_label(ui, label).id);
     let id = field_id();
     let hint_text = if narrow { label } else { "" };
-    let mut out = TextEdit::singleline(&mut state.text)
+    let edit = TextEdit::singleline(&mut state.text)
         .id(id)
         .hint_text(hint_text)
-        .align(egui::Align2::LEFT_CENTER)
-        .desired_width(ui.available_width())
-        .show(ui);
+        .desired_width(ui.available_width());
+    let mut out = controls::field(edit).show(ui);
     if std::mem::take(&mut state.refocus) {
         out.response.request_focus();
     }
