@@ -1063,10 +1063,12 @@ impl App {
                 views::status::show(ui, &self.explorer, actions);
             });
         if self.explorer.has_transfers() {
-            egui::Panel::bottom("transfers").show(ui, |ui| {
-                let state = &mut self.windows[index].transfers;
-                views::transfers::show(ui, &mut self.explorer, state);
-            });
+            egui::Panel::bottom("transfers")
+                .frame(bar_frame(panel))
+                .show(ui, |ui| {
+                    let state = &mut self.windows[index].transfers;
+                    views::transfers::show(ui, &mut self.explorer, state);
+                });
         }
         let width = self
             .explorer
