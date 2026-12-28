@@ -1,5 +1,5 @@
 use super::free_space;
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon, lucide};
 use super::server_sidebar::{self, Event};
 use super::{dnd, menu};
 use crate::command::{Command, hint};
@@ -529,7 +529,7 @@ fn eject_button(ui: &mut Ui, row: Rect, action: &mut Option<Action>, device: Opt
         ui.painter().rect_filled(slot, 4.0, theme::selected());
     }
     let icon = Rect::from_center_size(slot.center(), vec2(EJECT_SIZE, EJECT_SIZE));
-    icons::glyph(ui, icon, Glyph::Eject, color);
+    icons::glyph(ui, icon, lucide::EJECT, color);
     if resp.clicked() {
         *action = Some(Action::RunDevice(device.clone(), eject));
     }
@@ -615,9 +615,9 @@ fn paint_row(ui: &Ui, rect: Rect, row_h: f32, look: &RowLook) -> Rect {
 
 fn paint_chevron(ui: &Ui, chevron: Rect, expanded: bool) {
     let g = if expanded {
-        Glyph::Chevron
+        Icon::CHEVRON_DOWN
     } else {
-        Glyph::ChevronRight
+        lucide::CHEVRON_RIGHT
     };
     let area = Rect::from_center_size(chevron.center(), vec2(16.0, 16.0));
     icons::glyph(ui, area, g, theme::dim());

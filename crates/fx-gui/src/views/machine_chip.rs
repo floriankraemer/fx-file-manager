@@ -1,6 +1,6 @@
 //! The chip in front of a remote tab's breadcrumbs: protocol icon, server name and the server menu.
 
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon};
 use super::{server_look, server_menu};
 use crate::action::Action;
 use crate::theme;
@@ -54,7 +54,7 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, height: f32, actions: &mut Vec<Act
 fn paint(
     ui: &Ui,
     rect: Rect,
-    (glyph, color): (Glyph, Option<Color32>),
+    (glyph, color): (Icon, Option<Color32>),
     galley: &Arc<Galley>,
     lost: bool,
 ) {
@@ -75,8 +75,8 @@ fn paint(
     );
     x += galley.size().x + GAP;
     if lost {
-        icons::glyph(ui, slot(x), Glyph::Warning, theme::error());
+        icons::glyph(ui, slot(x), Icon::WARNING, theme::error());
         x += ICON + GAP;
     }
-    icons::glyph(ui, slot(x), Glyph::AllTabs, theme::dim());
+    icons::glyph(ui, slot(x), Icon::CHEVRON_DOWN, theme::dim());
 }

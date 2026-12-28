@@ -8,7 +8,7 @@
 ## Adding a Lucide icon
 
 1. Copy the SVG from <https://github.com/lucide-icons/lucide/tree/main/icons> into `third_party/lucide/`.
-2. Add it to `lucide_svg` in `crates/fx-gui/src/views/icons.rs` and to the glyph test.
+2. Use the constant of `egui_theme::icons::Icon` when the design system ships the icon, else add one to the `lucide!` list in `crates/fx-gui/src/views/icons.rs`.
 3. Keep `third_party/lucide/LICENSE` unchanged.
 
 ## Attribution

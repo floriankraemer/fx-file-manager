@@ -1,7 +1,7 @@
 //! The virtualised preview table: tick, current name, arrow, new name with the change highlighted, status.
 
 use crate::theme;
-use crate::views::icons::{self, Glyph};
+use crate::views::icons::{self, lucide};
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{Align, Color32, Label, Layout, Sense, TextFormat, TextStyle, Ui, vec2};
 use egui_extras::{Column, TableBuilder, TableRow};
@@ -97,7 +97,7 @@ fn cells(row: &mut TableRow, session: &Session, index: usize, input: &mut Input)
     });
     row.col(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
-        icons::glyph(ui, rect, Glyph::Forward, theme::dim());
+        icons::glyph(ui, rect, lucide::FORWARD, theme::dim());
     });
     row.col(|ui| {
         ui.add(Label::new(new_name(ui, item)).truncate());

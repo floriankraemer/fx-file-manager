@@ -1,5 +1,5 @@
 //! Entry icons (Material icon theme, embedded and rasterised on demand) and
-//! stroke-drawn command-bar glyphs.
+//! the Lucide action icons of the design system.
 
 use crate::theme;
 use eframe::egui::{
@@ -19,8 +19,6 @@ mod embedded {
 }
 
 const ICON_PT: f32 = 16.0;
-/// Toolbar action icons are larger than entry icons.
-const ACTION_ICON_PT: f32 = 20.0;
 /// A raster size nothing has painted for this many frames loses its textures. The margin covers
 /// short gaps such as the spinner while a folder loads.
 const KEEP_FRAMES: u64 = 120;
@@ -189,207 +187,63 @@ pub fn entry(ui: &mut Ui, kind: EntryKind, name: &str) {
 
 /// Small up-right arrow in the icon's bottom-left corner.
 fn arrow(ui: &Ui, r: Rect) {
-    let c = r.left_bottom() + vec2(3.5, -3.5);
-    let (a, b) = (c + vec2(-1.5, 1.5), c + vec2(1.5, -1.5));
-    let p = ui.painter();
-    p.circle_filled(c, 4.0, theme::bg().gamma_multiply(0.85));
-    let stroke = Stroke::new(1.3, theme::accent());
-    p.line_segment([a, b], stroke);
-    p.line_segment([b + vec2(-2.5, 0.0), b], stroke);
-    p.line_segment([b, b + vec2(0.0, 2.5)], stroke);
+    let center = r.left_bottom() + vec2(4.0, -4.0);
+    ui.painter()
+        .circle_filled(center, 5.0, theme::bg().gamma_multiply(0.85));
+    let area = Rect::from_center_size(center, vec2(10.0, 10.0));
+    egui_theme::icons::image(ui.ctx(), Icon::ARROW, 10.0)
+        .tint(theme::accent())
+        .paint_at(ui, area);
 }
 
-/// Command-bar glyphs, drawn from strokes so they render without any icon font.
-#[derive(Clone, Copy)]
-pub enum Glyph {
-    NewFolder,
-    Rename,
-    Delete,
-    Sort,
-    Chevron,
-    ChevronRight,
-    Back,
-    Forward,
-    Up,
-    Refresh,
-    Search,
-    Stop,
-    Clear,
-    Grid,
-    List,
-    ScrollLeft,
-    ScrollRight,
-    AllTabs,
-    Remove,
-    History,
-    SortAscending,
-    SortDescending,
-    Copy,
-    Braces,
-    Warning,
-    Eject,
-    Terminal,
-    Plug,
-    Drive,
-    Cloud,
-    Database,
-    Network,
-    Check,
-    Plus,
-    Server,
-    Globe,
-}
+pub use egui_theme::icons::Icon;
 
-/// Paints `glyph` centered in `rect` (a 16x16 area).
-pub fn glyph(ui: &Ui, rect: Rect, glyph: Glyph, color: Color32) {
-    let p = ui.painter();
-    let c = rect.center();
-    let s = Stroke::new(1.3, color);
-    let at = |x: f32, y: f32| c + vec2(x, y);
-    match glyph {
-        Glyph::NewFolder => {
-            let body = Rect::from_min_max(at(-7.0, -4.0), at(5.0, 5.0));
-            p.rect_stroke(body, 1.5, s, egui::StrokeKind::Inside);
-            p.line_segment([at(-7.0, -4.0), at(-7.0, -6.0)], s);
-            p.line_segment([at(-7.0, -6.0), at(-2.5, -6.0)], s);
-            p.line_segment([at(-2.5, -6.0), at(-1.0, -4.0)], s);
-            let plus = Stroke::new(1.5, theme::accent());
-            p.line_segment([at(5.0, 0.0), at(5.0, 7.0)], plus);
-            p.line_segment([at(1.5, 3.5), at(8.5, 3.5)], plus);
-        }
-        Glyph::Rename => {
-            let field = Rect::from_min_max(at(-8.0, -4.5), at(8.0, 4.5));
-            p.rect_stroke(field, 2.0, s, egui::StrokeKind::Inside);
-            p.line_segment(
-                [at(0.0, -3.0), at(0.0, 3.0)],
-                Stroke::new(1.5, theme::accent()),
-            );
-            p.line_segment([at(-1.8, -3.0), at(1.8, -3.0)], s);
-            p.line_segment([at(-1.8, 3.0), at(1.8, 3.0)], s);
-        }
-        Glyph::Delete => {
-            p.line_segment([at(-6.0, -4.5), at(6.0, -4.5)], s);
-            p.line_segment([at(-2.0, -4.5), at(-2.0, -6.5)], s);
-            p.line_segment([at(2.0, -4.5), at(2.0, -6.5)], s);
-            p.line_segment([at(-2.0, -6.5), at(2.0, -6.5)], s);
-            let can = vec![at(-4.5, -4.5), at(4.5, -4.5), at(3.8, 6.5), at(-3.8, 6.5)];
-            p.add(Shape::closed_line(can, s));
-            p.line_segment([at(-1.5, -2.0), at(-1.5, 4.0)], s);
-            p.line_segment([at(1.5, -2.0), at(1.5, 4.0)], s);
-        }
-        Glyph::Sort => {
-            for (i, half) in [7.0, 5.0, 3.0].into_iter().enumerate() {
-                let y = -4.5 + 4.5 * i as f32;
-                p.line_segment([at(-8.0, y), at(-8.0 + half * 1.6, y)], s);
-            }
-            let x = 6.0;
-            p.line_segment([at(x, -6.0), at(x, 5.0)], s);
-            p.line_segment([at(x - 2.5, 2.5), at(x, 5.5)], s);
-            p.line_segment([at(x + 2.5, 2.5), at(x, 5.5)], s);
-        }
-        Glyph::ChevronRight => {
-            p.line_segment([at(-1.5, -3.0), at(1.5, 0.0)], s);
-            p.line_segment([at(-1.5, 3.0), at(1.5, 0.0)], s);
-        }
-        Glyph::Chevron => {
-            p.line_segment([at(-3.0, -1.5), at(0.0, 1.5)], s);
-            p.line_segment([at(3.0, -1.5), at(0.0, 1.5)], s);
-        }
-        _ => paint_lucide(ui, rect, glyph, color),
+/// Lucide icons the design system does not ship, vendored in `third_party/lucide`.
+pub mod lucide {
+    use super::Icon;
+
+    macro_rules! lucide {
+        ($($id:ident = $name:literal),* $(,)?) => {
+            $(pub const $id: Icon = Icon::new(
+                $name,
+                include_str!(concat!("../../../../third_party/lucide/", $name, ".svg")),
+            );)*
+
+            #[cfg(test)]
+            pub(super) const ALL: &[Icon] = &[$($id),*];
+        };
+    }
+
+    lucide! {
+        BACK = "arrow-left",
+        FORWARD = "arrow-right",
+        UP = "arrow-up",
+        CHEVRON_LEFT = "chevron-left",
+        CHEVRON_RIGHT = "chevron-right",
+        GRID = "layout-grid",
+        LIST = "list",
+        FOLDER_PLUS = "folder-plus",
+        SORT = "arrow-up-down",
+        BRACES = "braces",
+        EJECT = "eject",
+        TERMINAL = "terminal",
+        PLUG = "plug",
+        DRIVE = "hard-drive",
+        CLOUD = "cloud",
+        DATABASE = "database",
+        NETWORK = "network",
+        PLUS = "plus",
+        SERVER = "server",
+        GLOBE = "globe",
     }
 }
 
-/// Lucide (ISC) icons for actions the Material file icon theme has no icon for.
-/// Rendered white and tinted at paint time, so one texture serves every color.
-fn lucide_svg(glyph: Glyph) -> &'static str {
-    match glyph {
-        Glyph::Back => include_str!("../../../../third_party/lucide/arrow-left.svg"),
-        Glyph::Forward => include_str!("../../../../third_party/lucide/arrow-right.svg"),
-        Glyph::Up => include_str!("../../../../third_party/lucide/arrow-up.svg"),
-        Glyph::Search => include_str!("../../../../third_party/lucide/search.svg"),
-        Glyph::Stop => include_str!("../../../../third_party/lucide/square.svg"),
-        Glyph::Clear | Glyph::Remove => include_str!("../../../../third_party/lucide/x.svg"),
-        Glyph::Grid => include_str!("../../../../third_party/lucide/layout-grid.svg"),
-        Glyph::List => include_str!("../../../../third_party/lucide/list.svg"),
-        Glyph::ScrollLeft => include_str!("../../../../third_party/lucide/chevron-left.svg"),
-        Glyph::ScrollRight => include_str!("../../../../third_party/lucide/chevron-right.svg"),
-        Glyph::AllTabs | Glyph::SortDescending => {
-            include_str!("../../../../third_party/lucide/chevron-down.svg")
-        }
-        Glyph::SortAscending => include_str!("../../../../third_party/lucide/chevron-up.svg"),
-        Glyph::History => include_str!("../../../../third_party/lucide/history.svg"),
-        Glyph::Copy => include_str!("../../../../third_party/lucide/copy.svg"),
-        Glyph::Braces => include_str!("../../../../third_party/lucide/braces.svg"),
-        Glyph::Warning => include_str!("../../../../third_party/lucide/triangle-alert.svg"),
-        Glyph::Eject => include_str!("../../../../third_party/lucide/eject.svg"),
-        Glyph::Terminal => include_str!("../../../../third_party/lucide/terminal.svg"),
-        Glyph::Plug => include_str!("../../../../third_party/lucide/plug.svg"),
-        Glyph::Drive => include_str!("../../../../third_party/lucide/hard-drive.svg"),
-        Glyph::Cloud => include_str!("../../../../third_party/lucide/cloud.svg"),
-        Glyph::Database => include_str!("../../../../third_party/lucide/database.svg"),
-        Glyph::Network => include_str!("../../../../third_party/lucide/network.svg"),
-        Glyph::Check => include_str!("../../../../third_party/lucide/check.svg"),
-        Glyph::Plus => include_str!("../../../../third_party/lucide/plus.svg"),
-        Glyph::Server => include_str!("../../../../third_party/lucide/server.svg"),
-        Glyph::Globe => include_str!("../../../../third_party/lucide/globe.svg"),
-        _ => include_str!("../../../../third_party/lucide/refresh-cw.svg"),
-    }
-}
-
-fn lucide_texture(ui: &Ui, glyph: Glyph, px: u32) -> Option<TextureHandle> {
-    let shared = shared(ui.ctx());
-    let mut t = shared.lock().unwrap_or_else(|e| e.into_inner());
-    let key = (format!("lucide:{}", glyph as u8), px);
-    t.used.insert(px, frame_nr(ui.ctx()));
-    if let Some(tex) = t.textures.get(&key) {
-        return Some(tex.clone());
-    }
-    if t.failed.contains(&key) {
-        return None;
-    }
-    let svg = lucide_svg(glyph)
-        .replace("currentColor", "#fff")
-        .replace("width=\"24\"", &format!("width=\"{px}\""))
-        .replace("height=\"24\"", &format!("height=\"{px}\""));
-    let icon = match icon_theme::rasterise_svg(svg.as_bytes()) {
-        Ok(icon) => icon,
-        Err(err) => {
-            t.give_up(&key, &err);
-            return None;
-        }
-    };
-    let image = ColorImage::from_rgba_premultiplied(
-        [icon.width as usize, icon.height as usize],
-        &icon.pixels,
-    );
-    let tex = ui
-        .ctx()
-        .load_texture(format!("{}:{px}", key.0), image, TextureOptions::LINEAR);
-    t.textures.insert(key, tex.clone());
-    Some(tex)
-}
-
-fn paint_lucide(ui: &Ui, rect: Rect, glyph: Glyph, color: Color32) {
-    // The icons of the tab strip and its menu are as small as entry icons.
-    let pt = match glyph {
-        Glyph::ScrollLeft
-        | Glyph::ScrollRight
-        | Glyph::AllTabs
-        | Glyph::Remove
-        | Glyph::History
-        | Glyph::SortAscending
-        | Glyph::SortDescending
-        | Glyph::Copy
-        | Glyph::Warning => ICON_PT,
-        _ => ACTION_ICON_PT,
-    };
-    let px = (pt * ui.pixels_per_point()).round() as u32;
-    let Some(tex) = lucide_texture(ui, glyph, px) else {
-        return;
-    };
-    let r = Rect::from_center_size(rect.center(), vec2(pt, pt));
-    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-    ui.painter().image(tex.id(), r, uv, color);
+/// Paints an action icon centered in `rect`, at the size the design system gives rows and buttons.
+pub fn glyph(ui: &Ui, rect: Rect, icon: Icon, color: Color32) {
+    let area = Rect::from_center_size(rect.center(), vec2(ICON_PT, ICON_PT));
+    egui_theme::icons::image(ui.ctx(), icon, ICON_PT)
+        .tint(color)
+        .paint_at(ui, area);
 }
 
 /// Lucide's corner-down-right, drawn as strokes instead of a texture: a raster of a 1 px line is
@@ -466,48 +320,11 @@ mod tests {
     }
 
     #[test]
-    fn lucide_glyphs_rasterise_with_ink() {
-        for glyph in [
-            Glyph::Back,
-            Glyph::Forward,
-            Glyph::Up,
-            Glyph::Refresh,
-            Glyph::Search,
-            Glyph::Stop,
-            Glyph::Clear,
-            Glyph::Grid,
-            Glyph::List,
-            Glyph::ScrollLeft,
-            Glyph::ScrollRight,
-            Glyph::AllTabs,
-            Glyph::Remove,
-            Glyph::History,
-            Glyph::SortAscending,
-            Glyph::SortDescending,
-            Glyph::Copy,
-            Glyph::Braces,
-            Glyph::Warning,
-            Glyph::Eject,
-            Glyph::Terminal,
-            Glyph::Plug,
-            Glyph::Drive,
-            Glyph::Cloud,
-            Glyph::Database,
-            Glyph::Network,
-            Glyph::Check,
-            Glyph::Plus,
-            Glyph::Server,
-            Glyph::Globe,
-        ] {
-            let svg = lucide_svg(glyph).replace("currentColor", "#fff");
-            let icon = icon_theme::rasterise_svg(svg.as_bytes()).unwrap();
-            assert!(icon.pixels.as_chunks::<4>().0.iter().any(|p| p[3] != 0));
+    fn vendored_icons_rasterise_with_ink() {
+        for icon in lucide::ALL {
+            let ctx = Context::default();
+            let _ = egui_theme::icons::image(&ctx, *icon, 16.0);
         }
-    }
-
-    #[test]
-    fn copy_has_its_own_drawing() {
-        assert_ne!(lucide_svg(Glyph::Copy), lucide_svg(Glyph::Refresh));
     }
 
     #[test]

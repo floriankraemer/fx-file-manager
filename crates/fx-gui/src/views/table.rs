@@ -1,5 +1,5 @@
 use super::entries::{self, EntryContext, EntryInput};
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon};
 use super::menu;
 use crate::{action::Action, theme};
 use eframe::egui::accesskit::SortDirection;
@@ -282,19 +282,19 @@ fn header_row(
     }
 }
 
-fn sort_glyph(column: Option<SortColumn>, sort: SortSpec) -> Option<Glyph> {
+fn sort_glyph(column: Option<SortColumn>, sort: SortSpec) -> Option<Icon> {
     if column != Some(sort.column) {
         return None;
     }
     Some(if sort.ascending {
-        Glyph::SortAscending
+        Icon::CHEVRON_UP
     } else {
-        Glyph::SortDescending
+        Icon::CHEVRON_DOWN
     })
 }
 
 /// The column name, followed by the sort direction on the sort column.
-fn header_label(ui: &mut Ui, title: &str, direction: Option<Glyph>) {
+fn header_label(ui: &mut Ui, title: &str, direction: Option<Icon>) {
     let text = RichText::new(title).strong().color(theme::header_text());
     let label = ui.add(egui::Label::new(text).selectable(false));
     let Some(direction) = direction else {
@@ -302,7 +302,7 @@ fn header_label(ui: &mut Ui, title: &str, direction: Option<Glyph>) {
     };
     // The icon says nothing to a screen reader.
     let announced = match direction {
-        Glyph::SortAscending => SortDirection::Ascending,
+        Icon::CHEVRON_UP => SortDirection::Ascending,
         _ => SortDirection::Descending,
     };
     ui.ctx()
@@ -550,11 +550,11 @@ mod tests {
         };
         assert!(matches!(
             sort_glyph(name, ascending),
-            Some(Glyph::SortAscending)
+            Some(Icon::CHEVRON_UP)
         ));
         assert!(matches!(
             sort_glyph(name, descending),
-            Some(Glyph::SortDescending)
+            Some(Icon::CHEVRON_DOWN)
         ));
         assert!(sort_glyph(Some(SortColumn::Size), ascending).is_none());
         assert!(sort_glyph(None, ascending).is_none());

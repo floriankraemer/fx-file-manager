@@ -1,6 +1,6 @@
 //! The list of folder suggestions floating under the path field.
 
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon};
 use crate::theme;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
@@ -127,7 +127,7 @@ fn row(ui: &mut Ui, row: &SuggestionRow, recent: bool, highlighted: bool) -> Res
         vec2(ICON, ICON),
     );
     if recent {
-        icons::glyph(ui, icon, Glyph::History, theme::dim());
+        icons::glyph(ui, icon, Icon::HISTORY, theme::dim());
     } else {
         icons::paint_folder(ui, icon, &row.name, false);
     }

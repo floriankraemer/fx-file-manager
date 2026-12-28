@@ -1,6 +1,6 @@
 //! How each connection type is named and pictured.
 
-use crate::views::icons::Glyph;
+use crate::views::icons::{Icon, lucide};
 use fx_app::{FormKind, t};
 
 pub fn title(kind: FormKind) -> &'static str {
@@ -23,12 +23,12 @@ pub fn subtitle(kind: FormKind) -> &'static str {
     }
 }
 
-pub fn glyph(kind: FormKind) -> Glyph {
+pub fn glyph(kind: FormKind) -> Icon {
     match kind {
-        FormKind::Ssh => Glyph::Terminal,
-        FormKind::Ftp => Glyph::Plug,
-        FormKind::GoogleDrive => Glyph::Drive,
-        FormKind::WebDav => Glyph::Cloud,
-        FormKind::S3 => Glyph::Database,
+        FormKind::Ssh => lucide::TERMINAL,
+        FormKind::Ftp => lucide::PLUG,
+        FormKind::GoogleDrive => lucide::DRIVE,
+        FormKind::WebDav => lucide::CLOUD,
+        FormKind::S3 => lucide::DATABASE,
     }
 }

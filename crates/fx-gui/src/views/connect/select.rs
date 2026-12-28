@@ -1,7 +1,7 @@
 //! A drop-down whose entries look like the rows of the server list: an icon, a title and a dim second line.
 
 use crate::theme;
-use crate::views::icons::{self, Glyph};
+use crate::views::icons::{self, Icon};
 use eframe::egui::{
     Align, Label, Layout, Popup, Rect, RichText, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui,
     UiBuilder, WidgetInfo, pos2, vec2,
@@ -13,7 +13,7 @@ const ICON: f32 = 16.0;
 const MENU_HEIGHT: f32 = 260.0;
 
 pub struct Entry<'a> {
-    pub glyph: Glyph,
+    pub glyph: Icon,
     pub title: &'a str,
     pub detail: &'a str,
 }
@@ -51,7 +51,7 @@ fn paint_box(ui: &mut Ui, rect: Rect, placeholder: &str, lit: bool) {
         pos2(rect.right() - ROW_PAD - ICON / 2.0, rect.center().y),
         vec2(ICON, ICON),
     );
-    icons::glyph(ui, chevron, Glyph::Chevron, theme::dim());
+    icons::glyph(ui, chevron, Icon::CHEVRON_DOWN, theme::dim());
     let text = Rect::from_min_max(
         pos2(rect.left() + ROW_PAD, rect.top()),
         pos2(chevron.left() - ROW_PAD, rect.bottom()),

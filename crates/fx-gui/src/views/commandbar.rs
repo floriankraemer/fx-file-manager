@@ -1,6 +1,6 @@
 //! Windows-11-style command bar: file commands on the left, Sort/View dropdowns.
 
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon, lucide};
 use super::menu;
 use crate::command::{Command, tip};
 use crate::{action::Action, theme};
@@ -17,13 +17,19 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
     let can_rename = writable && explorer.can_rename(selected);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
-        if command(ui, Glyph::NewFolder, t("cmd.new_folder"), writable, false)
-            .on_hover_text(tip("tip.new_folder", Command::NewFolder))
-            .clicked()
+        if command(
+            ui,
+            lucide::FOLDER_PLUS,
+            t("cmd.new_folder"),
+            writable,
+            false,
+        )
+        .on_hover_text(tip("tip.new_folder", Command::NewFolder))
+        .clicked()
         {
             actions.push(Action::NewFolder);
         }
-        if command(ui, Glyph::Rename, t("cmd.rename"), can_rename, false)
+        if command(ui, Icon::PEN, t("cmd.rename"), can_rename, false)
             .on_hover_text(tip("tip.rename", Command::Rename))
             .clicked()
         {
@@ -35,7 +41,7 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
         } else {
             t("cmd.delete")
         };
-        if command(ui, Glyph::Delete, delete_label, has_selection, false)
+        if command(ui, Icon::DISCARD, delete_label, has_selection, false)
             .on_hover_text(tip("tip.delete", Command::Delete))
             .clicked()
         {
@@ -45,12 +51,12 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
         ui.separator();
         ui.add_space(4.0);
 
-        let resp = command(ui, Glyph::Sort, t("cmd.sort"), true, true);
+        let resp = command(ui, lucide::SORT, t("cmd.sort"), true, true);
         Popup::menu(&resp).show(|ui| sort_menu(ui, explorer.active().sort(), actions));
         let mode = explorer.active().view_mode();
         let glyph = match mode {
-            ViewMode::Details => Glyph::List,
-            ViewMode::Icons => Glyph::Grid,
+            ViewMode::Details => lucide::LIST,
+            ViewMode::Icons => lucide::GRID,
         };
         let resp = command(ui, glyph, t("cmd.view"), true, true).on_hover_text(t("tip.view"));
         Popup::menu(&resp).show(|ui| view_menu(ui, mode, actions));
@@ -91,7 +97,7 @@ fn sort_menu(ui: &mut Ui, sort: SortSpec, actions: &mut Vec<Action>) {
 }
 
 /// A flat command button: painted icon, label, optional dropdown chevron.
-fn command(ui: &mut Ui, glyph: Glyph, label: &str, enabled: bool, chevron: bool) -> Response {
+fn command(ui: &mut Ui, glyph: Icon, label: &str, enabled: bool, chevron: bool) -> Response {
     let font = TextStyle::Button.resolve(ui.style());
     let color = if enabled {
         theme::text()
@@ -131,7 +137,7 @@ fn command(ui: &mut Ui, glyph: Glyph, label: &str, enabled: bool, chevron: bool)
     if chevron {
         let chev =
             egui::Rect::from_center_size(rect.right_center() - vec2(14.0, 0.0), vec2(10.0, 10.0));
-        icons::glyph(ui, chev, Glyph::Chevron, color);
+        icons::glyph(ui, chev, Icon::CHEVRON_DOWN, color);
     }
     resp
 }

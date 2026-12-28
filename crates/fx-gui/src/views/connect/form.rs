@@ -5,7 +5,7 @@ use super::widgets::{self, Tone, notice, primary, section, take_submit};
 use super::{ftp, s3, webdav};
 use super::{kinds, ssh};
 use crate::theme;
-use crate::views::icons::{self, Glyph};
+use crate::views::icons::{self, Icon};
 use eframe::egui::{Align, Button, Label, Layout, RichText, ScrollArea, Sense, Ui, vec2};
 use fx_app::{DraftError, DriveSignIn, Explorer, FormDraft, FormKind, TestResult, t, tr};
 use std::time::Duration;
@@ -411,7 +411,7 @@ fn show_status(ui: &mut Ui, status: &Status) {
 
 fn passed(ui: &mut Ui, elapsed: Duration) {
     let (rect, _) = ui.allocate_exact_size(vec2(ICON, ICON), Sense::hover());
-    icons::glyph(ui, rect, Glyph::Check, theme::accent());
+    icons::glyph(ui, rect, Icon::APPLY, theme::accent());
     let ms = elapsed.as_millis().to_string();
     ui.label(tr("connect.test_ok", &[("ms", &ms)]));
 }

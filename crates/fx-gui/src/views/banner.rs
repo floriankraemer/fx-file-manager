@@ -1,6 +1,6 @@
 //! A strip above the listing that names a problem and offers a way out: an unavailable device, a lost connection.
 
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon};
 use crate::theme;
 use eframe::egui::{Align, Frame, Layout, RichText, Sense, Ui, vec2};
 use fx_app::{Explorer, LoadState, Place, t, tr};
@@ -29,7 +29,7 @@ pub fn show(ui: &mut Ui, banner: &Banner<'_>) -> Option<usize> {
 fn content(ui: &mut Ui, banner: &Banner<'_>) -> Option<usize> {
     ui.horizontal(|ui| {
         let (icon, _) = ui.allocate_exact_size(vec2(ICON_SIZE, ICON_SIZE), Sense::hover());
-        icons::glyph(ui, icon, Glyph::Warning, theme::error());
+        icons::glyph(ui, icon, Icon::WARNING, theme::error());
         ui.label(RichText::new(banner.message).strong());
         ui.colored_label(theme::dim(), banner.note);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

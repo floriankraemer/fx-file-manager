@@ -3,7 +3,7 @@
 use super::kinds;
 use super::select::{self, Entry};
 use crate::theme;
-use crate::views::icons::Glyph;
+use crate::views::icons::lucide;
 use crate::views::modal::button_row;
 use eframe::egui::{
     Id, Key, Modifiers, Response, RichText, Role, ScrollArea, Sense, TextEdit, Ui, WidgetInfo, vec2,
@@ -142,7 +142,7 @@ fn type_entry(kind: Option<FormKind>) -> Entry<'static> {
             detail: kinds::subtitle(kind),
         },
         None => Entry {
-            glyph: Glyph::Network,
+            glyph: lucide::NETWORK,
             title: t("connect.kind.smb"),
             detail: t("connect.kind.smb_sub"),
         },
@@ -166,7 +166,7 @@ fn ssh_picker(ui: &mut Ui, explorer: &mut Explorer, hosts: &[ConnectRow]) -> Opt
     let entries: Vec<Entry> = hosts
         .iter()
         .map(|host| Entry {
-            glyph: Glyph::Terminal,
+            glyph: lucide::TERMINAL,
             title: &host.title,
             detail: &host.detail,
         })
@@ -255,7 +255,7 @@ fn result_row(ui: &mut Ui, explorer: &Explorer, row: &ConnectRow, selected: bool
     }
     let glyph = explorer
         .connect_row_kind(row)
-        .map_or(Glyph::Network, kinds::glyph);
+        .map_or(lucide::NETWORK, kinds::glyph);
     let entry = Entry {
         glyph,
         title: &title,

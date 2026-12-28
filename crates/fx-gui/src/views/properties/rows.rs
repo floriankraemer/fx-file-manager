@@ -3,7 +3,7 @@
 use super::sharing;
 use super::widgets::{CHOICE_WIDTH, LABEL_WIDTH, buttons_row, choice, label_cell};
 use crate::theme;
-use crate::views::icons::{self, Glyph};
+use crate::views::icons::{self, Icon};
 use crate::views::modal::entered;
 use eframe::egui::style::ScrollStyle;
 use eframe::egui::{
@@ -198,7 +198,7 @@ fn failure_row(ui: &mut Ui, path: &str, error: &str) -> Option<String> {
     } else {
         theme::dim()
     };
-    icons::glyph(ui, rect, Glyph::Copy, color);
+    icons::glyph(ui, rect, Icon::COPY, color);
     ui.label(RichText::new(path).monospace());
     ui.label(RichText::new(error).color(theme::dim()));
     ui.end_row();
@@ -246,7 +246,7 @@ fn value_row(ui: &mut Ui, label: &str, value: &str, mono: bool) -> bool {
         ui.painter().set(background, fill);
         let center = pos2(rect.right() - ICON_WIDTH / 2.0, rect.center().y);
         let icon = Rect::from_center_size(center, vec2(16.0, 16.0));
-        icons::glyph(ui, icon, Glyph::Copy, theme::dim());
+        icons::glyph(ui, icon, Icon::COPY, theme::dim());
     }
     response.clicked()
 }

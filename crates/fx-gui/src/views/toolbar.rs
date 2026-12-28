@@ -1,4 +1,4 @@
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon, lucide};
 use super::machine_chip;
 use super::path_bar::{self, Outcome};
 use crate::action::Action;
@@ -49,25 +49,25 @@ fn nav_buttons(ui: &mut Ui, explorer: &mut Explorer) {
         let tab = explorer.active();
         (tab.can_back(), tab.can_forward(), tab.can_up())
     };
-    if nav_button(ui, Glyph::Back, can_back, t("tip.back"))
+    if nav_button(ui, lucide::BACK, can_back, t("tip.back"))
         .on_hover_text(tip("tip.back", Command::Back))
         .clicked()
     {
         explorer.back();
     }
-    if nav_button(ui, Glyph::Forward, can_forward, t("tip.forward"))
+    if nav_button(ui, lucide::FORWARD, can_forward, t("tip.forward"))
         .on_hover_text(tip("tip.forward", Command::Forward))
         .clicked()
     {
         explorer.forward();
     }
-    if nav_button(ui, Glyph::Up, can_up, t("tip.up"))
+    if nav_button(ui, lucide::UP, can_up, t("tip.up"))
         .on_hover_text(tip("tip.up", Command::Up))
         .clicked()
     {
         explorer.up();
     }
-    if nav_button(ui, Glyph::Refresh, true, t("tip.refresh"))
+    if nav_button(ui, Icon::REFRESH, true, t("tip.refresh"))
         .on_hover_text(tip("tip.refresh", Command::Refresh))
         .clicked()
     {
@@ -76,7 +76,7 @@ fn nav_buttons(ui: &mut Ui, explorer: &mut Explorer) {
 }
 
 /// A flat icon button; `label` names it for assistive tech.
-fn nav_button(ui: &mut Ui, glyph: Glyph, enabled: bool, label: &str) -> Response {
+fn nav_button(ui: &mut Ui, glyph: Icon, enabled: bool, label: &str) -> Response {
     let sense = if enabled {
         Sense::click()
     } else {

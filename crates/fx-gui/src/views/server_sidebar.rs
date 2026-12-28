@@ -1,6 +1,6 @@
 //! The rows of the sidebar's Servers group: saved servers, unsaved live ones and the roots of Google Drive accounts.
 
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon, lucide};
 use super::{server_look, server_menu};
 use crate::action::Action;
 use crate::theme;
@@ -28,7 +28,7 @@ pub enum Event {
 struct RowLook<'a> {
     label: &'a str,
     depth: usize,
-    icon: Option<Glyph>,
+    icon: Option<Icon>,
     folder: bool,
     color: Option<Color32>,
     /// `Some(expanded)` when the row has a chevron.
@@ -204,9 +204,9 @@ fn paint_chevron(ui: &Ui, rect: Rect, x0: f32, chevron: Option<bool>) {
         return;
     };
     let glyph = if expanded {
-        Glyph::Chevron
+        Icon::CHEVRON_DOWN
     } else {
-        Glyph::ChevronRight
+        lucide::CHEVRON_RIGHT
     };
     let slot = Rect::from_min_size(pos2(x0, rect.top()), vec2(CHEVRON_W, rect.height()));
     let area = Rect::from_center_size(slot.center(), vec2(ICON, ICON));
@@ -251,7 +251,7 @@ fn paint_state(ui: &Ui, rect: Rect, liveness: Option<Liveness>) {
         }
         Liveness::Lost => {
             let area = Rect::from_center_size(center, vec2(ICON - 2.0, ICON - 2.0));
-            icons::glyph(ui, area, Glyph::Warning, theme::error());
+            icons::glyph(ui, area, Icon::WARNING, theme::error());
         }
         Liveness::Idle => {}
     }
@@ -290,6 +290,6 @@ pub fn add_button(ui: &mut Ui, row: Rect) -> bool {
         theme::dim()
     };
     let glyph = Rect::from_center_size(slot.center(), vec2(ICON - 2.0, ICON - 2.0));
-    icons::glyph(ui, glyph, Glyph::Plus, color);
+    icons::glyph(ui, glyph, lucide::PLUS, color);
     resp.clicked()
 }

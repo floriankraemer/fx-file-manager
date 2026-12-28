@@ -1,13 +1,13 @@
 //! Small controls shared by the parts of the bulk rename dialog.
 
 use crate::theme;
-use crate::views::icons::{self, Glyph};
+use crate::views::icons::{self, Icon};
 use eframe::egui::{Response, RichText, Sense, Ui, vec2};
 
 pub(super) const ICON_BUTTON: f32 = 22.0;
 
 /// A glyph button; a disabled one is painted dim and does not react.
-pub(super) fn icon_button(ui: &mut Ui, glyph: Glyph, tip: &str, enabled: bool) -> Response {
+pub(super) fn icon_button(ui: &mut Ui, glyph: Icon, tip: &str, enabled: bool) -> Response {
     let sense = if enabled {
         Sense::click()
     } else {

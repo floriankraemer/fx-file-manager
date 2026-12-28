@@ -1,6 +1,6 @@
 //! Capacity of a drive in the sidebar: a thin bar under its row and the free space at the row's right edge.
 
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon};
 use crate::theme;
 use eframe::egui::{Painter, Rect, Response, Sense, Ui, pos2, vec2};
 use fx_app::{SpaceInfo, format_size, tr};
@@ -47,7 +47,7 @@ pub(super) fn paint_text(ui: &Ui, painter: &Painter, row: Rect, space: SpaceInfo
         pos2(x - TEXT_GAP - WARNING_SIZE / 2.0, row.center().y),
         vec2(16.0, 16.0),
     );
-    icons::glyph(ui, icon, Glyph::Warning, color);
+    icons::glyph(ui, icon, Icon::WARNING, color);
     icon.left() - TEXT_GAP
 }
 

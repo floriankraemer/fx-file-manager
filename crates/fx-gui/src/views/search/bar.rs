@@ -1,6 +1,6 @@
 use super::{SearchAction, State};
 use crate::command::{Command, hint};
-use crate::views::icons::{self, Glyph};
+use crate::views::icons::{self, Icon};
 use crate::{action::Action, theme};
 use eframe::egui::{
     self, Align, Color32, Id, Key, Layout, Modifiers, Rect, Role, Sense, Stroke, StrokeKind,
@@ -50,7 +50,7 @@ fn row(ui: &mut Ui, explorer: &Explorer, state: &mut State, actions: &mut Vec<Ac
     ui.horizontal(|ui| {
         ui.spacing_mut().interact_size.y = BAR_HEIGHT;
         let (slot, _) = ui.allocate_exact_size(vec2(ICON_SLOT, BAR_HEIGHT), Sense::hover());
-        icons::glyph(ui, slot, Glyph::Search, theme::dim());
+        icons::glyph(ui, slot, Icon::SEARCH, theme::dim());
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             end_button(ui, view, narrow, actions);
             glob_chip(ui, view);
@@ -91,10 +91,10 @@ fn end_button(ui: &mut Ui, view: Option<&SearchView>, narrow: bool, actions: &mu
         } else {
             theme::text()
         };
-        (Glyph::Stop, "search.stop", SearchAction::Stop, color)
+        (Icon::STOP_CIRCLE, "search.stop", SearchAction::Stop, color)
     } else {
         (
-            Glyph::Clear,
+            Icon::CANCEL,
             "search.clear",
             SearchAction::Close,
             theme::text(),
@@ -110,7 +110,7 @@ fn end_button(ui: &mut Ui, view: Option<&SearchView>, narrow: bool, actions: &mu
 
 fn glyph_button(
     ui: &mut Ui,
-    glyph: Glyph,
+    glyph: Icon,
     shown: &str,
     label: &str,
     color: Color32,

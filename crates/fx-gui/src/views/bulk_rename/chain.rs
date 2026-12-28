@@ -3,7 +3,7 @@
 use super::fields;
 use super::widgets::{dim, icon_button};
 use crate::theme;
-use crate::views::icons::Glyph;
+use crate::views::icons::Icon;
 use crate::views::menu;
 use eframe::egui::{Align, Frame, Id, Layout, Popup, RichText, ScrollArea, Stroke, Ui};
 use fx_app::bulk_rename::{Rule, Session, Step};
@@ -107,19 +107,14 @@ fn card_header(
 }
 
 fn move_buttons(ui: &mut Ui, index: usize, count: usize) -> Option<Edit> {
-    let delete = icon_button(ui, Glyph::Remove, t("bulk_rename.ui.delete_rule"), true);
+    let delete = icon_button(ui, Icon::CANCEL, t("bulk_rename.ui.delete_rule"), true);
     let down = icon_button(
         ui,
-        Glyph::SortDescending,
+        Icon::CHEVRON_DOWN,
         t("bulk_rename.ui.move_down"),
         index + 1 < count,
     );
-    let up = icon_button(
-        ui,
-        Glyph::SortAscending,
-        t("bulk_rename.ui.move_up"),
-        index > 0,
-    );
+    let up = icon_button(ui, Icon::CHEVRON_UP, t("bulk_rename.ui.move_up"), index > 0);
     if delete.clicked() {
         return Some(Edit::Delete(index));
     }

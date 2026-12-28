@@ -4,7 +4,7 @@ use super::bulk_rename;
 use super::compress;
 use super::connect;
 use super::disconnect;
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon};
 use super::modal::{button_row, default_focus, modal, name_field};
 #[cfg(windows)]
 use super::network_folder;
@@ -405,7 +405,7 @@ fn warning_box(ui: &mut Ui, text: &str) {
             ui.horizontal_top(|ui| {
                 let (icon, _) =
                     ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                icons::glyph(ui, icon, Glyph::Warning, theme::error());
+                icons::glyph(ui, icon, Icon::WARNING, theme::error());
                 ui.add(egui::Label::new(text).wrap());
             });
         });

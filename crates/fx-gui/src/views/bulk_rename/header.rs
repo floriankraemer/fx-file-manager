@@ -1,7 +1,7 @@
 //! The dialog header: title, preset controls and close button.
 
 use super::widgets::{dim, icon_button};
-use crate::views::icons::Glyph;
+use crate::views::icons::Icon;
 use eframe::egui::{Align, ComboBox, Key, Layout, TextEdit, Ui};
 use fx_app::bulk_rename::Session;
 use fx_app::{Explorer, Preset, t, tn, tr};
@@ -33,7 +33,7 @@ pub(super) fn show(
         let count = session.counts().all as u64;
         ui.heading(tn("bulk_rename.ui.title", count, &[]));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            close = icon_button(ui, Glyph::Remove, t("bulk_rename.ui.close"), true).clicked();
+            close = icon_button(ui, Icon::CANCEL, t("bulk_rename.ui.close"), true).clicked();
         });
     });
     let action = ui

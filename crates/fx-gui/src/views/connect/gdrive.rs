@@ -2,7 +2,7 @@
 
 use super::widgets::{TextField, hint, primary, text_row, value_row};
 use crate::theme;
-use crate::views::icons::{self, Glyph};
+use crate::views::icons::{self, lucide};
 use eframe::egui::{Align, Label, Layout, RichText, Sense, Ui, vec2};
 use fx_app::{FormDraft, t};
 
@@ -39,7 +39,7 @@ pub fn show(ui: &mut Ui, draft: &mut FormDraft, view: &View<'_>) -> Option<Click
 
 fn heading(ui: &mut Ui) {
     let (rect, _) = ui.allocate_exact_size(vec2(LOGO, LOGO), Sense::hover());
-    icons::glyph(ui, rect, Glyph::Drive, theme::accent());
+    icons::glyph(ui, rect, lucide::DRIVE, theme::accent());
     ui.label(RichText::new(t("connect.drive.heading")).heading());
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(t("connect.drive.own_client")).color(theme::dim()));

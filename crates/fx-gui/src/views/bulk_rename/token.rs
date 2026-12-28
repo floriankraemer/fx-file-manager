@@ -8,7 +8,7 @@ use fx_app::bulk_rename::TOKENS;
 use fx_app::t;
 
 use super::widgets::{ICON_BUTTON, icon_button};
-use crate::views::icons::Glyph;
+use crate::views::icons::lucide;
 
 /// True when the text changed, by typing or by a picked token.
 pub(super) fn template_field(ui: &mut Ui, id: Id, text: &mut String) -> bool {
@@ -20,7 +20,7 @@ pub(super) fn template_field(ui: &mut Ui, id: Id, text: &mut String) -> bool {
             .desired_width(width)
             .show(ui);
         changed |= edit.response.changed();
-        let picker = icon_button(ui, Glyph::Braces, t("bulk_rename.ui.insert_token"), true);
+        let picker = icon_button(ui, lucide::BRACES, t("bulk_rename.ui.insert_token"), true);
         Popup::menu(&picker).show(|ui| changed |= token_menu(ui, id, text));
     });
     changed

@@ -1,7 +1,7 @@
 //! Rows, hints, segmented controls and boxes shared by the connection forms.
 
 use crate::theme;
-use crate::views::icons::{self, Glyph};
+use crate::views::icons::{self, Icon};
 use crate::views::modal::entered;
 use crate::views::tabs::editor::swatch;
 use eframe::egui::{
@@ -173,7 +173,7 @@ pub fn notice(ui: &mut Ui, tone: Tone, text: &str) {
                 if tone == Tone::Warning {
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(NOTICE_ICON, NOTICE_ICON), Sense::hover());
-                    icons::glyph(ui, rect, Glyph::Warning, theme::error());
+                    icons::glyph(ui, rect, Icon::WARNING, theme::error());
                 }
                 ui.add(Label::new(RichText::new(text).color(theme::dim())).wrap());
             });

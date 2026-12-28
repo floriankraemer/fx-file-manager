@@ -1,7 +1,7 @@
 //! The scrolling part of the strip and the arrow buttons beside it.
 
 use crate::theme;
-use crate::views::icons::{self, Glyph};
+use crate::views::icons::{self, Icon, lucide};
 use crate::views::tab_drag;
 use eframe::egui::scroll_area::{ScrollAreaOutput, ScrollBarVisibility, ScrollSource};
 use eframe::egui::style::ScrollAnimation;
@@ -52,17 +52,25 @@ pub fn arrows(ui: &mut Ui, left: Rect, right: Rect, output: &ScrollAreaOutput<()
     let max = output.content_size.x - output.inner_rect.width();
     let offset = output.state.clamped_offset().x;
     let back = offset > 0.5;
-    if arrow(ui, left, Glyph::ScrollLeft, back, t("tabs.scroll_left")).clicked() {
+    if arrow(ui, left, lucide::CHEVRON_LEFT, back, t("tabs.scroll_left")).clicked() {
         tab_drag::request_scroll(ui.ctx(), -STEP);
     }
     let more = offset < max - 0.5;
-    if arrow(ui, right, Glyph::ScrollRight, more, t("tabs.scroll_right")).clicked() {
+    if arrow(
+        ui,
+        right,
+        lucide::CHEVRON_RIGHT,
+        more,
+        t("tabs.scroll_right"),
+    )
+    .clicked()
+    {
         tab_drag::request_scroll(ui.ctx(), STEP);
     }
 }
 
 /// A flat icon button; `label` names it for assistive tech and the tooltip.
-pub fn arrow(ui: &mut Ui, rect: Rect, glyph: Glyph, enabled: bool, label: &str) -> Response {
+pub fn arrow(ui: &mut Ui, rect: Rect, glyph: Icon, enabled: bool, label: &str) -> Response {
     let sense = if enabled {
         Sense::click()
     } else {
