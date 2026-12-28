@@ -7,12 +7,12 @@ use eframe::egui::{
     Area, Context, CursorIcon, Frame, Galley, Id, Label, Order, Rect, Response, RichText, Role,
     ScrollArea, Sense, TextFormat, TextStyle, Ui, WidgetInfo, pos2, vec2,
 };
-use egui_theme::theme::CONTROL_HEIGHT;
+use egui_theme::widgets::MENU_ITEM_HEIGHT;
 use fx_app::{PathSuggestions, SuggestionCaption, SuggestionRow, t, tr};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const ROW_HEIGHT: f32 = CONTROL_HEIGHT;
+const ROW_HEIGHT: f32 = MENU_ITEM_HEIGHT;
 const PADDING: i8 = 4;
 /// Radius of a hovered or highlighted row, as in menus.
 const ROW_RADIUS: f32 = 4.0;

@@ -8,10 +8,10 @@ use super::icons::{Icon, lucide};
 use eframe::egui::containers::menu::SubMenuButton;
 use eframe::egui::epaint::RectShape;
 use eframe::egui::{
-    self, Color32, CornerRadius, Label, Response, RichText, Shape, Style, Ui, Vec2, pos2, vec2,
+    self, Color32, CornerRadius, Label, Response, RichText, Shape, Style, Ui, pos2, vec2,
 };
-use egui_theme::theme::{self as design, CONTROL_HEIGHT, GAP};
-use egui_theme::widgets::MenuItem;
+use egui_theme::theme::{self as design, GAP};
+use egui_theme::widgets::{MENU_GAP, MENU_ITEM_HEIGHT, MenuItem};
 
 /// Narrowest menu, without the 4 px frame padding on each side.
 const MIN_WIDTH: f32 = 212.0;
@@ -72,11 +72,12 @@ pub fn dot_item(
 pub fn submenu(ui: &mut Ui, icon: Icon, label: &str, content: impl FnOnce(&mut Ui)) {
     let image =
         egui_theme::icons::image(ui.ctx(), icon, ICON_PT).tint(design::colors(ui.ctx()).text);
+    ui.spacing_mut().item_spacing.y = MENU_GAP;
     ui.scope(|ui| {
         let style = ui.style_mut();
         style.spacing.button_padding = vec2(PADDING, 0.0);
         style.spacing.icon_spacing = GAP;
-        style.spacing.interact_size.y = CONTROL_HEIGHT;
+        style.spacing.interact_size.y = MENU_ITEM_HEIGHT;
         ui.set_min_width(MIN_WIDTH);
         SubMenuButton::new((image, label)).ui(ui, content);
     });
@@ -87,7 +88,7 @@ pub fn heading(ui: &mut Ui, text: &str) {
     ui.horizontal(|ui| {
         // egui gives a row no height while a popup measures itself; without this the popup comes
         // out too short and scrolls its last entries out of reach.
-        ui.set_min_height(ui.spacing().interact_size.y);
+        ui.set_min_height(MENU_ITEM_HEIGHT);
         ui.add_space(PADDING);
         let color = design::colors(ui.ctx()).dim;
         let text = RichText::new(text).small().color(color);
@@ -110,7 +111,7 @@ fn mark(on: bool) -> Icon {
 }
 
 fn entry(ui: &mut Ui, icon: Icon, label: &str, shortcut: &str, enabled: bool) -> Response {
-    ui.spacing_mut().item_spacing = Vec2::ZERO;
+    ui.spacing_mut().item_spacing = vec2(0.0, MENU_GAP);
     // The design system's entry fills all the width it is offered. While the menu measures itself,
     // offer the narrowest width, so that only a longer label widens it.
     if ui.is_sizing_pass() {
