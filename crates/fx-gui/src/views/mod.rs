@@ -1,7 +1,8 @@
 //! One module per screen region. Each renders `fx-app` state and calls its methods.
 
-/// Space around the content of every window and dialog.
-pub const CONTENT_PADDING: i8 = 12;
+pub use egui_theme::widgets::CONTENT_PADDING;
+
+use egui_theme::widgets::Button;
 
 pub mod about;
 pub mod banner;
@@ -47,3 +48,11 @@ pub mod transfers;
 pub mod undo_history;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub mod xdnd;
+
+/// Shows `hint` in the button's tooltip, unless the command has no shortcut.
+fn with_shortcut<'a>(button: Button<'a>, hint: &'a str) -> Button<'a> {
+    if hint.is_empty() {
+        return button;
+    }
+    button.shortcut(hint)
+}
