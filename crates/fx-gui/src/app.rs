@@ -1033,10 +1033,13 @@ impl App {
         egui::Panel::top("menubar").frame(menu_bar).show(ui, |ui| {
             views::menubar::show(ui, &self.explorer, actions);
         });
-        let tabs = views::tabs::frame(ui.style());
-        egui::Panel::top("tabs").frame(tabs).show(ui, |ui| {
-            views::tabs::show(ui, &mut self.explorer, actions);
-        });
+        // No line below: the selected tab flows into the toolbar.
+        egui::Panel::top("tabs")
+            .frame(views::tabs::frame(ui.ctx()))
+            .show_separator_line(false)
+            .show(ui, |ui| {
+                views::tabs::show(ui, &mut self.explorer, actions);
+            });
         egui::Panel::top("toolbar")
             .frame(bar_frame(panel))
             .show_separator_line(false)

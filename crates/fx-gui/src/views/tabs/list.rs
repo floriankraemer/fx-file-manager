@@ -10,16 +10,17 @@ use crate::views::menu;
 use eframe::egui::{
     Align, Layout, Popup, PopupCloseBehavior, Rect, RectAlign, ScrollArea, Sense, Ui, vec2,
 };
+use egui_theme::widgets::{Button, MENU_ITEM_HEIGHT};
 use fx_app::{Explorer, SavedGroup, TabGroup, t, tn};
 
 const WIDTH: f32 = 270.0;
 /// Side of the button that deletes a saved group.
-const DELETE: f32 = 32.0;
+const DELETE: f32 = MENU_ITEM_HEIGHT;
 /// Kept free below the menu when it has to scroll.
 const MARGIN: f32 = 80.0;
 
 pub fn button(ui: &mut Ui, rect: Rect, explorer: &Explorer, intents: &mut Vec<Intent>) {
-    let response = overflow::arrow(ui, rect, Icon::CHEVRON_DOWN, true, t("tabs.list_all"));
+    let response = overflow::icon_button(ui, rect, Icon::CHEVRON_DOWN, t("tabs.list_all"));
     let height = ui.ctx().content_rect().height() - MARGIN;
     Popup::menu(&response)
         .align(RectAlign::BOTTOM_END)
@@ -84,7 +85,8 @@ fn saved_row(ui: &mut Ui, index: usize, group: &SavedGroup, intents: &mut Vec<In
     let layout = Layout::right_to_left(Align::Center);
     ui.allocate_ui_with_layout(size, layout, |ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(DELETE, DELETE), Sense::hover());
-        if overflow::arrow(ui, rect, Icon::CANCEL, true, t("tabs.delete_saved")).clicked() {
+        let delete = Button::icon_only(Icon::CANCEL, t("tabs.delete_saved")).compact();
+        if ui.put(rect, delete).clicked() {
             intents.push(Intent::DeleteSaved(index));
         }
         ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {

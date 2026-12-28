@@ -28,9 +28,10 @@ fn harness_of(explorer: Explorer, width: f32) -> Harness<'static, Explorer> {
         .with_max_steps(20)
         .build_ui_state(
             |ui, explorer| {
-                let frame = super::frame(ui.style());
+                let frame = super::frame(ui.ctx());
                 egui::Panel::top("tabs")
                     .frame(frame)
+                    .show_separator_line(false)
                     .show(ui, |ui| show(ui, explorer, &mut Vec::new()));
             },
             explorer,
@@ -120,7 +121,7 @@ fn dragging_a_tab_past_another_marks_the_gap_behind_it() {
 fn close_button_closes_an_inactive_tab() {
     let mut harness = harness();
     let close = harness
-        .get_all_by_label("×")
+        .get_all_by_label("Close tab")
         .next()
         .unwrap()
         .rect()
@@ -134,7 +135,7 @@ fn close_button_closes_an_inactive_tab() {
 fn close_button_closes_the_active_tab() {
     let mut harness = harness();
     let close = harness
-        .get_all_by_label("×")
+        .get_all_by_label("Close tab")
         .last()
         .unwrap()
         .rect()
@@ -155,7 +156,7 @@ fn clicking_a_title_selects_the_tab() {
 #[test]
 fn clicking_tab_padding_selects_the_tab() {
     let mut harness = harness();
-    let pos = harness.get_by_label("a").rect().left_center() - egui::vec2(6.0, 0.0);
+    let pos = harness.get_by_label("a").rect().left_center() + egui::vec2(4.0, 0.0);
     click_at(&mut harness, pos, PointerButton::Primary);
     assert_eq!(harness.state().active_index(), 0);
 }
@@ -192,7 +193,7 @@ fn arrows_and_the_wheel_scroll_the_strip() {
     let at_end = x(&harness);
     let left = center(&harness, "Scroll tabs left");
     click_at(&mut harness, left, PointerButton::Primary);
-    assert_eq!(x(&harness), at_end + 88.0);
+    assert_eq!(x(&harness), at_end + 120.0);
     let before = x(&harness);
     harness.hover_at(Pos2::new(300.0, left.y));
     harness.event(egui::Event::MouseWheel {
@@ -401,7 +402,7 @@ fn the_tab_menu_moves_tabs_between_groups_and_closes_them() {
     click(&mut harness, "Remove from group");
     assert_eq!(group_of(harness.state(), 2), None);
     right_click(&mut harness, "a");
-    click(&mut harness, "Close tab");
+    pick(&mut harness, "Close tab");
     assert_eq!(titles(harness.state()), ["b", "c", "d"]);
 }
 
@@ -484,13 +485,16 @@ fn the_list_reopens_and_deletes_saved_groups() {
 
 #[test]
 fn only_cut_off_tabs_carry_their_full_path() {
-    // egui names the tab's own node after its tooltip.
-    let has_path = |harness: &Harness<'_, Explorer>| {
+    let has_path = |mut harness: Harness<'_, Explorer>, title: &str| {
         let path = harness.state().active().path().display().to_string();
+        let tab = center(&harness, title);
+        harness.hover_at(tab);
+        harness.run();
         harness.query_all_by_label(&path).next().is_some()
     };
-    assert!(has_path(&crowded()));
-    assert!(!has_path(&harness()));
+    let long = "a-folder-name-far-too-long-for-any-tab";
+    assert!(has_path(harness_of(explorer(&[long]), 800.0), long));
+    assert!(!has_path(harness(), "c"));
 }
 
 #[test]

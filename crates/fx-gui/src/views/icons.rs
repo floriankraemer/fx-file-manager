@@ -218,7 +218,6 @@ pub mod lucide {
         BACK = "arrow-left",
         FORWARD = "arrow-right",
         UP = "arrow-up",
-        CHEVRON_LEFT = "chevron-left",
         CHEVRON_RIGHT = "chevron-right",
         GRID = "layout-grid",
         LIST = "list",

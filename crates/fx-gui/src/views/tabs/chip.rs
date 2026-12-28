@@ -1,4 +1,4 @@
-//! A group's chip, and the line under the group's tabs.
+//! A group's chip, and the line under one that stands alone.
 
 use crate::theme;
 use eframe::egui::text::{LayoutJob, TextWrapping};
@@ -75,17 +75,12 @@ fn paint_name(ui: &Ui, rect: Rect, group: &TabGroup) {
     ui.painter().galley(at, galley, ink);
 }
 
-/// Paints the group's line along the bottom of `row`: from the chip to the last tab shown,
-/// or a short one under a chip that stands alone.
-pub fn underline(ui: &Ui, row: Rect, chip: Rect, last: Rect, group: &TabGroup) {
-    let alone = chip == last;
-    let (left, right) = if alone {
-        (chip.left() + LINE_INSET, chip.right() - LINE_INSET)
-    } else {
-        (chip.left(), last.right())
-    };
-    let line = Rect::from_min_max(pos2(left, row.bottom() - LINE), pos2(right, row.bottom()));
-    let corner = if alone { 1.0 } else { 0.0 };
+/// Paints a short line under a chip that stands alone, at the bottom of `row`.
+pub fn underline(ui: &Ui, row: Rect, chip: Rect, group: &TabGroup) {
+    let line = Rect::from_min_max(
+        pos2(chip.left() + LINE_INSET, row.bottom() - LINE),
+        pos2(chip.right() - LINE_INSET, row.bottom()),
+    );
     ui.painter()
-        .rect_filled(line, corner, theme::group_color(group.color));
+        .rect_filled(line, 1.0, theme::group_color(group.color));
 }
