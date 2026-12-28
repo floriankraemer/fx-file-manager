@@ -13,9 +13,9 @@ arboard = { version = "3.6", default-features = false, features = ["wayland-data
 log = "0.4"
 # OpenGL (glow) instead of the default wgpu: a fraction of the code size and no slow GPU adapter
 # enumeration at startup. Otherwise eframe's defaults (wgpu and the web-only screen reader dropped).
-eframe = { version = "0.37.0", default-features = false, features = ["glow", "accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wayland", "x11"] }
-egui = "0.37.0"
-egui_extras = "0.37.0"
+eframe = { version = "0.38.0", default-features = false, features = ["glow", "accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wayland", "x11"] }
+egui = "0.38.0"
+egui_extras = "0.38.0"
 fontdb = "0.23"
 fx-app = { path = "../fx-app" }
 fx-core = { path = "../fx-core" }
@@ -43,7 +43,7 @@ objc2-app-kit = { version = "0.3", features = ["std", "NSApplication", "NSWindow
 
 [dev-dependencies]
 tempfile = "3"
-egui_kittest = { version = "0.37.0", default-features = false }
+egui_kittest = { version = "0.38.0", default-features = false }
 
 [build-dependencies]
 winresource = "0.1.34"

@@ -9,7 +9,7 @@ publish = false
 authors = ["Florian Krämer"]
 repository = "https://github.com/floriankraemer/fx-file-manager"
 license = "GPL-3.0-only"
-rust-version = "1.95"
+rust-version = "1.100"
 
 # Debug info made target/debug grow past 100 GB; line tables still give readable backtraces.
 [profile.dev]
