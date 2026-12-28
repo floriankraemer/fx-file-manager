@@ -240,7 +240,7 @@ settings() {
 	xdotool search --sync --name '^Settings' >/dev/null
 	pause 1
 	for i in "${!names[@]}"; do
-		xdotool mousemove --window "$(window '^Settings')" 90 $((52 + i * 28)) click 1
+		xdotool mousemove --window "$(window '^Settings')" 90 $((76 + i * 34)) click 1
 		window_shot "settings-${names[$i]}" '^Settings'
 	done
 }

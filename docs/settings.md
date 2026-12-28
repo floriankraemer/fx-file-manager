@@ -9,13 +9,13 @@ A missing file means defaults.
 
 ![General page of the settings window](images/features/settings-general.png)
 
-Settings opens in its own window (960x640, resizable), with a search field and category list on the left.
+Settings opens in its own window (960x640, at least 600x420), with a search field and the list of categories on the left.
 The categories are General, Appearance, Fonts, Listing, Behavior, Copy and move, Search, Servers and Keyboard.
-Pages are made of framed groups with a two-column label/control form.
-Checkboxes carry their own label in the right column.
-OK, Cancel and Apply sit at the bottom right.
-The Keyboard page is an Action/Shortcut list grouped by category, with an edit strip (Record, Clear, Reset, Reset all) below it.
-The search field filters the settings by name and shows the matches grouped by category.
+Pages are made of titled boxes with one setting per row: the name and its help on the left, a switch, list, slider or field on the right.
+Every change applies and is saved at once; there is no OK, Apply or Cancel.
+The Keyboard page has one row per command, grouped like the menus, with a shortcut field and the buttons Record, Clear and Reset; Reset all stays above the rows.
+The search field finds settings by name and shows every matching group, titled with its category.
+Esc closes an open list, then clears the search, then closes the window.
 
 ## Language
 
@@ -49,7 +49,7 @@ See [translating](translating.md) for how to fix or add a translation.
   The old value `"drives"` still reads as `"devices"`.
 - `hidden_sidebar_groups` (default `[]`): groups that are not shown, with the same names.
 
-The Appearance page has a checkbox per group, in the Sidebar group of that page.
+The Appearance page has a switch per group, in the Sidebar box of that page.
 Drag a group header in the sidebar to reorder it.
 The Servers group lists saved servers and the servers connected right now, see [Remote servers](remote.md).
 The Devices and Network groups are described in [Devices and network](devices.md).
@@ -268,10 +268,11 @@ The Keyboard page lists every command with its shortcuts.
 Ctrl+Shift+P, or File > Command palette, opens a list of every command by name.
 Typing narrows it, Up and Down select, Enter runs the selected command and Esc closes it.
 Commands that do not apply to the current state are shown disabled.
-**Record** captures the next key combination and replaces the shortcuts of that command, **Unbind** removes them, and **Reset** restores the default.
+A shortcut can be typed into its field (several separated by commas, such as `ctrl+t, alt+t`); an unreadable one shows an error and the previous one stays active.
+**Record** captures the next key combination and replaces the shortcuts of that command, **Clear** removes them, and **Reset** restores the default.
 Esc cancels a recording.
 A command that shares a shortcut with another one shows a warning; both stay bound, and the more specific modifiers win.
-Changes apply with OK or Apply.
+Changes apply at once.
 
 Only changes are stored, in a `[keymap]` table of command id to a list of shortcuts.
 An empty list unbinds the command.

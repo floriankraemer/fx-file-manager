@@ -1,14 +1,27 @@
-//! The Keyboard page: the command list with its shortcuts and the strip that edits them.
+//! The shortcut rows of the Keyboard page: typed or recorded, with invalid and shared keys named.
 
-use super::rows::note;
-use super::{BUTTON_MIN_WIDTH, CONTROL_HEIGHT, ROW_GAP, State, TABLE_ROW};
 use crate::command::{self, Command, Def, Shortcut};
-use crate::theme;
 use eframe::egui::{
-    self, Align, Context, Event, Key, Layout, Modifiers, RichText, Sense, TextEdit, Ui,
+    self, Align, Context, Event, Id, Key, Layout, Modifiers, RichText, TextEdit, Ui, vec2,
 };
-use egui_extras::{Column, TableBuilder, TableRow};
-use fx_app::t;
+use egui_theme::icons::Icon;
+use egui_theme::settings::rows::Row;
+use egui_theme::theme::{self, CONTROL_HEIGHT, GAP};
+use egui_theme::widgets::{Button, Kind};
+use fx_app::{Settings, t, tr};
+use std::collections::BTreeMap;
+
+/// Wider than a plain field, for the buttons beside it.
+const CONTROL_WIDTH: f32 = 320.0;
+const BUTTONS: f32 = 3.0;
+
+#[derive(Default)]
+pub(super) struct Keys {
+    /// Text typed into a field, by command id, while it differs from what is stored.
+    typed: BTreeMap<&'static str, String>,
+    /// The command whose next key combination is being captured.
+    recording: Option<Command>,
+}
 
 /// A key combination pressed this frame: `Some(None)` for a bare Esc (cancel). The key events are consumed.
 fn capture(ctx: &Context) -> Option<Option<Shortcut>> {
@@ -40,242 +53,166 @@ fn pressed_key(e: &Event) -> Option<(Key, Modifiers)> {
     }
 }
 
-/// A table line on the Keyboard page.
-enum Line {
-    Group(&'static str),
-    Command(&'static Def),
+/// The canonical form of a comma-separated list, or `None` if one entry cannot be read.
+fn parse(text: &str) -> Option<Vec<String>> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(|part| Shortcut::parse(part).map(|s| s.id()))
+        .collect()
 }
 
-/// Commands as lines, with a group header before each group (COMMANDS is ordered by group).
-fn lines(commands: &[&'static Def]) -> Vec<Line> {
-    let mut out = Vec::new();
-    for d in commands {
-        if !matches!(out.last(), Some(Line::Command(p)) if p.group == d.group) {
-            out.push(Line::Group(d.group));
-        }
-        out.push(Line::Command(d));
-    }
-    out
-}
-
-/// Whether the draft's shortcuts of `d` differ from its defaults.
-fn changed(d: &Def, st: &State) -> bool {
-    st.draft
-        .keymap
-        .get(d.id)
-        .is_some_and(|keys| *keys != d.default_shortcuts())
-}
-
-/// The commands clicked in the list this frame.
-#[derive(Default)]
-struct Clicks {
-    clicked: Option<Command>,
-    double_clicked: Option<Command>,
-}
-
-impl Clicks {
-    fn record(&mut self, command: Command, response: &egui::Response) {
-        if response.double_clicked() {
-            self.double_clicked = Some(command);
-        } else if response.clicked() {
-            self.clicked = Some(command);
-        }
-    }
-}
-
-/// The Keyboard list (Action | Shortcut, grouped) with the edit strip under it.
-/// `table_height` is the height of the scrolling list.
-pub(super) fn keyboard_section(
-    ui: &mut Ui,
-    st: &mut State,
-    commands: &[&'static Def],
-    table_height: f32,
-) {
-    finish_recording(ui.ctx(), st);
-    let lines = lines(commands);
-    let clicks = egui::Frame::new()
-        .stroke(egui::Stroke::new(1.0, theme::panel_hi()))
-        .corner_radius(4)
-        .show(ui, |ui| keyboard_table(ui, st, &lines, table_height))
-        .inner;
-    select(st, &clicks);
-    ui.add_space(ROW_GAP);
-    edit_strip(ui, st);
-    ui.add_space(4.0);
-    note(ui, t("settings.keyboard_note"), 0.0);
-}
-
-/// Stores the key combination pressed while recording; Esc only stops the recording.
-fn finish_recording(ctx: &Context, st: &mut State) {
-    let Some(command) = st.recording else {
-        return;
-    };
-    let Some(captured) = capture(ctx) else {
-        return;
-    };
-    if let Some(shortcut) = captured {
-        st.draft
-            .keymap
-            .insert(command.def().id.to_owned(), vec![shortcut.id()]);
-    }
-    st.recording = None;
-}
-
-/// Selects the clicked command; a double click also starts recording it.
-fn select(st: &mut State, clicks: &Clicks) {
-    let Some(command) = clicks.double_clicked.or(clicks.clicked) else {
-        return;
-    };
-    if st.selected != Some(command) {
-        st.recording = None;
-    }
-    st.selected = Some(command);
-    if clicks.double_clicked.is_some() {
-        st.recording = Some(command);
-    }
-}
-
-/// The scrolling Action | Shortcut table.
-fn keyboard_table(ui: &mut Ui, st: &State, lines: &[Line], table_height: f32) -> Clicks {
-    let mut clicks = Clicks::default();
-    ui.set_width(ui.available_width());
-    TableBuilder::new(ui)
-        .id_salt("settings-keyboard")
-        .striped(true)
-        .resizable(false)
-        .sense(Sense::click())
-        .cell_layout(Layout::left_to_right(Align::Center))
-        .column(Column::remainder().at_least(160.0).clip(true))
-        .column(Column::initial(260.0).at_least(140.0).clip(true))
-        .min_scrolled_height(table_height)
-        .max_scroll_height(table_height)
-        .header(TABLE_ROW, header_row)
-        .body(|body| {
-            body.rows(TABLE_ROW, lines.len(), |mut row| {
-                let line = &lines[row.index()];
-                table_row(&mut row, line, st, &mut clicks);
-            });
-        });
-    clicks
-}
-
-fn header_row(mut header: TableRow<'_, '_>) {
-    for key in ["settings.keyboard_action", "settings.keyboard_shortcut"] {
-        header.col(|ui| {
-            ui.add(
-                egui::Label::new(RichText::new(t(key)).strong().color(theme::header_text()))
-                    .selectable(false),
-            );
-        });
-    }
-}
-
-/// One table line: a dim group header, or a command with its shortcuts.
-fn table_row(row: &mut TableRow<'_, '_>, line: &Line, st: &State, clicks: &mut Clicks) {
-    match line {
-        Line::Group(group) => {
-            row.col(|ui| {
-                ui.add(
-                    egui::Label::new(RichText::new(t(group)).strong().color(theme::dim()))
-                        .selectable(false),
-                );
-            });
-            row.col(|_| {});
-        }
-        Line::Command(d) => {
-            row.set_selected(st.selected == Some(d.command));
-            row.col(|ui| {
-                ui.add_space(16.0);
-                ui.add(egui::Label::new(t(d.title)).selectable(false));
-            });
-            row.col(|ui| shortcut_cell(ui, st, d));
-            clicks.record(d.command, &row.response());
-        }
-    }
-}
-
-/// The shortcuts of one command: bold when changed from the default, with a conflict warning.
-fn shortcut_cell(ui: &mut Ui, st: &State, d: &Def) {
-    let shortcuts = command::shortcuts(d.command, &st.draft.keymap);
-    if shortcuts.is_empty() {
-        ui.label(RichText::new(t("settings.keyboard_none")).color(theme::dim()));
+/// Stores `keys` for `def`, or nothing when they are its defaults.
+fn store(draft: &mut Settings, def: &Def, keys: Vec<String>) {
+    if keys == def.default_shortcuts() {
+        draft.keymap.remove(def.id);
     } else {
-        let text: Vec<String> = shortcuts.iter().map(Shortcut::display).collect();
-        let mut text = RichText::new(text.join(", "));
-        if changed(d, st) {
-            text = text.strong();
-        }
-        ui.add(egui::Label::new(text).selectable(false));
-    }
-    let others: Vec<&str> = command::conflicts(d.command, &st.draft.keymap)
-        .into_iter()
-        .map(|c| t(c.def().title))
-        .collect();
-    if !others.is_empty() {
-        let also = fx_app::tr("settings.keyboard_also", &[("others", &others.join(", "))]);
-        ui.add(
-            egui::Label::new(RichText::new(format!("\u{26A0} {also}")).color(theme::error()))
-                .selectable(false),
-        );
+        draft.keymap.insert(def.id.to_owned(), keys);
     }
 }
 
-/// What the edit strip's field shows: the prompt while recording, else the selected command's shortcuts.
-fn shown_text(st: &State, selected: Option<&Def>) -> String {
-    if st.recording.is_some() {
-        return t("settings.keyboard_press").to_owned();
-    }
-    let Some(d) = selected else {
-        return String::new();
-    };
-    command::shortcuts(d.command, &st.draft.keymap)
+fn stored_text(draft: &Settings, def: &Def) -> String {
+    command::shortcuts(def.command, &draft.keymap)
         .iter()
         .map(Shortcut::display)
         .collect::<Vec<_>>()
         .join(", ")
 }
 
-/// Acts on the selected row: a read-only field plus Record, Clear, Reset and Reset all.
-fn edit_strip(ui: &mut Ui, st: &mut State) {
-    let selected = st.selected.map(Command::def);
-    let mut shown = shown_text(st, selected);
-    let min = egui::vec2(BUTTON_MIN_WIDTH, CONTROL_HEIGHT);
-    ui.horizontal_wrapped(|ui| {
-        ui.label(t("settings.keyboard_shortcut"));
-        let width = (ui.available_width() - 3.0 * (BUTTON_MIN_WIDTH + 8.0) - 8.0).max(160.0);
-        ui.add(
-            TextEdit::singleline(&mut shown)
-                .interactive(false)
-                .desired_width(width)
-                .min_size(egui::vec2(0.0, CONTROL_HEIGHT))
-                .align(egui::Align2::LEFT_CENTER),
-        );
-        let has_keys =
-            selected.is_some_and(|d| !command::shortcuts(d.command, &st.draft.keymap).is_empty());
-        let overridden = selected.is_some_and(|d| st.draft.keymap.contains_key(d.id));
-        let button = |ui: &mut Ui, enabled: bool, key: &'static str| {
-            ui.add_enabled(enabled, egui::Button::new(t(key)).min_size(min))
-                .clicked()
+/// The other commands that have one of these shortcuts.
+fn shared(draft: &Settings, def: &Def) -> Option<String> {
+    let others: Vec<&str> = command::conflicts(def.command, &draft.keymap)
+        .into_iter()
+        .map(|c| t(c.def().title))
+        .collect();
+    (!others.is_empty()).then(|| tr("settings.keyboard_also", &[("others", &others.join(", "))]))
+}
+
+fn icon_button(ui: &mut Ui, icon: Icon, key: &'static str, enabled: bool, on: bool) -> bool {
+    let button = Button::icon_only(icon, t(key))
+        .kind(Kind::Ghost)
+        .selected(on);
+    ui.add_enabled(enabled, button).clicked()
+}
+
+impl Keys {
+    pub(super) fn stop_recording(&mut self) {
+        self.recording = None;
+    }
+
+    /// Stores the key combination pressed while recording; Esc only stops the recording.
+    pub(super) fn finish_recording(&mut self, ctx: &Context, draft: &mut Settings) {
+        let Some(command) = self.recording else {
+            return;
         };
-        if button(ui, selected.is_some(), "settings.keyboard_record") {
-            st.recording = st.selected;
+        let Some(captured) = capture(ctx) else {
+            return;
+        };
+        if let Some(shortcut) = captured {
+            store(draft, command.def(), vec![shortcut.id()]);
+            self.typed.remove(command.def().id);
         }
-        if button(ui, has_keys, "settings.keyboard_clear")
-            && let Some(d) = selected
-        {
-            st.draft.keymap.insert(d.id.to_owned(), Vec::new());
+        self.recording = None;
+    }
+
+    /// What stays above the rows: where shortcuts are stored, and the way back to all defaults.
+    pub(super) fn header(&mut self, ui: &mut Ui, draft: &mut Settings) {
+        ui.set_max_width(egui_theme::settings::PAGE_WIDTH);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(t("settings.keyboard_note")).small().weak());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                self.reset_all(ui, draft);
+            });
+        });
+        ui.separator();
+    }
+
+    fn reset_all(&mut self, ui: &mut Ui, draft: &mut Settings) {
+        let reset = Button::new(t("settings.keyboard_reset_all")).icon(Icon::REVERT);
+        if ui.add_enabled(!draft.keymap.is_empty(), reset).clicked() {
+            draft.keymap.clear();
+            self.typed.clear();
         }
-        if button(ui, overridden, "settings.keyboard_reset")
-            && let Some(d) = selected
-        {
-            st.draft.keymap.remove(d.id);
+    }
+
+    pub(super) fn row(&mut self, ui: &mut Ui, def: &Def, draft: &mut Settings) {
+        let invalid = self.typed.get(def.id).is_some_and(|s| parse(s).is_none());
+        let error = if invalid {
+            Some(t("settings.keyboard_invalid").to_owned())
+        } else {
+            shared(draft, def)
+        };
+        let row = Row::new(t(def.title)).error(error.as_deref());
+        row.show(ui, CONTROL_WIDTH, |ui, name| {
+            let size = vec2(CONTROL_WIDTH.min(ui.available_width()), CONTROL_HEIGHT);
+            let layout = Layout::left_to_right(Align::Center);
+            ui.allocate_ui_with_layout(size, layout, |ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                self.field(ui, name, def, draft, error.is_some());
+                self.buttons(ui, def, draft);
+            });
+        });
+    }
+
+    fn field(&mut self, ui: &mut Ui, name: Id, def: &Def, draft: &mut Settings, wrong: bool) {
+        let width = ui.available_width() - BUTTONS * (CONTROL_HEIGHT + GAP);
+        let recording = self.recording == Some(def.command);
+        let mut text = match self.typed.get(def.id) {
+            _ if recording => String::new(),
+            Some(typed) => typed.clone(),
+            None => stored_text(draft, def),
+        };
+        let hint = if recording {
+            t("settings.keyboard_press")
+        } else {
+            t("settings.keyboard_none")
+        };
+        let response = ui
+            .scope(|ui| {
+                if wrong {
+                    let tone = theme::colors(ui.ctx()).error;
+                    ui.visuals_mut().widgets.inactive.bg_stroke.color = tone;
+                }
+                let field = TextEdit::singleline(&mut text)
+                    .hint_text(hint)
+                    .interactive(!recording)
+                    .desired_width(width)
+                    .min_size(vec2(width, CONTROL_HEIGHT))
+                    .align(egui::Align2::LEFT_CENTER);
+                ui.add(field).labelled_by(name)
+            })
+            .inner;
+        if response.changed() {
+            self.edit(def, draft, text);
+        } else if response.lost_focus() {
+            self.typed
+                .retain(|id, s| *id != def.id || parse(s).is_none());
         }
-        if button(
-            ui,
-            !st.draft.keymap.is_empty(),
-            "settings.keyboard_reset_all",
-        ) {
-            st.draft.keymap.clear();
+    }
+
+    /// Keeps the last readable shortcut until the typed one is readable too.
+    fn edit(&mut self, def: &Def, draft: &mut Settings, text: String) {
+        if let Some(keys) = parse(&text) {
+            store(draft, def, keys);
         }
-    });
+        self.typed.insert(def.id, text);
+    }
+
+    fn buttons(&mut self, ui: &mut Ui, def: &Def, draft: &mut Settings) {
+        let recording = self.recording == Some(def.command);
+        let record = "settings.keyboard_record";
+        if icon_button(ui, Icon::KEYBOARD, record, true, recording) {
+            self.recording = (!recording).then_some(def.command);
+        }
+        let has_keys = !command::shortcuts(def.command, &draft.keymap).is_empty();
+        if icon_button(ui, Icon::CANCEL, "settings.keyboard_clear", has_keys, false) {
+            store(draft, def, Vec::new());
+            self.typed.remove(def.id);
+        }
+        let changed = draft.keymap.contains_key(def.id);
+        if icon_button(ui, Icon::REVERT, "settings.keyboard_reset", changed, false) {
+            draft.keymap.remove(def.id);
+            self.typed.remove(def.id);
+        }
+    }
 }
