@@ -30,6 +30,7 @@ mod path_bar;
 mod path_dropdown;
 pub mod preview;
 pub mod properties;
+mod row;
 pub mod search;
 mod server_look;
 mod server_menu;

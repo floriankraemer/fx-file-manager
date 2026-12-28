@@ -2,7 +2,7 @@
 
 A theme sets every color of the GUI, including the age-bucket colors.
 The look (metrics, palettes and the readable colors derived from them) comes from the [egui-theme](https://github.com/floriankraemer/egui-theme) design system.
-fx adds the header, selected row, age-bucket and tab group colors.
+fx adds the header, selected side bar row (`selection_bg` unless set), age-bucket and tab group colors.
 Choose one in Settings, Appearance, Theme.
 The choice previews live and reverts on Cancel.
 The setting is stored as `theme = "<id>"` in `settings.toml`.

@@ -65,6 +65,15 @@ theme_colors!(
     ]
 );
 
+impl ColorsFile {
+    /// Side bar rows are selected like everything else, unless the file says otherwise.
+    fn default_selected(&self, palette: &Palette, extras: &mut Extras) {
+        if self.selected.is_none() {
+            extras.selected = palette.selection_bg;
+        }
+    }
+}
+
 fn set(slot: &mut Color32, key: &str, hex: Option<&str>) -> Result<(), String> {
     let Some(hex) = hex else { return Ok(()) };
     *slot = parse_hex(hex).ok_or_else(|| format!("invalid color for {key}: {hex}"))?;
@@ -115,6 +124,7 @@ fn parse_theme(
     let file: ThemeFile = toml::from_str(text).map_err(|e| e.to_string())?;
     let (mut palette, mut extras) = fallback(file.base);
     file.colors.overlay(&mut palette, &mut extras)?;
+    file.colors.default_selected(&palette, &mut extras);
     Ok(Theme {
         id: id.to_owned(),
         name: file.name,
@@ -178,7 +188,11 @@ fn builtin(id: &str, extra_colors: &str) -> Theme {
     let mut extras = Extras::BLANK;
     toml::from_str::<ColorsFile>(extra_colors)
         .map_err(|e| e.to_string())
-        .and_then(|file| file.overlay(&mut palette, &mut extras))
+        .and_then(|file| {
+            file.overlay(&mut palette, &mut extras)?;
+            file.default_selected(&palette, &mut extras);
+            Ok(())
+        })
         .expect("built-in theme is valid");
     Theme {
         id: id.to_owned(),

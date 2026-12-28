@@ -1,11 +1,11 @@
 //! The rows of the sidebar's Servers group: saved servers, unsaved live ones and the roots of Google Drive accounts.
 
 use super::icons::{self, Icon, lucide};
-use super::{server_look, server_menu};
+use super::{row, server_look, server_menu};
 use crate::action::Action;
 use crate::theme;
 use eframe::egui::text::{LayoutJob, TextWrapping};
-use eframe::egui::{Color32, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use eframe::egui::{Color32, Rect, Sense, Ui, pos2, vec2};
 use fx_app::{Explorer, GroupColor, Liveness, ServerEntry, ServerRoot, t};
 use fx_core::{Location, RemoteLocation, RemotePath, ServerId};
 
@@ -171,19 +171,8 @@ fn state_text(liveness: Liveness) -> &'static str {
 }
 
 fn paint(ui: &Ui, rect: Rect, look: &RowLook<'_>) {
-    let fill = if look.selected {
-        theme::selected()
-    } else if look.hovered {
-        theme::panel_hi()
-    } else {
-        Color32::TRANSPARENT
-    };
     let painter = ui.painter().with_clip_rect(rect);
-    painter.rect_filled(rect, 6.0, fill);
-    if look.selected {
-        let ring = Stroke::new(1.0, theme::accent().gamma_multiply(0.45));
-        painter.rect_stroke(rect.shrink(0.5), 6.0, ring, StrokeKind::Inside);
-    }
+    row::background(ui, &painter, rect, look.selected, look.hovered);
     let x0 = rect.left() + 4.0 + look.depth as f32 * INDENT;
     paint_chevron(ui, rect, x0, look.chevron);
     let icon_x = paint_color_dot(ui, rect, x0 + CHEVRON_W + 2.0, look);
@@ -196,7 +185,7 @@ fn paint(ui: &Ui, rect: Rect, look: &RowLook<'_>) {
         } else {
             4.0
         };
-    paint_label(ui, rect, (icon_x + ICON + 6.0, right), look.label);
+    paint_label(ui, rect, (icon_x + ICON + 6.0, right), look);
 }
 
 fn paint_chevron(ui: &Ui, rect: Rect, x0: f32, chevron: Option<bool>) {
@@ -257,11 +246,11 @@ fn paint_state(ui: &Ui, rect: Rect, liveness: Option<Liveness>) {
     }
 }
 
-fn paint_label(ui: &Ui, rect: Rect, span: (f32, f32), label: &str) {
+fn paint_label(ui: &Ui, rect: Rect, span: (f32, f32), look: &RowLook<'_>) {
     let (x, right) = span;
-    let color = theme::text();
+    let color = row::text(ui, look.selected, theme::text());
     let mut job = LayoutJob::simple_singleline(
-        label.to_owned(),
+        look.label.to_owned(),
         theme::tree_style().resolve(ui.style()),
         color,
     );
@@ -282,7 +271,7 @@ pub fn add_button(ui: &mut Ui, row: Rect) -> bool {
         .interact(slot, id, Sense::click())
         .on_hover_text(t("sidebar.add_server"));
     if resp.hovered() {
-        ui.painter().rect_filled(slot, 4.0, theme::selected());
+        ui.painter().rect_filled(slot, 4.0, theme::panel_hi());
     }
     let color = if resp.hovered() {
         theme::text()

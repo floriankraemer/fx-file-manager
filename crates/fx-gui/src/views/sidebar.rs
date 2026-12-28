@@ -1,13 +1,12 @@
 use super::free_space;
 use super::icons::{self, Icon, lucide};
 use super::server_sidebar::{self, Event};
-use super::{dnd, menu};
+use super::{dnd, menu, row};
 use crate::command::{Command, hint};
 use crate::theme;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
-    Color32, CursorIcon, Label, Painter, Rect, Response, RichText, ScrollArea, Sense, Stroke,
-    StrokeKind, Ui, pos2, vec2,
+    CursorIcon, Label, Painter, Rect, Response, RichText, ScrollArea, Sense, Stroke, Ui, pos2, vec2,
 };
 use fx_app::{Children, Explorer, Place, PlaceGroup, SpaceInfo, TreeNode, bookmark_places, t, tr};
 use fx_core::{Device, DeviceAction, Location};
@@ -213,14 +212,11 @@ fn group_heading(
     action: &mut Option<Action>,
 ) -> Rect {
     ui.add_space(8.0);
-    let heading = RichText::new(group.title().to_uppercase())
-        .small()
-        .strong()
-        .color(theme::dim());
+    let heading = RichText::new(group.title()).color(ui.visuals().strong_text_color());
     let resp = ui
         .add(Label::new(heading).sense(Sense::drag()))
         .on_hover_cursor(CursorIcon::Grab);
-    ui.add_space(2.0);
+    ui.add_space(4.0);
     drag_heading(ui, &resp, group, tops, action);
     resp.rect
 }
@@ -458,10 +454,11 @@ fn paint_path_step(ui: &Ui, parent: Rect, depth: usize, step: &PathStep) {
     // one snapped position so they rasterise alike.
     let snap = |v: f32| (v * ppp).round() / ppp;
     let x = snap(parent.left() + 4.0 + depth as f32 * INDENT + CHEVRON_W / 2.0);
+    // A trail, not a selection, so it stays quiet; only its last step is in the accent colour.
     let color = if step.last {
         theme::accent()
     } else {
-        theme::accent().gamma_multiply(0.7)
+        egui_theme::theme::colors(ui.ctx()).control
     };
     let scale = STEP_SIZE / 24.0;
     let origin = pos2(
@@ -526,7 +523,7 @@ fn eject_button(ui: &mut Ui, row: Rect, action: &mut Option<Action>, device: Opt
         theme::dim()
     };
     if resp.hovered() {
-        ui.painter().rect_filled(slot, 4.0, theme::selected());
+        ui.painter().rect_filled(slot, 4.0, theme::panel_hi());
     }
     let icon = Rect::from_center_size(slot.center(), vec2(EJECT_SIZE, EJECT_SIZE));
     icons::glyph(ui, icon, lucide::EJECT, color);
@@ -588,19 +585,8 @@ fn nearest_row(rows: &[(f32, f32)], y: f32) -> Option<usize> {
 
 /// Paints highlight, chevron, folder icon and label; returns the chevron's hit area.
 fn paint_row(ui: &Ui, rect: Rect, row_h: f32, look: &RowLook) -> Rect {
-    let fill = if look.selected {
-        theme::selected()
-    } else if look.hovered {
-        theme::panel_hi()
-    } else {
-        Color32::TRANSPARENT
-    };
     let painter = ui.painter().with_clip_rect(rect);
-    painter.rect_filled(rect, 6.0, fill);
-    if look.selected {
-        let ring = Stroke::new(1.0, theme::accent().gamma_multiply(0.45));
-        painter.rect_stroke(rect.shrink(0.5), 6.0, ring, StrokeKind::Inside);
-    }
+    row::background(ui, &painter, rect, look.selected, look.hovered);
 
     let x0 = rect.left() + 4.0 + look.depth as f32 * INDENT;
     let chevron = Rect::from_min_size(pos2(x0, rect.top()), vec2(CHEVRON_W, row_h));
@@ -648,6 +634,7 @@ fn paint_label(ui: &Ui, painter: &Painter, rect: Rect, span: (f32, f32), look: &
         (true, true) => theme::header_text(),
         (true, false) => theme::text(),
     };
+    let color = row::text(ui, look.selected, color);
     let mut job = LayoutJob::simple_singleline(
         look.label.to_owned(),
         theme::tree_style().resolve(ui.style()),
