@@ -1,0 +1,8 @@
+header_text = "#F1F5F9"
+selected = "#3A3F4B"
+age_minutes = "#F87171"
+age_hours = "#FB923C"
+age_days = "#A3E635"
+age_weeks = "#2DD4BF"
+age_months = "#38BDF8"
+age_years = "#8A93A6"

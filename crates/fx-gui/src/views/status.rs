@@ -58,7 +58,7 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
                     (EntryKind::File, Some(size)) => format!("{name} · {}", format_size(size)),
                     _ => name.into_owned(),
                 };
-                ui.colored_label(theme::accent(), text);
+                ui.colored_label(theme::accent_text(), text);
             }
         });
     });

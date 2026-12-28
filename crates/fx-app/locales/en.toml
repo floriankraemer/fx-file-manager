@@ -649,6 +649,8 @@ mixed = "Folders mixed with files"
 bottom = "Folders on bottom"
 
 [theme]
+egui-dark = "Dark"
+egui-light = "Light"
 nord-dark = "Nord Dark"
 nord-light = "Nord Light"
 solarized-dark = "Solarized Dark"

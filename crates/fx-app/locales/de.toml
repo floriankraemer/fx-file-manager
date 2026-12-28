@@ -648,6 +648,8 @@ mixed = "Ordner und Dateien gemischt"
 bottom = "Ordner zuletzt"
 
 [theme]
+egui-dark = "Dunkel"
+egui-light = "Hell"
 nord-dark = "Nord Dunkel"
 nord-light = "Nord Hell"
 solarized-dark = "Solarized Dunkel"

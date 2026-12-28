@@ -85,7 +85,7 @@ fn contents(ui: &mut Ui, rect: Rect, look: &Look<'_>) -> bool {
     ui.spacing_mut().item_spacing.x = SPACING;
     let close = close_button(&mut ui);
     let color = if look.selected {
-        theme::accent()
+        theme::accent_text()
     } else {
         theme::text()
     };

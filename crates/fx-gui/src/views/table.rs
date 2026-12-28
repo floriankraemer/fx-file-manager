@@ -146,6 +146,7 @@ pub fn show(
         last: &last,
     };
 
+    theme::dense_rows(ui);
     let scroll = table_builder(ui, settings, &columns, scroll_row)
         .header(22.0, |row| header_row(row, &header, &mut spans, &mut out))
         .body(|body| {

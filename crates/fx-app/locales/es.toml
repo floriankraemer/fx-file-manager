@@ -648,6 +648,8 @@ mixed = "Carpetas mezcladas con archivos"
 bottom = "Carpetas al final"
 
 [theme]
+egui-dark = "Oscuro"
+egui-light = "Claro"
 nord-dark = "Nord oscuro"
 nord-light = "Nord claro"
 solarized-dark = "Solarized oscuro"

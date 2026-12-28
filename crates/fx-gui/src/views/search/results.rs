@@ -106,6 +106,7 @@ fn empty(ui: &mut Ui, view: &SearchView) {
 }
 
 fn list(ui: &mut Ui, rows: &Rows, out: &mut Interaction) {
+    theme::dense_rows(ui);
     let mut builder = TableBuilder::new(ui)
         .id_salt("search-results")
         .striped(true)

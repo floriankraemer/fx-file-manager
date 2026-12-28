@@ -16,7 +16,7 @@ pub fn summary(ui: &mut Ui, search: &SearchView, actions: &mut Vec<Action>) {
         }
         let (text, color) = match search.status() {
             SearchStatus::Running => (running_text(search).to_owned(), theme::dim()),
-            SearchStatus::Complete => (t("search.complete").to_owned(), theme::accent()),
+            SearchStatus::Complete => (t("search.complete").to_owned(), theme::accent_text()),
             SearchStatus::Stopped => (t("search.stopped").to_owned(), theme::dim()),
             SearchStatus::StoppedAtCap => (t("search.stopped_at_cap").to_owned(), theme::error()),
             SearchStatus::Failed(_) => (t("search.stopped").to_owned(), theme::error()),

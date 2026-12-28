@@ -165,7 +165,12 @@ fn name_job(ui: &Ui, row: &SuggestionRow) -> LayoutJob {
     let matched = row.matched.clone().unwrap_or(0..0);
     let mut job = LayoutJob::default();
     append(&mut job, ui, &row.name[..matched.start], theme::text());
-    append(&mut job, ui, &row.name[matched.clone()], theme::accent());
+    append(
+        &mut job,
+        ui,
+        &row.name[matched.clone()],
+        theme::accent_text(),
+    );
     append(&mut job, ui, &row.name[matched.end..], theme::text());
     job
 }

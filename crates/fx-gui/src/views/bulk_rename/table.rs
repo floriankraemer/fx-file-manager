@@ -157,7 +157,14 @@ fn new_name(ui: &Ui, item: &PlanItem) -> LayoutJob {
     } else {
         base
     };
-    append_marked(ui, &mut job, &item.to_name, span, base, theme::accent());
+    append_marked(
+        ui,
+        &mut job,
+        &item.to_name,
+        span,
+        base,
+        theme::accent_text(),
+    );
     job
 }
 

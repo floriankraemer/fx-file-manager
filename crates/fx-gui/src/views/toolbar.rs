@@ -201,7 +201,7 @@ fn crumb(ui: &mut Ui, label: &str, current: bool) -> bool {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let hovered = resp.hovered();
     let color = match (current, hovered) {
-        (true, _) => theme::accent(),
+        (true, _) => theme::accent_text(),
         (false, true) => theme::header_text(),
         (false, false) => theme::text(),
     };

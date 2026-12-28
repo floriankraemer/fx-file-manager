@@ -170,7 +170,11 @@ fn chip(ui: &mut Ui, text: &str, color: Color32, lit: bool, tip: &str) {
 /// The `Aa` button: selected while searches match case.
 fn case_toggle(ui: &mut Ui, on: bool, state: &mut State, actions: &mut Vec<Action>) {
     let label = t("search.case_tip");
-    let color = if on { theme::accent() } else { theme::dim() };
+    let color = if on {
+        theme::accent_text()
+    } else {
+        theme::dim()
+    };
     let galley = ui.painter().layout_no_wrap(
         t("search.case_chip").to_owned(),
         TextStyle::Button.resolve(ui.style()),

@@ -622,6 +622,8 @@ mixed = "文件夹与文件混合"
 bottom = "文件夹在后"
 
 [theme]
+egui-dark = "深色"
+egui-light = "浅色"
 nord-dark = "Nord 深色"
 nord-light = "Nord 浅色"
 solarized-dark = "Solarized 深色"

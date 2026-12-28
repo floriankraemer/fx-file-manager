@@ -700,6 +700,8 @@ mixed = "Папки разом із файлами"
 bottom = "Папки знизу"
 
 [theme]
+egui-dark = "Темна"
+egui-light = "Світла"
 nord-dark = "Nord темна"
 nord-light = "Nord світла"
 solarized-dark = "Solarized темна"

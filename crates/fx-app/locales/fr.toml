@@ -648,6 +648,8 @@ mixed = "Dossiers mélangés aux fichiers"
 bottom = "Dossiers en dernier"
 
 [theme]
+egui-dark = "Sombre"
+egui-light = "Clair"
 nord-dark = "Nord sombre"
 nord-light = "Nord clair"
 solarized-dark = "Solarized sombre"
