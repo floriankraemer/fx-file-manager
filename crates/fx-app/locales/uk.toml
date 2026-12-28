@@ -1159,6 +1159,14 @@ shift = "Shift"
 alt = "Alt (Option у macOS)"
 
 [drag]
+move.one = "Перемістити {n} елемент"
+move.few = "Перемістити {n} елементи"
+move.many = "Перемістити {n} елементів"
+move.other = "Перемістити {n} елемента"
+copy.one = "Копіювати {n} елемент"
+copy.few = "Копіювати {n} елементи"
+copy.many = "Копіювати {n} елементів"
+copy.other = "Копіювати {n} елемента"
 
 [search]
 col_folder = "Папка"

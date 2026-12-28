@@ -516,7 +516,7 @@ icon_size = "Symbolgröße"
 thumbnails = "Vorschauen von Bildern und Dokumenten anzeigen"
 thumbnails_on_network = "Vorschauen auch auf Netzlaufwerken anzeigen"
 title = "Einstellungen"
-search = "Einstellungen durchsuchen"
+search = "Einstellungen suchen"
 none = "Keine passenden Einstellungen"
 start_folder = "Startordner"
 home_folder = "Persönlicher Ordner"
@@ -1071,6 +1071,10 @@ shift = "Umschalt"
 alt = "Alt (Wahltaste unter macOS)"
 
 [drag]
+move.one = "{n} Element verschieben"
+move.other = "{n} Elemente verschieben"
+copy.one = "{n} Element kopieren"
+copy.other = "{n} Elemente kopieren"
 
 [search]
 col_folder = "Ordner"

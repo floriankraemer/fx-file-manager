@@ -516,7 +516,7 @@ icon_size = "Taille des icônes"
 thumbnails = "Afficher les aperçus des images et documents"
 thumbnails_on_network = "Afficher aussi les aperçus sur les lecteurs réseau"
 title = "Paramètres"
-search = "Rechercher dans les paramètres"
+search = "Chercher un réglage"
 none = "Aucun paramètre correspondant"
 start_folder = "Dossier de démarrage"
 home_folder = "Dossier personnel"
@@ -1071,6 +1071,10 @@ shift = "Maj"
 alt = "Alt (Option sous macOS)"
 
 [drag]
+move.one = "Déplacer {n} élément"
+move.other = "Déplacer {n} éléments"
+copy.one = "Copier {n} élément"
+copy.other = "Copier {n} éléments"
 
 [search]
 col_folder = "Dossier"

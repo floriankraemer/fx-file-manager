@@ -1027,6 +1027,8 @@ shift = "Shift"
 alt = "Alt（macOS 上为 Option）"
 
 [drag]
+move.other = "移动 {n} 项"
+copy.other = "复制 {n} 项"
 
 [search]
 col_folder = "文件夹"

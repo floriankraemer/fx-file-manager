@@ -1071,6 +1071,10 @@ shift = "Mayús"
 alt = "Alt (Opción en macOS)"
 
 [drag]
+move.one = "Mover {n} elemento"
+move.other = "Mover {n} elementos"
+copy.one = "Copiar {n} elemento"
+copy.other = "Copiar {n} elementos"
 
 [search]
 col_folder = "Carpeta"

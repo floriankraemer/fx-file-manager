@@ -1072,6 +1072,10 @@ shift = "Shift"
 alt = "Alt (Option on macOS)"
 
 [drag]
+move.one = "Move {n} item"
+move.other = "Move {n} items"
+copy.one = "Copy {n} item"
+copy.other = "Copy {n} items"
 
 [search]
 col_folder = "Folder"
