@@ -6,7 +6,7 @@ use crate::command::{self, Command};
 use crate::views::CONTENT_PADDING;
 use crate::views::dialogs::{self, Dialog};
 use crate::views::search::{self, Follow};
-use crate::views::toast::{self, Toast};
+use crate::views::toast::Notices;
 use crate::{theme, views};
 use eframe::egui::{
     self, Context, DragAndDrop, Pos2, ViewportBuilder, ViewportCommand, ViewportId,
@@ -87,7 +87,7 @@ pub struct App {
     /// Whether the about window is open.
     about: bool,
     properties: views::properties::Windows,
-    toast: Option<Toast>,
+    notices: Notices,
     applied_look: Look,
     keymap: command::Keymap,
     /// The `[keymap]` overrides `keymap` was resolved from.
@@ -158,7 +158,7 @@ impl App {
             settings: None,
             about: false,
             properties: Default::default(),
-            toast: None,
+            notices: Notices::default(),
             applied_look,
             keymap: command::Keymap::default(),
             applied_keymap: BTreeMap::new(),
@@ -241,7 +241,7 @@ impl App {
             false
         });
         if let Some(notice) = shown {
-            self.toast = Some(Toast::new(notice));
+            self.notices.push(notice);
         }
     }
 
@@ -427,10 +427,10 @@ impl App {
         self.applied_keymap = overrides.clone();
         if !problems.is_empty() {
             let text = fx_app::tr("notice.keymap_ignored", &[("entry", &problems.join(", "))]);
-            self.toast = Some(Toast::new(Notice {
+            self.notices.push(Notice {
                 kind: NoticeKind::Error,
                 text,
-            }));
+            });
         }
     }
 
@@ -1118,11 +1118,8 @@ impl App {
         if self.settings.as_ref().is_some_and(|s| !s.embedded()) && no_dialog && block_input(ctx) {
             views::settings::focus(ctx);
         }
-        if self.focused == self.windows[index].id
-            && let Some(current) = &self.toast
-            && !toast::show(ctx, current)
-        {
-            self.toast = None;
+        if self.focused == self.windows[index].id {
+            self.notices.show(ctx);
         }
     }
 
@@ -1226,8 +1223,8 @@ impl eframe::App for App {
         self.offer_conflict();
         self.apply_settings(ctx);
         self.show_server_tests();
-        if self.toast.is_none() {
-            self.toast = self.explorer.take_notice().map(Toast::new);
+        if let Some(notice) = self.explorer.take_notice() {
+            self.notices.push(notice);
         }
     }
 

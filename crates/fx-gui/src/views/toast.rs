@@ -1,58 +1,35 @@
-//! Transient notice shown bottom-right above the status bar.
+//! Notices as the design system's toasts, shown bottom-right above the status bar.
 
-use crate::theme;
-use eframe::egui::{Align2, Area, Context, Frame, Id, Margin, Order, RichText, Sense, vec2};
-use fx_app::{Notice, NoticeKind};
-use std::time::{Duration, Instant};
+use eframe::egui::Context;
+use egui_theme::toast::{Level, Toast, Toasts};
+use fx_app::{Notice, NoticeKind, t};
 
-const LIFETIME: Duration = Duration::from_secs(4);
-/// Clears the status bar.
-const BOTTOM_OFFSET: f32 = 40.0;
+/// Height of the status bar, which the toasts stay clear of.
+const STATUS_BAR: f32 = 40.0;
 
-pub struct Toast {
-    notice: Notice,
-    shown_at: Instant,
+/// The toasts of the app. A notice starts its time when it is first shown.
+#[derive(Default)]
+pub struct Notices {
+    pending: Vec<Notice>,
+    toasts: Toasts<()>,
 }
 
-impl Toast {
-    pub fn new(notice: Notice) -> Self {
-        Self {
-            notice,
-            shown_at: Instant::now(),
+impl Notices {
+    pub fn push(&mut self, notice: Notice) {
+        self.pending.push(notice);
+    }
+
+    pub fn show(&mut self, ctx: &Context) {
+        let now = ctx.input(|i| i.time);
+        for notice in self.pending.drain(..) {
+            let level = match notice.kind {
+                NoticeKind::Info => Level::Info,
+                NoticeKind::Error => Level::Error,
+            };
+            self.toasts.push(Toast::new(level, notice.text), now);
+        }
+        if !self.toasts.is_empty() {
+            self.toasts.show(ctx, STATUS_BAR, t("transfer.dismiss"));
         }
     }
-}
-
-/// Draws the toast. Returns false once it expired or was clicked.
-pub fn show(ctx: &Context, toast: &Toast) -> bool {
-    let remaining = LIFETIME.saturating_sub(toast.shown_at.elapsed());
-    if remaining.is_zero() {
-        return false;
-    }
-    ctx.request_repaint_after(remaining);
-    let color = match toast.notice.kind {
-        NoticeKind::Info => theme::accent(),
-        NoticeKind::Error => theme::error(),
-    };
-    let fill = match toast.notice.kind {
-        NoticeKind::Info => theme::panel_hi(),
-        NoticeKind::Error => theme::error().gamma_multiply(0.25),
-    };
-    let area = Area::new(Id::unique("toast"))
-        .order(Order::Tooltip)
-        .anchor(Align2::RIGHT_BOTTOM, vec2(-12.0, -BOTTOM_OFFSET))
-        .show(ctx, |ui| {
-            Frame::new()
-                .fill(fill)
-                .stroke(egui::Stroke::new(1.0, color))
-                .corner_radius(4)
-                .inner_margin(Margin::symmetric(12, 8))
-                .show(ui, |ui| {
-                    ui.set_max_width(420.0);
-                    ui.label(RichText::new(&toast.notice.text).color(theme::text()));
-                })
-                .response
-                .interact(Sense::click())
-        });
-    !area.inner.clicked()
 }
