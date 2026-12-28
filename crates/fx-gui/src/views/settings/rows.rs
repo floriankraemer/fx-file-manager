@@ -3,8 +3,8 @@
 use super::Category;
 use crate::theme;
 use crate::views::controls;
-use eframe::egui::{self, Align, Id, Layout, Rect, TextEdit, Ui, style::WidgetVisuals, vec2};
-use egui_theme::icons::{self, Icon};
+use eframe::egui::{self, Align, Id, Layout, TextEdit, Ui, vec2};
+use egui_theme::icons::Icon;
 use egui_theme::settings::rows::{Row, choice_row, line, slider_row, toggle_row, warning};
 use egui_theme::settings::{ThemeChoice, theme_tiles};
 use egui_theme::theme::{CONTROL_HEIGHT, GAP};
@@ -27,7 +27,7 @@ const MAX_RESULT_CAP: usize = 100_000_000;
 const ICON_SIZE_STEP: u32 = 16;
 const NUMBER_WIDTH: f32 = 96.0;
 /// The start folder field with the button beside it.
-const FOLDER_WIDTH: f32 = 360.0;
+const FOLDER_WIDTH: f32 = 420.0;
 
 /// Mutable state the rows edit.
 pub(super) struct Form<'a> {
@@ -754,8 +754,7 @@ fn open_themes_dir() {
 fn font_combo(ui: &mut Ui, name: Id, family: &mut Option<String>) {
     let filter_id = ui.scope_id().with("font-filter");
     let width = ui.spacing().combo_width.min(ui.available_width());
-    egui::ComboBox::from_id_salt("font-family")
-        .icon(chevron)
+    controls::combo("font-family")
         .width(width)
         .truncate()
         .selected_text(family.as_deref().unwrap_or(t("settings.font_default")))
@@ -763,14 +762,6 @@ fn font_combo(ui: &mut Ui, name: Id, family: &mut Option<String>) {
         .show_ui(ui, |ui| font_list(ui, family, filter_id))
         .response
         .labelled_by(name);
-}
-
-fn chevron(ui: &Ui, rect: Rect, visuals: &WidgetVisuals, _open: bool) {
-    let side = rect.width().max(rect.height());
-    let at = Rect::from_center_size(rect.center(), vec2(side, side));
-    icons::image(ui.ctx(), Icon::CHEVRON_DOWN, side)
-        .tint(visuals.fg_stroke.color)
-        .paint_at(ui, at);
 }
 
 /// The font combo's popup: a filter field and the matching system fonts.

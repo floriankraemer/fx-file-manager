@@ -1,7 +1,7 @@
 //! Drawing the rows of a tab.
 
 use super::sharing;
-use super::widgets::{CHOICE_WIDTH, LABEL_WIDTH, buttons_row, choice, label_cell};
+use super::widgets::{CHOICE_WIDTH, LABEL_WIDTH, buttons_row, choice, control_label, label_cell};
 use crate::theme;
 use crate::views::controls::{self, Tone};
 use crate::views::icons::{self, Icon};
@@ -114,7 +114,7 @@ fn row(ui: &mut Ui, item: &Item, properties: &mut Properties) -> Option<String> 
 
 fn heading(ui: &mut Ui, text: &str) {
     ui.add_space(8.0);
-    ui.label(RichText::new(text).small().strong().color(theme::dim()));
+    ui.label(RichText::new(text).strong());
     ui.separator();
 }
 
@@ -204,7 +204,7 @@ fn failure_row(ui: &mut Ui, path: &str, error: &str) -> Option<String> {
 fn name_field(ui: &mut Ui, label: &str, properties: &mut Properties) {
     let mut submitted = false;
     ui.horizontal(|ui| {
-        let label = label_cell(ui, label);
+        let label = control_label(ui, label);
         let field = TextEdit::singleline(properties.name_draft()).desired_width(f32::INFINITY);
         let response = ui.add(controls::field(field)).labelled_by(label.id);
         submitted = entered(ui, &response);
@@ -330,7 +330,7 @@ fn octal(
 ) -> Option<String> {
     let mut text = value.to_owned();
     let changed = ui.horizontal(|ui| {
-        let label = label_cell(ui, label);
+        let label = control_label(ui, label);
         let field = TextEdit::singleline(&mut text)
             .desired_width(OCTAL_WIDTH)
             .hint_text(t("props.mixed"));

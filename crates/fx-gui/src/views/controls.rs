@@ -2,9 +2,10 @@
 
 use super::icons::Icon;
 use crate::theme;
+use eframe::egui::style::WidgetVisuals;
 use eframe::egui::{
-    Align2, Frame, Label, ProgressBar, Response, RichText, Sense, Stroke, TextEdit, TextStyle, Ui,
-    vec2,
+    Align2, ComboBox, Frame, Label, ProgressBar, Rect, Response, RichText, Sense, Stroke, TextEdit,
+    TextStyle, Ui, vec2,
 };
 use egui_theme::theme::{BOX_RADIUS, CONTROL_HEIGHT, GAP};
 use egui_theme::widgets::{self, Button, Kind, Segment, segmented, toggle};
@@ -12,7 +13,7 @@ use egui_theme::widgets::{self, Button, Kind, Segment, segmented, toggle};
 const NOTICE_ICON: f32 = 16.0;
 const BUSY_SIZE: f32 = 16.0;
 const SWITCH_WIDTH: f32 = 36.0;
-const PROGRESS_HEIGHT: f32 = 8.0;
+pub const PROGRESS_HEIGHT: f32 = 8.0;
 /// Padding of a segment, the space between two and the track's inset, as the segmented control has them.
 const SEGMENT_PADDING: f32 = 16.0;
 const SEGMENT_SPACING: f32 = 2.0;
@@ -108,6 +109,19 @@ pub fn progress(ui: &mut Ui, fraction: f32) {
         .corner_radius(PROGRESS_HEIGHT / 2.0)
         .fill(theme::accent());
     ui.add(bar);
+}
+
+/// A drop-down list with the chevron of the icon set instead of egui's triangle.
+pub fn combo(id: &str) -> ComboBox<'static> {
+    ComboBox::from_id_salt(id).icon(chevron)
+}
+
+fn chevron(ui: &Ui, rect: Rect, visuals: &WidgetVisuals, _open: bool) {
+    let side = rect.width().max(rect.height());
+    let area = Rect::from_center_size(rect.center(), vec2(side, side));
+    egui_theme::icons::image(ui.ctx(), Icon::CHEVRON_DOWN, side)
+        .tint(visuals.fg_stroke.color)
+        .paint_at(ui, area);
 }
 
 /// The turning circle for work of unknown length.

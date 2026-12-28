@@ -10,6 +10,7 @@ use eframe::egui::{
 use egui_theme::widgets::Button;
 use fx_app::t;
 
+const ROW_HEIGHT: f32 = 16.0;
 const NAME: &str = "fx";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const AUTHORS: &str = env!("CARGO_PKG_AUTHORS");
@@ -56,7 +57,11 @@ fn content(ui: &mut Ui) -> bool {
     ui.heading(NAME);
     ui.label(RichText::new(t("about.tagline")).color(theme::dim()));
     ui.add_space(8.0);
-    Grid::new("about-rows").num_columns(2).show(ui, |ui| {
+    // Rows of text: a control's height would push the buttons out of the fixed window.
+    let rows = Grid::new("about-rows")
+        .num_columns(2)
+        .min_row_height(ROW_HEIGHT);
+    rows.show(ui, |ui| {
         for (label, value) in [
             (t("about.version"), VERSION),
             (t("about.build_hash"), HASH),

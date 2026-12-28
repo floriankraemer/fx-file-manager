@@ -5,7 +5,7 @@ use crate::views::controls;
 use crate::views::modal::entered;
 use crate::views::tabs::editor::swatch;
 use eframe::egui::{
-    self, Align, ComboBox, Context, Id, Label, Layout, Response, RichText, TextEdit, Ui, vec2,
+    self, Align, Context, Id, Label, Layout, Response, RichText, TextEdit, Ui, vec2,
 };
 use fx_app::{FormDraft, GroupColor, ServerIcon, t};
 
@@ -170,7 +170,7 @@ fn icon_label(icon: Option<ServerIcon>) -> &'static str {
 
 pub fn icon_row(ui: &mut Ui, icon: &mut Option<ServerIcon>) {
     row(ui, t("connect.icon_label"), |ui| {
-        ComboBox::from_id_salt("connect-icon")
+        crate::views::controls::combo("connect-icon")
             .selected_text(icon_label(*icon))
             .show_ui(ui, |ui| {
                 ui.selectable_value(icon, None, icon_label(None));

@@ -3,7 +3,7 @@
 use super::widgets::{dim, icon_button};
 use crate::views::controls;
 use crate::views::icons::Icon;
-use eframe::egui::{Align, ComboBox, Key, Layout, TextEdit, Ui};
+use eframe::egui::{Align, Key, Layout, TextEdit, Ui};
 use egui_theme::widgets::Button;
 use fx_app::bulk_rename::Session;
 use fx_app::{Explorer, Preset, t, tn, tr};
@@ -78,7 +78,7 @@ fn preset_controls(ui: &mut Ui, session: &Session, explorer: &Explorer) -> Optio
 
 fn preset_combo(ui: &mut Ui, current: Option<&str>, explorer: &Explorer) -> Option<Choice> {
     let mut picked = None;
-    ComboBox::from_id_salt("bulk-rename-preset")
+    crate::views::controls::combo("bulk-rename-preset")
         .selected_text(current.unwrap_or(t("bulk_rename.ui.preset_none")))
         .show_ui(ui, |ui| {
             if ui

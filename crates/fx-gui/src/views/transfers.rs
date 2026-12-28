@@ -12,6 +12,7 @@ use std::time::Duration;
 
 /// Room for the percentage beside a progress bar.
 const PERCENT_WIDTH: f32 = 48.0;
+const PERCENT_HEIGHT: f32 = 16.0;
 /// Error rows shown before the list scrolls.
 const REPORT_HEIGHT: f32 = 140.0;
 
@@ -106,6 +107,8 @@ fn row(ui: &mut Ui, explorer: &mut Explorer, st: &mut State, info: &TransferInfo
             buttons(ui, explorer, st, info)
         });
     });
+    // The lines under the buttons are text, not controls.
+    ui.spacing_mut().interact_size.y = PERCENT_HEIGHT;
     if let Some(s) = &info.snapshot {
         let done = fraction(
             (s.bytes_done, s.bytes_total),
@@ -151,7 +154,8 @@ fn progress_row(ui: &mut Ui, done: f32) {
     );
     ui.horizontal(|ui| {
         let width = ui.available_width() - PERCENT_WIDTH;
-        ui.allocate_ui(vec2(width, 0.0), |ui| controls::progress(ui, done));
+        let size = vec2(width, controls::PROGRESS_HEIGHT);
+        ui.allocate_ui(size, |ui| controls::progress(ui, done));
         ui.label(text);
     });
 }

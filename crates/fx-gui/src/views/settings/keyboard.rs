@@ -117,7 +117,8 @@ impl Keys {
 
     /// What stays above the rows: where shortcuts are stored, and the way back to all defaults.
     pub(super) fn header(&mut self, ui: &mut Ui, draft: &mut Settings) {
-        ui.set_max_width(egui_theme::settings::PAGE_WIDTH);
+        // Never wider than the window, or the rows below are pushed out of it.
+        ui.set_max_width(ui.available_width().min(egui_theme::settings::PAGE_WIDTH));
         ui.horizontal(|ui| {
             ui.label(RichText::new(t("settings.keyboard_note")).small().weak());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

@@ -1,7 +1,7 @@
 //! The S3 form: a provider preset decides which address fields appear.
 
 use super::widgets::{TextField, check_row, hint, row, secret_hint, text_row};
-use eframe::egui::{ComboBox, Ui};
+use eframe::egui::Ui;
 use fx_app::{FormDraft, S3Preset, s3_fields, t};
 
 const PRESETS: [S3Preset; 5] = [
@@ -51,7 +51,7 @@ pub fn fields(ui: &mut Ui, draft: &mut FormDraft) {
 
 fn provider(ui: &mut Ui, draft: &mut FormDraft) {
     row(ui, t("connect.s3.provider"), |ui| {
-        ComboBox::from_id_salt("connect-s3-provider")
+        crate::views::controls::combo("connect-s3-provider")
             .selected_text(preset_label(draft.s3_preset))
             .show_ui(ui, |ui| {
                 for preset in PRESETS {

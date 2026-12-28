@@ -9,6 +9,8 @@ use fx_core::EntryKind;
 const BUSY_SIZE: f32 = 16.0;
 
 pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
+    // A line of text, not a row of controls: the bar is as high as its content plus padding.
+    ui.spacing_mut().interact_size.y = BUSY_SIZE;
     if let Some(search) = explorer.search() {
         return search::status(ui, search, actions);
     }

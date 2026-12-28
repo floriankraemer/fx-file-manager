@@ -3,7 +3,7 @@
 use super::token::template_field;
 use super::widgets::dim;
 use crate::views::controls::{self, choice};
-use eframe::egui::{DragValue, Id, TextEdit, Ui};
+use eframe::egui::{DragValue, Grid, Id, TextEdit, Ui};
 use fx_app::bulk_rename::{CaseMode, ExtCase, InsertAt, NumberMode, Rule};
 use fx_app::t;
 
@@ -85,19 +85,36 @@ fn number(ui: &mut Ui, rule: &mut Rule) -> bool {
         ),
     ];
     let mut changed = choice(ui, mode, &options);
-    ui.horizontal_wrapped(|ui| {
-        ui.label(dim(t("bulk_rename.ui.start_at")));
-        changed |= ui.add(DragValue::new(start)).changed();
-        ui.label(dim(t("bulk_rename.ui.step")));
-        changed |= ui.add(DragValue::new(step)).changed();
-        ui.label(dim(t("bulk_rename.ui.digits")));
-        changed |= ui
-            .add(DragValue::new(digits).range(0..=MAX_DIGITS))
-            .changed();
-        ui.label(dim(t("bulk_rename.ui.separator")));
-        let field = TextEdit::singleline(separator).desired_width(SEPARATOR_WIDTH);
-        changed |= ui.add(controls::field(field)).changed();
-    });
+    changed |= counters(ui, start, step, digits, separator);
+    changed
+}
+
+/// A grid, so that every name stays beside its field whatever the language.
+fn counters(
+    ui: &mut Ui,
+    start: &mut u64,
+    step: &mut u64,
+    digits: &mut u8,
+    separator: &mut String,
+) -> bool {
+    let mut changed = false;
+    Grid::new("bulk-rename-counters")
+        .num_columns(4)
+        .show(ui, |ui| {
+            ui.label(dim(t("bulk_rename.ui.start_at")));
+            changed |= ui.add(DragValue::new(start)).changed();
+            ui.label(dim(t("bulk_rename.ui.step")));
+            changed |= ui.add(DragValue::new(step)).changed();
+            ui.end_row();
+            ui.label(dim(t("bulk_rename.ui.digits")));
+            changed |= ui
+                .add(DragValue::new(digits).range(0..=MAX_DIGITS))
+                .changed();
+            ui.label(dim(t("bulk_rename.ui.separator")));
+            let field = TextEdit::singleline(separator).desired_width(SEPARATOR_WIDTH);
+            changed |= ui.add(controls::field(field)).changed();
+            ui.end_row();
+        });
     changed
 }
 

@@ -108,6 +108,11 @@ fn mark(on: bool) -> Icon {
 
 fn entry(ui: &mut Ui, icon: Icon, label: &str, shortcut: &str, enabled: bool) -> Response {
     ui.spacing_mut().item_spacing = Vec2::ZERO;
+    // The design system's entry fills all the width it is offered. While the menu measures itself,
+    // offer the narrowest width, so that only a longer label widens it.
+    if ui.is_sizing_pass() {
+        ui.set_max_width(MIN_WIDTH);
+    }
     ui.set_min_width(MIN_WIDTH);
     let mut entry = MenuItem::new(icon, label);
     if !shortcut.is_empty() {

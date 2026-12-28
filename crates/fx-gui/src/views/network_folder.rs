@@ -118,7 +118,7 @@ fn drive_row(ui: &mut Ui, state: &mut State) {
         || t("dialog.connect.drive_none").to_owned(),
         |letter| format!("{letter}:"),
     );
-    egui::ComboBox::from_id_salt("network-folder-drive")
+    crate::views::controls::combo("network-folder-drive")
         .selected_text(shown)
         .show_ui(ui, |ui| {
             ui.selectable_value(&mut state.drive, None, t("dialog.connect.drive_none"));

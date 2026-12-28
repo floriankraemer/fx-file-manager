@@ -2,7 +2,7 @@
 
 use super::widgets::dim;
 use crate::views::controls::{self, choice};
-use eframe::egui::{ComboBox, Ui};
+use eframe::egui::Ui;
 use fx_app::bulk_rename::{KindFilter, Order, PreviewTab, Session};
 use fx_app::{t, tr};
 
@@ -25,6 +25,9 @@ pub(super) fn bar(ui: &mut Ui, session: &mut Session) {
             &mut scope.restart_per_folder,
             t("bulk_rename.ui.restart_counter"),
         );
+    });
+    // A row of its own, so that the name stays centred beside its list in every language.
+    ui.horizontal(|ui| {
         ui.label(dim(t("bulk_rename.ui.order")));
         order_combo(ui, &mut scope.order);
     });
@@ -41,7 +44,7 @@ fn order_combo(ui: &mut Ui, order: &mut Order) {
         .iter()
         .find(|(o, _)| o == order)
         .map_or("", |(_, label)| *label);
-    ComboBox::from_id_salt("bulk-rename-order")
+    crate::views::controls::combo("bulk-rename-order")
         .selected_text(current)
         .show_ui(ui, |ui| {
             for (option, label) in options {
