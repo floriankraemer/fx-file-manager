@@ -616,6 +616,41 @@ mod tests {
     }
 
     #[test]
+    fn builtin_themes_layer_fx_colors_on_a_design_palette() {
+        for theme in builtins() {
+            let design_id = theme.id.strip_prefix(OWN_PREFIX).unwrap_or(&theme.id);
+            // `design::find` falls back to its default for an id it does not know.
+            assert_eq!(design::find(design_id).id, design_id);
+            let e = theme.extras;
+            let colors = [
+                e.header_text,
+                e.selected,
+                e.age_minutes,
+                e.age_hours,
+                e.age_days,
+                e.age_weeks,
+                e.age_months,
+                e.age_years,
+            ];
+            assert!(!colors.contains(&Color32::BLACK), "{}: {e:?}", theme.id);
+        }
+    }
+
+    #[test]
+    fn a_theme_file_sets_palette_and_fx_colors_over_its_base() {
+        let base = builtin("nord-dark", include_str!("../themes/nord-dark.toml"));
+        let fallback = |_| (base.palette, base.extras);
+        let text =
+            "name = \"M\"\nbase = \"dark\"\nselection_bg = \"#00ff00\"\nage_days = \"#0000ff\"\n";
+        let theme = parse_theme("m", text, fallback).unwrap();
+        assert_eq!(theme.palette.selection_bg, Color32::GREEN);
+        assert_eq!(theme.extras.selected, Color32::GREEN);
+        assert_eq!(theme.extras.age_days, Color32::BLUE);
+        assert_eq!(theme.extras.age_weeks, base.extras.age_weeks);
+        assert_eq!(theme.palette.accent, base.palette.accent);
+    }
+
+    #[test]
     fn group_chips_are_readable_in_both_variants() {
         for color in GroupColor::ALL {
             let ratio = design::contrast(group_color(color), group_ink(color));

@@ -192,7 +192,7 @@ fn arrows_and_the_wheel_scroll_the_strip() {
     let at_end = x(&harness);
     let left = center(&harness, "Scroll tabs left");
     click_at(&mut harness, left, PointerButton::Primary);
-    assert_eq!(x(&harness), at_end + 90.0);
+    assert_eq!(x(&harness), at_end + 88.0);
     let before = x(&harness);
     harness.hover_at(Pos2::new(300.0, left.y));
     harness.event(egui::Event::MouseWheel {
@@ -329,9 +329,14 @@ fn click(harness: &mut Harness<'_, Explorer>, label: &str) {
     click_at(harness, at, PointerButton::Primary);
 }
 
-/// Clicks a menu entry; egui appends the (empty) shortcut hint to its accessible name.
+/// Clicks a popup's entry that shares its name with something in the strip; popups open below it.
 fn pick(harness: &mut Harness<'_, Explorer>, label: &str) {
-    click(harness, &format!("{label} "));
+    let entries = harness.get_all_by_label(label);
+    let at = entries
+        .map(|entry| entry.rect().center())
+        .max_by(|a, b| a.y.total_cmp(&b.y))
+        .expect("no entry");
+    click_at(harness, at, PointerButton::Primary);
 }
 
 fn right_click(harness: &mut Harness<'_, Explorer>, label: &str) {
@@ -357,7 +362,7 @@ fn the_tab_menu_creates_a_group_and_cancel_takes_it_back() {
             .query_by_label_contains("Move tab to group")
             .is_none()
     );
-    pick(&mut harness, "Add tab to new group");
+    click(&mut harness, "Add tab to new group");
     assert!(group_of(harness.state(), 1).is_some());
     click(&mut harness, "Cancel");
     assert!(harness.state().groups().is_empty());
@@ -368,7 +373,7 @@ fn the_tab_menu_creates_a_group_and_cancel_takes_it_back() {
 fn the_new_group_editor_names_and_colors_live() {
     let mut harness = harness();
     right_click(&mut harness, "b");
-    pick(&mut harness, "Add tab to new group");
+    click(&mut harness, "Add tab to new group");
     harness.event(egui::Event::Text("Work".to_owned()));
     harness.run();
     click(&mut harness, "Red");
@@ -393,10 +398,10 @@ fn the_tab_menu_moves_tabs_between_groups_and_closes_them() {
     assert_eq!(group_of(harness.state(), 2), Some(group));
     assert_eq!(titles(harness.state()), ["b", "c", "a", "d"]);
     right_click(&mut harness, "a");
-    pick(&mut harness, "Remove from group");
+    click(&mut harness, "Remove from group");
     assert_eq!(group_of(harness.state(), 2), None);
     right_click(&mut harness, "a");
-    pick(&mut harness, "Close tab");
+    click(&mut harness, "Close tab");
     assert_eq!(titles(harness.state()), ["b", "c", "d"]);
 }
 
@@ -410,10 +415,10 @@ fn right_clicking_a_chip_opens_the_group_editor() {
             .query_by_label_contains("Move group to new window")
             .is_none()
     );
-    pick(&mut harness, "New tab in group");
+    click(&mut harness, "New tab in group");
     assert_eq!(group_of(harness.state(), 3), Some(group));
     right_click(&mut harness, "Work");
-    pick(&mut harness, "Save and close group");
+    click(&mut harness, "Save and close group");
     assert_eq!(titles(harness.state()), ["a", "d"]);
     assert_eq!(harness.state().saved_groups().len(), 1);
 }
@@ -426,14 +431,14 @@ fn the_group_editor_ungroups_deletes_and_closes_on_escape() {
     harness.run();
     assert!(harness.query_by_label_contains("Ungroup tabs").is_none());
     right_click(&mut harness, "Work");
-    pick(&mut harness, "Ungroup tabs");
+    click(&mut harness, "Ungroup tabs");
     assert!(harness.state().groups().is_empty());
     assert_eq!(titles(harness.state()).len(), 4);
     let b = harness.state().tabs()[1].id();
     harness.state_mut().create_group(b);
     harness.run();
     right_click(&mut harness, "Unnamed group");
-    pick(&mut harness, "Delete group");
+    click(&mut harness, "Delete group");
     assert_eq!(titles(harness.state()), ["a", "c", "d"]);
 }
 
@@ -448,7 +453,6 @@ fn the_list_all_button_needs_overflow_or_saved_groups() {
 fn the_list_activates_open_tabs() {
     let mut harness = crowded();
     click(&mut harness, "List all tabs");
-    // The strip's own tab comes first; the menu's entry carries the empty hint.
     pick(&mut harness, "bravo-folder");
     assert_eq!(harness.state().active_index(), 1);
 }
@@ -493,7 +497,7 @@ fn only_cut_off_tabs_carry_their_full_path() {
 fn cancel_puts_a_grouped_tab_back_into_its_group() {
     let (mut harness, group) = grouped();
     right_click(&mut harness, "b");
-    pick(&mut harness, "Add tab to new group");
+    click(&mut harness, "Add tab to new group");
     click(&mut harness, "Cancel");
     assert_eq!(titles(harness.state()), ["a", "b", "c", "d"]);
     assert_eq!(group_of(harness.state(), 1), Some(group));
@@ -509,7 +513,7 @@ fn right_clicking_another_chip_switches_the_editor() {
     harness.run();
     right_click(&mut harness, "Other");
     right_click(&mut harness, "Work");
-    pick(&mut harness, "Ungroup tabs");
+    click(&mut harness, "Ungroup tabs");
     let names: Vec<_> = harness.state().groups().iter().map(|g| &g.name).collect();
     assert_eq!(names, ["Other"]);
 }

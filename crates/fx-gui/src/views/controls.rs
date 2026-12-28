@@ -49,8 +49,11 @@ pub fn switch(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
     let layout = eframe::egui::Layout::left_to_right(eframe::egui::Align::Center);
     ui.allocate_ui_with_layout(size, layout, |ui| {
         let mut response = toggle(ui, on, name);
-        let label = Label::new(name).selectable(false).sense(Sense::click());
-        if ui.add(label).clicked() {
+        // Painted, not a `Label`: the toggle already carries the name, and a screen reader
+        // should not meet it twice.
+        let (rect, label) = ui.allocate_exact_size(text.size(), Sense::CLICK);
+        ui.painter().galley(rect.min, text, theme::text());
+        if label.clicked() {
             *on = !*on;
             response.mark_changed();
         }
@@ -158,4 +161,29 @@ pub fn notice(ui: &mut Ui, tone: Tone, text: &str) {
                 ui.add(Label::new(RichText::new(text).color(colors.text)).wrap());
             });
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::accesskit::Role;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    #[test]
+    fn a_switch_is_named_once_and_its_painted_name_flips_it() {
+        let mut harness = Harness::new_ui_state(
+            |ui, on: &mut bool| {
+                switch(ui, on, "Recursive");
+            },
+            false,
+        );
+        let toggle = harness.get_by_role_and_label(Role::Switch, "Recursive");
+        let beside = toggle.rect().right_center() + vec2(GAP + 4.0, 0.0);
+        harness.drag_at(beside);
+        harness.drop_at(beside);
+        harness.run();
+        assert!(*harness.state());
+        assert_eq!(harness.query_all_by_label("Recursive").count(), 1);
+    }
 }

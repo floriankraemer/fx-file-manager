@@ -379,7 +379,7 @@ fn ten_long_rows_fit_the_width_of_a_narrow_window() {
     let row = f.harness.get_by_label(&f.label(names[9])).rect();
     assert!(row.left() >= 0.0 && row.right() <= 420.0, "{row:?}");
     assert!(row.bottom() <= 500.0, "{row:?}");
-    assert_eq!(row.height(), 26.0);
+    assert_eq!(row.height(), egui_theme::theme::CONTROL_HEIGHT);
 }
 
 #[test]

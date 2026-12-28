@@ -85,6 +85,9 @@ pub fn submenu(ui: &mut Ui, icon: Icon, label: &str, content: impl FnOnce(&mut U
 /// A small dimmed caption over a block of entries.
 pub fn heading(ui: &mut Ui, text: &str) {
     ui.horizontal(|ui| {
+        // egui gives a row no height while a popup measures itself; without this the popup comes
+        // out too short and scrolls its last entries out of reach.
+        ui.set_min_height(ui.spacing().interact_size.y);
         ui.add_space(PADDING);
         let color = design::colors(ui.ctx()).dim;
         let text = RichText::new(text).small().color(color);
@@ -118,5 +121,34 @@ fn entry(ui: &mut Ui, icon: Icon, label: &str, shortcut: &str, enabled: bool) ->
     if !shortcut.is_empty() {
         entry = entry.shortcut(shortcut);
     }
-    ui.add_enabled(enabled, entry)
+    let response = ui.add_enabled(enabled, entry);
+    announce_hint(ui, &response, label, shortcut);
+    response
+}
+
+/// The design system's entry names only its label; the hint beside it is information too.
+fn announce_hint(ui: &Ui, response: &Response, label: &str, shortcut: &str) {
+    if shortcut.is_empty() {
+        return;
+    }
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_label(format!("{label} {shortcut}"));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    #[test]
+    fn an_entry_announces_its_shortcut_and_only_then_more_than_its_label() {
+        let harness = Harness::new_ui(|ui| {
+            item(ui, Icon::APPLY, "Copy", "Ctrl+C", true);
+            item(ui, Icon::APPLY, "Paste", "", true);
+        });
+        assert!(harness.query_by_label("Copy Ctrl+C").is_some());
+        assert!(harness.query_by_label("Paste").is_some());
+    }
 }
