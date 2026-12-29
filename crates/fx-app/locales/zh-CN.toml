@@ -112,6 +112,8 @@ failed = "无法显示预览：{error}"
 footer = "{encoding}"
 footer_truncated = "{encoding} · 已截断"
 image_caption = "{width} × {height} · {size}"
+rendered = "渲染"
+source = "源代码"
 
 [status]
 summary = "{items} · {counts} · {size} · 存储：{storage} · 列出用时 {time}"

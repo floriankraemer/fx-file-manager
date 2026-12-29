@@ -112,6 +112,8 @@ failed = "Aperçu impossible : {error}"
 footer = "{encoding}"
 footer_truncated = "{encoding} · tronqué"
 image_caption = "{width} × {height} · {size}"
+rendered = "Rendu"
+source = "Source"
 
 [status]
 summary = "{items} · {counts} · {size} · stockage : {storage} · listé en {time}"

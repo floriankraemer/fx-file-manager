@@ -112,6 +112,8 @@ failed = "No se puede mostrar la vista previa: {error}"
 footer = "{encoding}"
 footer_truncated = "{encoding} · truncado"
 image_caption = "{width} × {height} · {size}"
+rendered = "Renderizado"
+source = "Código fuente"
 
 [status]
 summary = "{items} · {counts} · {size} · almacenamiento: {storage} · listado en {time}"

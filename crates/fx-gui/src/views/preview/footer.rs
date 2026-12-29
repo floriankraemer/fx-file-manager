@@ -9,11 +9,15 @@ pub(super) fn show(ui: &mut Ui, truncated: bool, encoding: &str) {
     } else {
         "preview.footer"
     };
-    let footer = tr(key, &[("encoding", encoding)]);
+    line(ui, &tr(key, &[("encoding", encoding)]));
+}
+
+/// A dimmed line pinned to the bottom of the pane.
+pub(super) fn line(ui: &mut Ui, text: &str) {
     egui::Panel::bottom("preview_footer")
         .frame(egui::Frame::new())
         .show(ui, |ui| {
             ui.add_space(4.0);
-            ui.colored_label(theme::dim(), footer);
+            ui.colored_label(theme::dim(), text);
         });
 }

@@ -1,5 +1,8 @@
+use super::footer;
 use crate::theme;
-use eframe::egui::{self, ColorImage, Context, TextureHandle, TextureOptions, Ui, vec2};
+use eframe::egui::{
+    self, ColorImage, Context, ScrollArea, TextureHandle, TextureOptions, Ui, vec2,
+};
 use fx_app::preview::Preview;
 use fx_app::{format_size, tr};
 use std::sync::Arc;
@@ -13,7 +16,7 @@ struct Shown {
     texture: TextureHandle,
 }
 
-/// Draws a decoded image or an OS-rendered still; other previews have no picture.
+/// Draws a decoded image, a rendered page or an OS-rendered still; other previews have no picture.
 pub(super) fn show(ui: &mut Ui, preview: &Arc<Preview>) {
     match &**preview {
         Preview::Image {
@@ -44,6 +47,16 @@ pub(super) fn show(ui: &mut Ui, preview: &Arc<Preview>) {
             let texture = texture_for(ui.ctx(), preview, [*width, *height], rgba);
             image_view(ui, &texture, [*width, *height], &format_size(*size));
         }
+        Preview::Page {
+            width,
+            height,
+            rgba,
+            size,
+        } => {
+            let texture = texture_for(ui.ctx(), preview, [*width, *height], rgba);
+            footer::line(ui, &format_size(*size));
+            page_view(ui, preview, &texture, [*width, *height]);
+        }
         _ => {}
     }
 }
@@ -60,6 +73,18 @@ fn image_view(ui: &mut Ui, texture: &TextureHandle, source: [u32; 2], caption: &
         ui.add(egui::Image::new((texture.id(), size)));
         ui.add_space(4.0);
         ui.colored_label(theme::dim(), caption);
+    });
+}
+
+/// A page fills the width of the pane and scrolls; each preview starts at its top.
+fn page_view(ui: &mut Ui, preview: &Arc<Preview>, texture: &TextureHandle, source: [u32; 2]) {
+    let source = vec2(source[0] as f32, source[1] as f32);
+    let scroll = ScrollArea::vertical()
+        .id_salt(Arc::as_ptr(preview).addr())
+        .auto_shrink(false);
+    scroll.show(ui, |ui| {
+        let size = source * (ui.available_width() / source.x).min(1.0);
+        ui.vertical_centered(|ui| ui.add(egui::Image::new((texture.id(), size))));
     });
 }
 

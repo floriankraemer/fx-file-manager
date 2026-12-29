@@ -1,7 +1,7 @@
 //! The preview pane's state machine: debounce, one cancellable worker per request, result cache.
 
 use super::cache::{CacheKey, PreviewCache};
-use super::{Preview, PreviewContent, load_preview};
+use super::{Preview, PreviewContent, PreviewMode, has_rendered_form, load_preview};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -22,6 +22,9 @@ pub struct Previewer {
     generation: Arc<AtomicU64>,
     path: Option<PathBuf>,
     content: PreviewContent,
+    mode: PreviewMode,
+    /// A change of mode is loading; the switch that caused it has to stay.
+    switching: bool,
     deadline: Option<Instant>,
     cache: Arc<Mutex<PreviewCache>>,
     wake: Arc<dyn Fn() + Send + Sync>,
@@ -36,6 +39,8 @@ impl Previewer {
             generation: Arc::new(AtomicU64::new(0)),
             path: None,
             content: PreviewContent::Empty,
+            mode: PreviewMode::default(),
+            switching: false,
             deadline: None,
             cache: Arc::default(),
             wake,
@@ -50,6 +55,40 @@ impl Previewer {
         &self.content
     }
 
+    pub fn mode(&self) -> PreviewMode {
+        self.mode
+    }
+
+    /// Reloads the current file at once. A network file not yet confirmed stays unconfirmed.
+    pub fn set_mode(&mut self, mode: PreviewMode) {
+        if mode == self.mode {
+            return;
+        }
+        self.mode = mode;
+        if matches!(
+            self.content,
+            PreviewContent::Empty | PreviewContent::NeedsConfirm
+        ) {
+            return;
+        }
+        self.generation.fetch_add(1, Ordering::Relaxed);
+        self.deadline = None;
+        self.switching = true;
+        self.content = PreviewContent::Loading;
+        self.spawn();
+    }
+
+    /// Whether the current file can be switched between its rendered form and its source.
+    pub fn has_modes(&self) -> bool {
+        let rendered = matches!(
+            &self.content,
+            PreviewContent::Ready(p) if matches!(**p, Preview::Markdown { .. } | Preview::Page { .. })
+        );
+        let source =
+            self.mode == PreviewMode::Source && self.path.as_deref().is_some_and(has_rendered_form);
+        self.switching || rendered || source
+    }
+
     /// When the pending debounce ends; the UI should poll again then.
     pub fn next_deadline(&self) -> Option<Instant> {
         self.deadline
@@ -62,6 +101,7 @@ impl Previewer {
         }
         self.generation.fetch_add(1, Ordering::Relaxed);
         self.deadline = None;
+        self.switching = false;
         self.content = match (&path, networked) {
             (None, _) => PreviewContent::Empty,
             (Some(_), true) => PreviewContent::NeedsConfirm,
@@ -94,6 +134,7 @@ impl Previewer {
                 continue;
             }
             self.content = PreviewContent::Ready(done.preview);
+            self.switching = false;
             changed = true;
         }
         changed
@@ -106,6 +147,7 @@ impl Previewer {
         let generation = self.generation.load(Ordering::Relaxed);
         let job = Job {
             path,
+            mode: self.mode,
             generation,
             current: Arc::clone(&self.generation),
             cache: Arc::clone(&self.cache),
@@ -118,6 +160,7 @@ impl Previewer {
 
 struct Job {
     path: PathBuf,
+    mode: PreviewMode,
     generation: u64,
     current: Arc<AtomicU64>,
     cache: Arc<Mutex<PreviewCache>>,
@@ -141,11 +184,12 @@ impl Job {
 
     /// Serves the cache when the file is unchanged, loads otherwise. `None` when cancelled.
     fn build(&self) -> Option<Arc<Preview>> {
-        let key = cache_key(&self.path);
+        let key = cache_key(&self.path, self.mode);
         if let Some(hit) = key.as_ref().and_then(|k| self.lock().get(k)) {
             return Some(hit);
         }
-        let preview = Arc::new(load_preview(&self.path, &self.current, self.generation)?);
+        let preview = load_preview(&self.path, self.mode, &self.current, self.generation)?;
+        let preview = Arc::new(preview);
         // Failures are often transient (permissions, a file still being written), so they are retried.
         if let (Some(key), false) = (key, matches!(*preview, Preview::Failed(_))) {
             self.lock().insert(key, Arc::clone(&preview));
@@ -158,10 +202,11 @@ impl Job {
     }
 }
 
-fn cache_key(path: &Path) -> Option<CacheKey> {
+fn cache_key(path: &Path, mode: PreviewMode) -> Option<CacheKey> {
     let meta = std::fs::metadata(path).ok()?;
     Some(CacheKey {
         path: path.to_path_buf(),
+        mode,
         modified: meta.modified().ok(),
         size: meta.len(),
     })

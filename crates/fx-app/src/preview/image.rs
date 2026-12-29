@@ -1,6 +1,6 @@
 //! Raster and SVG decoding for the preview pane.
 
-use super::loader::{Cancel, Outcome, PreviewLoader, Source};
+use super::loader::{Cancel, Outcome, PreviewLoader, Source, has_extension};
 use super::{PREVIEW_IMAGE_MAX_FILE, PREVIEW_MAX_DIM, Preview};
 use fx_thumbs::{DecodedImage, ThumbError};
 use std::path::Path;
@@ -12,7 +12,7 @@ pub(super) struct ImageLoader;
 
 impl PreviewLoader for ImageLoader {
     fn load(&self, source: &Source, cancel: &Cancel) -> Outcome {
-        let svg = is_svg(source.path);
+        let svg = has_extension(source.path, &["svg"]);
         if !svg && !fx_thumbs::can_decode(source.path) {
             return Outcome::Pass;
         }
@@ -35,12 +35,6 @@ impl PreviewLoader for ImageLoader {
         }
         Outcome::Done(image_or_error(decoded, size))
     }
-}
-
-fn is_svg(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
 }
 
 fn image_or_error(decoded: Result<DecodedImage, ThumbError>, size: u64) -> Preview {

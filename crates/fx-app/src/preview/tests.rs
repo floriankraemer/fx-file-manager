@@ -6,7 +6,7 @@ use std::path::PathBuf;
 const GEN: u64 = 1;
 
 fn load(path: &Path) -> Preview {
-    load_preview(path, &AtomicU64::new(GEN), GEN).expect("not cancelled")
+    load_preview(path, PreviewMode::Rendered, &AtomicU64::new(GEN), GEN).expect("not cancelled")
 }
 
 fn write(dir: &tempfile::TempDir, name: &str, bytes: &[u8]) -> PathBuf {
@@ -120,7 +120,7 @@ fn cancelled_generation_yields_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let cancel = AtomicU64::new(GEN + 1);
     for path in [write(&dir, "a.txt", b"x"), png(&dir, "a.png", 4, 4)] {
-        assert!(load_preview(&path, &cancel, GEN).is_none());
+        assert!(load_preview(&path, PreviewMode::Rendered, &cancel, GEN).is_none());
     }
 }
 

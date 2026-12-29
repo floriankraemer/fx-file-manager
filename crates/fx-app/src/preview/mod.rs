@@ -1,6 +1,7 @@
 //! Asynchronous, cancellable file previews for the preview pane.
 
 mod cache;
+mod html;
 mod image;
 mod loader;
 pub mod markdown;
@@ -67,6 +68,13 @@ pub enum Preview {
     Binary {
         size: u64,
     },
+    /// An HTML file as an installed browser renders it.
+    Page {
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+        size: u64,
+    },
     /// A still the operating system rendered of a file the decoder cannot read: a PDF page, a video frame.
     Poster {
         width: u32,
@@ -95,16 +103,30 @@ pub enum PreviewContent {
     Ready(Arc<Preview>),
 }
 
+/// Whether files that have a rendered form show it or their source.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PreviewMode {
+    #[default]
+    Rendered,
+    Source,
+}
+
 /// Tried in this order; a file that every loader passes on is binary.
 static LOADERS: &[&dyn PreviewLoader] = &[
     &image::ImageLoader,
+    &html::HtmlLoader,
     &markdown::MarkdownLoader,
     &text_loader::TextLoader,
     &system::PosterLoader,
 ];
 
 /// Builds the preview of the file at `path`, blocking. `None` when `cancel` no longer holds `generation`.
-pub fn load_preview(path: &Path, cancel: &AtomicU64, generation: u64) -> Option<Preview> {
+pub fn load_preview(
+    path: &Path,
+    mode: PreviewMode,
+    cancel: &AtomicU64,
+    generation: u64,
+) -> Option<Preview> {
     let meta = match std::fs::metadata(path) {
         Ok(meta) => meta,
         Err(e) => return Some(Preview::Failed(e.to_string())),
@@ -112,11 +134,20 @@ pub fn load_preview(path: &Path, cancel: &AtomicU64, generation: u64) -> Option<
     if !meta.is_file() {
         return Some(Preview::Unsupported { size: meta.len() });
     }
-    run_loaders(&Source { path, meta }, &Cancel::new(cancel, generation))
+    let cancel = Cancel::new(cancel, generation);
+    run_loaders(&Source { path, meta }, mode, &cancel)
 }
 
-fn run_loaders(source: &Source, cancel: &Cancel) -> Option<Preview> {
-    for loader in LOADERS {
+/// Whether the file at `path` has a rendered form besides its source.
+fn has_rendered_form(path: &Path) -> bool {
+    LOADERS.iter().any(|loader| loader.renders(path))
+}
+
+fn run_loaders(source: &Source, mode: PreviewMode, cancel: &Cancel) -> Option<Preview> {
+    let wanted = LOADERS
+        .iter()
+        .filter(|l| mode == PreviewMode::Rendered || !l.renders(source.path));
+    for loader in wanted {
         if cancel.is_cancelled() {
             return None;
         }

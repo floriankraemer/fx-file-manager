@@ -11,7 +11,7 @@ pub(super) struct TextLoader;
 
 impl PreviewLoader for TextLoader {
     fn load(&self, source: &Source, cancel: &Cancel) -> Outcome {
-        match read_decoded(source.path, cancel) {
+        match read_decoded(source.path, PREVIEW_MAX_BYTES, cancel) {
             Ok(head) => Outcome::Done(Preview::Text {
                 text: head.text,
                 truncated: head.truncated,
@@ -31,8 +31,8 @@ pub(super) struct Head {
 }
 
 /// The error is what a loader of text files answers when there is no text to show.
-pub(super) fn read_decoded(path: &Path, cancel: &Cancel) -> Result<Head, Outcome> {
-    let (head, truncated) = match read_head(path, cancel) {
+pub(super) fn read_decoded(path: &Path, limit: usize, cancel: &Cancel) -> Result<Head, Outcome> {
+    let (head, truncated) = match read_head(path, limit, cancel) {
         Ok(Some(read)) => read,
         Ok(None) => return Err(Outcome::Cancelled),
         Err(e) => return Err(Outcome::Done(Preview::Failed(e.to_string()))),
@@ -46,7 +46,7 @@ pub(super) fn read_decoded(path: &Path, cancel: &Cancel) -> Result<Head, Outcome
 }
 
 /// `None` when the bytes are binary.
-pub(super) fn decode_head(head: &[u8], truncated: bool) -> Option<(String, TextEncoding)> {
+fn decode_head(head: &[u8], truncated: bool) -> Option<(String, TextEncoding)> {
     let (encoding, _) = detect_bom(head);
     if encoding == TextEncoding::Utf8 && is_binary(head) {
         return None;
@@ -55,11 +55,11 @@ pub(super) fn decode_head(head: &[u8], truncated: bool) -> Option<(String, TextE
     Some(decode_text(head))
 }
 
-/// Reads up to [`PREVIEW_MAX_BYTES`] in chunks, checking for cancellation between them; `None` when
+/// Reads up to `max` bytes in chunks, checking for cancellation between them; `None` when
 /// cancelled. The flag says the file continues past what was read.
-pub(super) fn read_head(path: &Path, cancel: &Cancel) -> io::Result<Option<(Vec<u8>, bool)>> {
+fn read_head(path: &Path, max: usize, cancel: &Cancel) -> io::Result<Option<(Vec<u8>, bool)>> {
     let mut file = File::open(path)?;
-    let limit = PREVIEW_MAX_BYTES + 1;
+    let limit = max + 1;
     let mut buf = Vec::new();
     while buf.len() < limit {
         if cancel.is_cancelled() {
@@ -73,7 +73,7 @@ pub(super) fn read_head(path: &Path, cancel: &Cancel) -> io::Result<Option<(Vec<
             break;
         }
     }
-    let truncated = buf.len() > PREVIEW_MAX_BYTES;
-    buf.truncate(PREVIEW_MAX_BYTES);
+    let truncated = buf.len() > max;
+    buf.truncate(max);
     Ok(Some((buf, truncated)))
 }

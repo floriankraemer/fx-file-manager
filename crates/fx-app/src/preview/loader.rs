@@ -45,4 +45,16 @@ pub(crate) enum Outcome {
 
 pub(crate) trait PreviewLoader: Sync {
     fn load(&self, source: &Source, cancel: &Cancel) -> Outcome;
+
+    /// Whether this loader shows an interpretation of the text file at `path`, which the user can
+    /// switch off to see the source.
+    fn renders(&self, _path: &Path) -> bool {
+        false
+    }
+}
+
+pub(super) fn has_extension(path: &Path, extensions: &[&str]) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| extensions.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
