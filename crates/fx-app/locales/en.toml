@@ -113,6 +113,8 @@ failed = "Cannot show the preview: {error}"
 footer = "{encoding}"
 footer_truncated = "{encoding} · truncated"
 image_caption = "{width} × {height} · {size}"
+rendered = "Rendered"
+source = "Source"
 
 [status]
 summary = "{items} · {counts} · {size} · storage: {storage} · listed in {time}"

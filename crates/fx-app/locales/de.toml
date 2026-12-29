@@ -112,6 +112,8 @@ failed = "Vorschau nicht möglich: {error}"
 footer = "{encoding}"
 footer_truncated = "{encoding} · gekürzt"
 image_caption = "{width} × {height} · {size}"
+rendered = "Gerendert"
+source = "Quelltext"
 
 [status]
 summary = "{items} · {counts} · {size} · Speicher: {storage} · aufgelistet in {time}"

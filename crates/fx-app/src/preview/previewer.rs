@@ -1,7 +1,7 @@
 //! The preview pane's state machine: debounce, one cancellable worker per request, result cache.
 
 use super::cache::{CacheKey, PreviewCache};
-use super::{Preview, PreviewContent, load_preview};
+use super::{Preview, PreviewContent, PreviewMode, has_rendered_form, load_preview};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -22,6 +22,9 @@ pub struct Previewer {
     generation: Arc<AtomicU64>,
     path: Option<PathBuf>,
     content: PreviewContent,
+    mode: PreviewMode,
+    /// A change of mode is loading; the switch that caused it has to stay.
+    switching: bool,
     deadline: Option<Instant>,
     cache: Arc<Mutex<PreviewCache>>,
     wake: Arc<dyn Fn() + Send + Sync>,
@@ -36,6 +39,8 @@ impl Previewer {
             generation: Arc::new(AtomicU64::new(0)),
             path: None,
             content: PreviewContent::Empty,
+            mode: PreviewMode::default(),
+            switching: false,
             deadline: None,
             cache: Arc::default(),
             wake,
@@ -50,6 +55,40 @@ impl Previewer {
         &self.content
     }
 
+    pub fn mode(&self) -> PreviewMode {
+        self.mode
+    }
+
+    /// Reloads the current file at once. A network file not yet confirmed stays unconfirmed.
+    pub fn set_mode(&mut self, mode: PreviewMode) {
+        if mode == self.mode {
+            return;
+        }
+        self.mode = mode;
+        if matches!(
+            self.content,
+            PreviewContent::Empty | PreviewContent::NeedsConfirm
+        ) {
+            return;
+        }
+        self.generation.fetch_add(1, Ordering::Relaxed);
+        self.deadline = None;
+        self.switching = true;
+        self.content = PreviewContent::Loading;
+        self.spawn();
+    }
+
+    /// Whether the current file can be switched between its rendered form and its source.
+    pub fn has_modes(&self) -> bool {
+        let rendered = matches!(
+            &self.content,
+            PreviewContent::Ready(p) if matches!(**p, Preview::Markdown { .. } | Preview::Page { .. })
+        );
+        let source =
+            self.mode == PreviewMode::Source && self.path.as_deref().is_some_and(has_rendered_form);
+        self.switching || rendered || source
+    }
+
     /// When the pending debounce ends; the UI should poll again then.
     pub fn next_deadline(&self) -> Option<Instant> {
         self.deadline
@@ -62,6 +101,7 @@ impl Previewer {
         }
         self.generation.fetch_add(1, Ordering::Relaxed);
         self.deadline = None;
+        self.switching = false;
         self.content = match (&path, networked) {
             (None, _) => PreviewContent::Empty,
             (Some(_), true) => PreviewContent::NeedsConfirm,
@@ -94,6 +134,7 @@ impl Previewer {
                 continue;
             }
             self.content = PreviewContent::Ready(done.preview);
+            self.switching = false;
             changed = true;
         }
         changed
@@ -106,6 +147,7 @@ impl Previewer {
         let generation = self.generation.load(Ordering::Relaxed);
         let job = Job {
             path,
+            mode: self.mode,
             generation,
             current: Arc::clone(&self.generation),
             cache: Arc::clone(&self.cache),
@@ -118,6 +160,7 @@ impl Previewer {
 
 struct Job {
     path: PathBuf,
+    mode: PreviewMode,
     generation: u64,
     current: Arc<AtomicU64>,
     cache: Arc<Mutex<PreviewCache>>,
@@ -141,13 +184,13 @@ impl Job {
 
     /// Serves the cache when the file is unchanged, loads otherwise. `None` when cancelled.
     fn build(&self) -> Option<Arc<Preview>> {
-        let key = cache_key(&self.path);
+        let key = cache_key(&self.path, self.mode);
         if let Some(hit) = key.as_ref().and_then(|k| self.lock().get(k)) {
             return Some(hit);
         }
-        let preview = Arc::new(load_preview(&self.path, &self.current, self.generation)?);
-        // Failures are often transient (permissions, a file still being written), so they are retried.
-        if let (Some(key), false) = (key, matches!(*preview, Preview::Failed(_))) {
+        let preview = load_preview(&self.path, self.mode, &self.current, self.generation)?;
+        let preview = Arc::new(preview);
+        if let Some(key) = key.filter(|_| is_lasting(&self.path, self.mode, &preview)) {
             self.lock().insert(key, Arc::clone(&preview));
         }
         Some(preview)
@@ -158,10 +201,20 @@ impl Job {
     }
 }
 
-fn cache_key(path: &Path) -> Option<CacheKey> {
+/// Failures are often transient (permissions, a file still being written, a browser timing out), so
+/// neither they nor the source shown in place of a failed rendering are cached.
+fn is_lasting(path: &Path, mode: PreviewMode, preview: &Preview) -> bool {
+    let fallback = mode == PreviewMode::Rendered
+        && matches!(preview, Preview::Text { .. })
+        && has_rendered_form(path);
+    !fallback && !matches!(preview, Preview::Failed(_))
+}
+
+fn cache_key(path: &Path, mode: PreviewMode) -> Option<CacheKey> {
     let meta = std::fs::metadata(path).ok()?;
     Some(CacheKey {
         path: path.to_path_buf(),
+        mode,
         modified: meta.modified().ok(),
         size: meta.len(),
     })
@@ -322,6 +375,84 @@ mod tests {
         let second = reload(&mut p, &path);
         assert!(!Arc::ptr_eq(&first, &second));
         assert_eq!(text_of(&second), "two!");
+    }
+
+    fn switch(p: &mut Previewer, mode: PreviewMode) -> Arc<Preview> {
+        p.set_mode(mode);
+        wait_ready(p)
+    }
+
+    #[test]
+    fn a_change_of_mode_reloads_at_once_and_both_forms_are_cached() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut p, _) = previewer();
+        p.request(Some(file(&dir, "a.md", "# title")), false);
+        let rendered = wait_ready(&mut p);
+        assert!(matches!(*rendered, Preview::Markdown { .. }));
+        p.set_mode(PreviewMode::Source);
+        assert!(matches!(p.content(), PreviewContent::Loading));
+        assert!(p.next_deadline().is_none(), "no debounce");
+        let source = wait_ready(&mut p);
+        assert_eq!(text_of(&source), "# title");
+        assert!(Arc::ptr_eq(
+            &rendered,
+            &switch(&mut p, PreviewMode::Rendered)
+        ));
+        assert!(Arc::ptr_eq(&source, &switch(&mut p, PreviewMode::Source)));
+    }
+
+    #[test]
+    fn a_change_of_mode_does_not_confirm_a_network_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut p, wakes) = previewer();
+        p.request(Some(file(&dir, "a.md", "# title")), true);
+        p.set_mode(PreviewMode::Source);
+        assert!(matches!(p.content(), PreviewContent::NeedsConfirm));
+        assert_eq!(wakes.load(Ordering::Relaxed), 0);
+        p.confirm();
+        assert_eq!(text_of(&wait_ready(&mut p)), "# title");
+        p.set_mode(PreviewMode::Rendered);
+        assert!(
+            matches!(p.content(), PreviewContent::Loading),
+            "not asked again"
+        );
+        assert!(matches!(*wait_ready(&mut p), Preview::Markdown { .. }));
+    }
+
+    #[test]
+    fn the_switch_is_offered_only_for_files_with_two_forms() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut p, _) = previewer();
+        assert!(!p.has_modes(), "empty");
+        p.request(Some(file(&dir, "a.md", "# title")), true);
+        assert!(!p.has_modes(), "unconfirmed");
+        p.request(Some(file(&dir, "b.md", "# title")), false);
+        assert!(!p.has_modes(), "first load");
+        wait_ready(&mut p);
+        assert!(p.has_modes(), "rendered");
+        p.set_mode(PreviewMode::Source);
+        assert!(p.has_modes(), "switching");
+        wait_ready(&mut p);
+        assert!(p.has_modes(), "source");
+        p.request(Some(file(&dir, "a.txt", "plain")), false);
+        wait_ready(&mut p);
+        assert!(!p.has_modes(), "plain text");
+        p.request(None, false);
+        assert!(!p.has_modes(), "emptied");
+    }
+
+    #[test]
+    fn source_shown_for_a_failed_rendering_is_not_cached() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut p, _) = previewer();
+        // Too large to render, whether or not a browser is installed.
+        let path = file(&dir, "a.html", &"x".repeat(4 * 1024 * 1024 + 1));
+        p.request(Some(path.clone()), false);
+        let first = wait_ready(&mut p);
+        assert!(matches!(*first, Preview::Text { .. }));
+        assert!(!Arc::ptr_eq(&first, &reload(&mut p, &path)));
+        let source = switch(&mut p, PreviewMode::Source);
+        assert!(Arc::ptr_eq(&source, &reload(&mut p, &path)));
     }
 
     #[test]

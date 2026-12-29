@@ -1,42 +1,44 @@
 //! Raster and SVG decoding for the preview pane.
 
+use super::loader::{Cancel, Outcome, PreviewLoader, Source, has_extension};
 use super::{PREVIEW_IMAGE_MAX_FILE, PREVIEW_MAX_DIM, Preview};
 use fx_thumbs::{DecodedImage, ThumbError};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Vector files are parsed in full, so they get a much lower cap than bitmaps, which are limited by pixels.
 const SVG_MAX_FILE: u64 = 8 * 1024 * 1024;
 
-pub fn is_svg(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+pub(super) struct ImageLoader;
+
+impl PreviewLoader for ImageLoader {
+    fn load(&self, source: &Source, cancel: &Cancel) -> Outcome {
+        let svg = has_extension(source.path, &["svg"]);
+        if !svg && !fx_thumbs::can_decode(source.path) {
+            return Outcome::Pass;
+        }
+        let size = source.size();
+        let limit = if svg {
+            SVG_MAX_FILE
+        } else {
+            PREVIEW_IMAGE_MAX_FILE
+        };
+        if size > limit {
+            return Outcome::Done(Preview::TooLarge { size });
+        }
+        let decoded = if svg {
+            decode_svg(source.path)
+        } else {
+            fx_thumbs::decode_preview(source.path, PREVIEW_MAX_DIM)
+        };
+        if cancel.is_cancelled() {
+            return Outcome::Cancelled;
+        }
+        Outcome::Done(image_or_error(decoded, size))
+    }
 }
 
-pub fn is_image(path: &Path) -> bool {
-    fx_thumbs::can_decode(path) || is_svg(path)
-}
-
-/// `None` when the load was cancelled while decoding.
-pub fn load_image(path: &Path, size: u64, cancel: &AtomicU64, generation: u64) -> Option<Preview> {
-    let limit = if is_svg(path) {
-        SVG_MAX_FILE
-    } else {
-        PREVIEW_IMAGE_MAX_FILE
-    };
-    if size > limit {
-        return Some(Preview::TooLarge { size });
-    }
-    let decoded = if is_svg(path) {
-        decode_svg(path)
-    } else {
-        fx_thumbs::decode_preview(path, PREVIEW_MAX_DIM)
-    };
-    if cancel.load(Ordering::Relaxed) != generation {
-        return None;
-    }
-    Some(match decoded {
+fn image_or_error(decoded: Result<DecodedImage, ThumbError>, size: u64) -> Preview {
+    match decoded {
         Ok(image) => Preview::Image {
             width: image.width,
             height: image.height,
@@ -48,7 +50,7 @@ pub fn load_image(path: &Path, size: u64, cancel: &AtomicU64, generation: u64) -
         Err(ThumbError::TooLarge) => Preview::TooLarge { size },
         Err(ThumbError::Unsupported) => Preview::Unsupported { size },
         Err(e) => Preview::Failed(e.to_string()),
-    })
+    }
 }
 
 fn decode_svg(path: &Path) -> Result<DecodedImage, ThumbError> {

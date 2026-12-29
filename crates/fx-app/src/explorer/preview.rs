@@ -1,7 +1,7 @@
 //! The preview pane's target: the one regular file selected in the active tab.
 
 use super::Explorer;
-use crate::preview::PreviewContent;
+use crate::preview::{PreviewContent, PreviewMode};
 use crate::tab::LoadState;
 use fx_core::EntryKind;
 use std::path::{Path, PathBuf};
@@ -21,6 +21,20 @@ impl Explorer {
 
     pub fn preview_path(&self) -> Option<&Path> {
         self.preview.path()
+    }
+
+    pub fn preview_mode(&self) -> PreviewMode {
+        self.preview.mode()
+    }
+
+    /// Lasts until fx closes.
+    pub fn set_preview_mode(&mut self, mode: PreviewMode) {
+        self.preview.set_mode(mode);
+    }
+
+    /// Whether the previewed file has both a rendered form and a source to switch between.
+    pub fn preview_has_modes(&self) -> bool {
+        self.preview.has_modes()
     }
 
     /// Loads a file on network storage that was held back.

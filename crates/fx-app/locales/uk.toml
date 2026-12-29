@@ -112,6 +112,8 @@ failed = "Не вдалося показати перегляд: {error}"
 footer = "{encoding}"
 footer_truncated = "{encoding} · обрізано"
 image_caption = "{width} × {height} · {size}"
+rendered = "Відображення"
+source = "Код"
 
 [status]
 summary = "{items} · {counts} · {size} · сховище: {storage} · переглянуто за {time}"

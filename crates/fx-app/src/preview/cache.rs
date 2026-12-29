@@ -1,17 +1,18 @@
 //! A small LRU of finished previews, so stepping back to a file is instant.
 
-use super::Preview;
+use super::{Preview, PreviewMode};
 use std::collections::VecDeque;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::SystemTime;
 
 const CAPACITY: usize = 8;
 
-/// What a cached preview is valid for: the same file in the same state.
+/// What a cached preview is valid for: the same file in the same state, shown the same way.
 #[derive(Clone, PartialEq, Eq)]
 pub struct CacheKey {
     pub path: PathBuf,
+    pub mode: PreviewMode,
     pub modified: Option<SystemTime>,
     pub size: u64,
 }
@@ -32,14 +33,15 @@ impl PreviewCache {
     }
 
     pub fn insert(&mut self, key: CacheKey, preview: Arc<Preview>) {
-        self.forget(&key.path);
+        self.forget(&key);
         self.entries.push_front((key, preview));
         self.entries.truncate(CAPACITY);
     }
 
-    /// Drops older states of the same file.
-    fn forget(&mut self, path: &Path) {
-        self.entries.retain(|(k, _)| k.path != path);
+    /// Drops older states of the same file in the same mode.
+    fn forget(&mut self, key: &CacheKey) {
+        self.entries
+            .retain(|(k, _)| k.path != key.path || k.mode != key.mode);
     }
 }
 
@@ -50,6 +52,7 @@ mod tests {
     fn key(n: usize) -> CacheKey {
         CacheKey {
             path: PathBuf::from(format!("f{n}")),
+            mode: PreviewMode::Rendered,
             modified: None,
             size: 1,
         }
