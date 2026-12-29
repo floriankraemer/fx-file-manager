@@ -1,5 +1,6 @@
 use super::*;
 use ::image::{Rgb, RgbImage};
+use std::fs::File;
 use std::path::PathBuf;
 
 const GEN: u64 = 1;

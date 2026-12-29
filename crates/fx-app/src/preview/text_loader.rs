@@ -1,0 +1,62 @@
+//! The head of a file as text.
+
+use super::loader::{Cancel, Outcome, PreviewLoader, Source};
+use super::text::{decode_text, detect_bom, is_binary, trim_partial};
+use super::{PREVIEW_CHUNK, PREVIEW_MAX_BYTES, Preview, TextEncoding};
+use std::fs::File;
+use std::io::{self, Read};
+use std::path::Path;
+
+pub(super) struct TextLoader;
+
+impl PreviewLoader for TextLoader {
+    fn load(&self, source: &Source, cancel: &Cancel) -> Outcome {
+        let (head, truncated) = match read_head(source.path, cancel) {
+            Ok(Some(read)) => read,
+            Ok(None) => return Outcome::Cancelled,
+            Err(e) => return Outcome::Done(Preview::Failed(e.to_string())),
+        };
+        let Some((text, encoding)) = decode_head(&head, truncated) else {
+            return Outcome::Pass;
+        };
+        Outcome::Done(Preview::Text {
+            text,
+            truncated,
+            encoding,
+            size: source.size(),
+        })
+    }
+}
+
+/// `None` when the bytes are binary.
+pub(super) fn decode_head(head: &[u8], truncated: bool) -> Option<(String, TextEncoding)> {
+    let (encoding, _) = detect_bom(head);
+    if encoding == TextEncoding::Utf8 && is_binary(head) {
+        return None;
+    }
+    let head = if truncated { trim_partial(head) } else { head };
+    Some(decode_text(head))
+}
+
+/// Reads up to [`PREVIEW_MAX_BYTES`] in chunks, checking for cancellation between them; `None` when
+/// cancelled. The flag says the file continues past what was read.
+pub(super) fn read_head(path: &Path, cancel: &Cancel) -> io::Result<Option<(Vec<u8>, bool)>> {
+    let mut file = File::open(path)?;
+    let limit = PREVIEW_MAX_BYTES + 1;
+    let mut buf = Vec::new();
+    while buf.len() < limit {
+        if cancel.is_cancelled() {
+            return Ok(None);
+        }
+        let start = buf.len();
+        buf.resize(start + PREVIEW_CHUNK.min(limit - start), 0);
+        let n = file.read(&mut buf[start..])?;
+        buf.truncate(start + n);
+        if n == 0 {
+            break;
+        }
+    }
+    let truncated = buf.len() > PREVIEW_MAX_BYTES;
+    buf.truncate(PREVIEW_MAX_BYTES);
+    Ok(Some((buf, truncated)))
+}
