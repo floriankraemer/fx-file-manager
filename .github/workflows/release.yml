@@ -47,8 +47,6 @@ jobs:
     name: Test
     needs: meta
     uses: ./.github/workflows/test.yml
-    with:
-      require_macos: true
 
   build:
     name: Build
@@ -59,13 +57,12 @@ jobs:
       asset_prefix: fx-v${{ needs.meta.outputs.version }}
       git_hash: ${{ needs.meta.outputs.git_hash }}
       build_date: ${{ needs.meta.outputs.build_date }}
-      require_macos: true
 
   publish:
     name: Draft release
     needs: [meta, build]
     # `always()` so a red Windows leg still publishes the other artifacts; the
-    # build job itself only fails when a required (Linux, macOS) leg fails.
+    # build job itself only fails when a required (Linux) leg fails.
     # Dry runs (no tag) never publish.
     if: always() && needs.build.result == 'success' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
@@ -89,15 +86,7 @@ jobs:
           sha256sum $(ls | grep -v '\.sha256$') > SHA256SUMS
           flags=
           case "$TAG" in *-*) flags=--prerelease ;; esac
-          notes=$(mktemp)
-          if ls ./*.dmg >/dev/null 2>&1; then
-            printf '%s\n%s\n' \
-              "macOS build is unsigned (no Apple Developer account yet) — Gatekeeper will refuse to open it." \
-              "Run \`xattr -cr /Applications/fx.app\` after copying it, or right-click → Open instead of double-clicking." \
-              > "$notes"
-          fi
           gh release create "$TAG" --draft $flags \
             --title "$TAG" \
             --generate-notes \
-            --notes-file "$notes" \
             ./*

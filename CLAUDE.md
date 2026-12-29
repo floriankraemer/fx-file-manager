@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-CI (`.github/workflows/test.yml`, also called by the release workflows) runs on Linux, Windows and macOS: fmt check, clippy with `-D warnings`, tests, then a release `fx` smoke run. Separate Linux jobs run the coupling gate and the dependency audit.
+CI (`.github/workflows/test.yml`, also called by the release workflows) runs on Linux and Windows: fmt check, clippy with `-D warnings`, tests, then a release `fx` smoke run. Separate Linux jobs run the coupling gate and the dependency audit.
 
 ```
 make check                    # cargo fmt --check + clippy -D warnings + tests + coupling + audit (host)
@@ -23,7 +23,7 @@ make coverage                 # cargo-llvm-cov, fails under 85% lines (fx-gui ex
 ```
 
 Rust edition 2024, MSRV 1.100. Release profile is fat LTO, 1 codegen unit, `panic = "abort"`, `strip = true`. eframe uses the glow (OpenGL) renderer, not wgpu: smaller binary, faster first frame.
-Linux and Windows release artifacts are built in Docker (`make build-linux`, `make build-windows`); macOS needs a Mac host.
+Linux and Windows release artifacts are built in Docker (`make build-linux`, `make build-windows`); macOS is unsupported: never add macOS CI jobs or release assets (`docs/macos.md`).
 
 ## Architecture
 

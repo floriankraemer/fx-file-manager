@@ -13,6 +13,7 @@
 - [Themes](themes.md)
 - [Console app](console.md)
 - [Logging](logging.md)
+- [macOS: not supported](macos.md)
 
 # Internals
 

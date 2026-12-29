@@ -21,6 +21,12 @@ It opens SSH/SFTP, FTP/FTPS, WebDAV, S3 and Google Drive servers as tabs, shows 
 
 <p align="center"><img src="docs/screenshot.png" alt="Screenshot of the fx File Manager"></p>
 
+## Platforms
+
+fx is built, tested and released for Linux and Windows.
+**macOS is not supported: no builds, no tests, no downloads, and the maintainer will not pay for it.**
+If you want it, build and test it on your own Mac, with your own Apple Developer account: see [macOS](docs/macos.md).
+
 ## Documentation
 
 - [Features, with screenshots](docs/features.md)

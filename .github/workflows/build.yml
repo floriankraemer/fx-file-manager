@@ -21,10 +21,6 @@ on:
       build_date:
         required: true
         type: string
-      require_macos:
-        description: Fail the run when macOS fails (releases only)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -201,58 +197,3 @@ jobs:
             *.zip.sha256
             *.msi
             *.msi.sha256
-
-  # Native: Apple's SDK cannot be used in a Linux container, so this leg builds
-  # on a macOS runner (Apple Silicon only). Blocking for releases only.
-  macos:
-    name: macOS arm64
-    runs-on: macos-latest
-    continue-on-error: ${{ !inputs.require_macos }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Stamp version
-        run: |
-          perl -pi -e 's/^version = ".*"/version = "$ENV{VERSION}"/ and $done = 1 unless $done' Cargo.toml
-          cargo update --workspace
-
-      - name: Build
-        run: cargo build --release --locked --workspace
-
-      - name: Smoke test
-        run: |
-          set -eu
-          [ "$(target/release/fx --version)" = "fx $VERSION" ]
-          target/release/fx . --quiet
-          grep -qa "$FX_GIT_HASH" target/release/fx-gui
-
-      - name: Assemble app bundle and dmg
-        run: |
-          set -eux
-          app=fx.app
-          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-          cp target/release/fx-gui "$app/Contents/MacOS/fx-gui"
-          # CFBundleVersion cannot carry build metadata.
-          sed "s/@VERSION@/${VERSION%%+*}/g" assets/macos/Info.plist > "$app/Contents/Info.plist"
-
-          iconset="$(mktemp -d)/icon.iconset"
-          mkdir -p "$iconset"
-          for sz in 16 32 128 256 512; do
-            sips -z $sz $sz assets/icon.png --out "$iconset/icon_${sz}x${sz}.png"
-            sips -z $((sz*2)) $((sz*2)) assets/icon.png --out "$iconset/icon_${sz}x${sz}@2x.png"
-          done
-          iconutil -c icns "$iconset" -o "$app/Contents/Resources/icon.icns"
-
-          name="$PREFIX-macos-arm64"
-          stage="$(mktemp -d)"
-          cp -R "$app" "$stage/"
-          ln -s /Applications "$stage/Applications"
-          hdiutil create -volname fx -srcfolder "$stage" -ov -format UDZO "$name.dmg"
-          shasum -a 256 "$name.dmg" > "$name.dmg.sha256"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: macos
-          path: |
-            *.dmg
-            *.dmg.sha256
