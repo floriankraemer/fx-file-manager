@@ -21,6 +21,10 @@ on:
       build_date:
         required: true
         type: string
+      require_macos:
+        description: Fail the run when macOS fails (releases only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -198,12 +202,12 @@ jobs:
             *.msi
             *.msi.sha256
 
-  # Non-blocking, and native: Apple's SDK cannot be used in a Linux container,
-  # so this leg builds on a macOS runner (Apple Silicon only).
+  # Native: Apple's SDK cannot be used in a Linux container, so this leg builds
+  # on a macOS runner (Apple Silicon only). Blocking for releases only.
   macos:
     name: macOS arm64
     runs-on: macos-latest
-    continue-on-error: true
+    continue-on-error: ${{ !inputs.require_macos }}
     steps:
       - uses: actions/checkout@v7
 

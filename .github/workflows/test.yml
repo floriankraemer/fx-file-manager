@@ -32,6 +32,11 @@ on:
       - Makefile
       - .github/workflows/test.yml
   workflow_call:
+    inputs:
+      require_macos:
+        description: Fail the run when macOS fails (releases only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,6 +49,7 @@ jobs:
   check:
     name: check (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' && !inputs.require_macos }}
     strategy:
       fail-fast: false
       matrix:

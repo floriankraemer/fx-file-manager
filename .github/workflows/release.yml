@@ -47,6 +47,8 @@ jobs:
     name: Test
     needs: meta
     uses: ./.github/workflows/test.yml
+    with:
+      require_macos: true
 
   build:
     name: Build
@@ -57,13 +59,14 @@ jobs:
       asset_prefix: fx-v${{ needs.meta.outputs.version }}
       git_hash: ${{ needs.meta.outputs.git_hash }}
       build_date: ${{ needs.meta.outputs.build_date }}
+      require_macos: true
 
   publish:
     name: Draft release
     needs: [meta, build]
-    # `always()` so a red Windows/macOS leg still publishes the other
-    # artifacts; the build job itself only fails when a required (Linux) leg
-    # fails. Dry runs (no tag) never publish.
+    # `always()` so a red Windows leg still publishes the other artifacts; the
+    # build job itself only fails when a required (Linux, macOS) leg fails.
+    # Dry runs (no tag) never publish.
     if: always() && needs.build.result == 'success' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
