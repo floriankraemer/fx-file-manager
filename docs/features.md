@@ -189,7 +189,10 @@ Images without a cached thumbnail are decoded by fx; on Linux the result is writ
 
 ### Preview pane
 
-F11 or View > Preview shows a pane on the right with the focused file: text, images, a still of documents and videos from the operating system, or its size for anything else.
+F11 or View > Preview shows a pane on the right with the focused file: text, rendered Markdown and HTML, images, a still of documents and videos from the operating system, or its size for anything else.
+For Markdown and HTML, a switch at the top of the pane shows the source instead, until fx closes.
+HTML is a still picture taken by an installed browser (Edge, Chrome, Chromium, Brave or Firefox), without scripts, network access or clickable links.
+Without such a browser the source shows.
 Details are in [Layout](layout.md#preview-pane).
 
 ![Preview pane showing a text file](images/features/preview-pane.png)

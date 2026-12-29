@@ -5,9 +5,11 @@
   Its `fs` module defines the `FileSystem` trait that local and remote folders share, with `Caps` for what a file system can do, and `Location` says whether a folder is local or on a server.
   `copy/remote` transfers between file systems, `devices` finds and ejects devices, `portable` browses Windows phones, `space` probes capacity and `cloud` reads sync placeholder state.
 - `crates/fx-thumbs`: thumbnails from the OS cache (freedesktop cache and tumbler on Linux, the Windows shell, QuickLook on macOS) with in-process image decoding as fallback.
+  Its `html` module renders an HTML page to an image with an installed browser, for the preview pane.
 - `crates/fx-remote`: the providers behind remote servers (SSH/SFTP, FTP/FTPS, WebDAV, S3, Google Drive), the saved-server profile, keychain access and the parsing of pasted addresses, see `remote.md`.
   Each provider is a cargo feature, all on by default.
 - `crates/fx-app`: UI-agnostic explorer logic (tabs, history, sorting, filtering, file operations, the pool of server connections, the bulk rename engine in `bulk_rename/`; uses `regex`).
+  Its `preview` module builds previews with a chain of loaders, one per kind of file, and parses Markdown with `pulldown-cmark`.
 - `crates/fx-gui`: egui/eframe desktop app, binary `fx-gui`.
 - `crates/fx-cli`: console app, binary `fx`.
 - `crates/icon-theme`: embedded Material icon theme for the GUI.
@@ -21,6 +23,17 @@ It is hidden by default, resizable, and never takes the keyboard focus from the 
 
 - Text files show up to 256 KiB as read-only monospace text, UTF-8 and UTF-16 with a byte order mark.
   A footer names the encoding and says when the text is cut off.
+- Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`) is shown rendered.
+  Raw HTML in it shows as text, images show as their alt text, and only `http` and `https` links can be clicked.
+  As with text, only the first 256 KiB are read.
+- HTML (`.html`, `.htm`) is shown rendered, as a still image taken by an installed browser: Edge, Chrome, Chromium, Brave or Firefox on Windows, Linux and macOS.
+  Scripts do not run, the page gets no network access, and its links cannot be clicked.
+  At most the first 3000 px of the page are shown.
+  Without such a browser, on an error, after 5 seconds or for a file above 4 MiB, the source shows instead.
+  On Windows, images and style sheets stored next to the page are not loaded, but embedded ones are.
+  The first load takes a second or more.
+- For Markdown and HTML, the "Rendered" and "Source" switch at the top of the pane changes between the two.
+  The choice applies to both kinds and lasts until fx closes.
 - Images (PNG, JPEG, GIF, WebP, BMP, TIFF and SVG) are downscaled to at most 1024 px and fitted to the pane without upscaling.
   The caption gives the original size in pixels and bytes.
 - Other binary files (PDF, Office and OpenDocument files, videos) show a still the operating system renders: the shell thumbnail on Windows, QuickLook on macOS, tumbler on Linux.
