@@ -76,7 +76,7 @@ Tabs can be collected into named, colored groups, as in Firefox.
 #### Many tabs
 
 Tabs shrink evenly as the strip fills up, with long titles cut off and the full path in a tooltip.
-Once they are at their narrowest the strip scrolls: use the arrows beside it or the mouse wheel, or drag a tab or group near either end.
+Once they are at their narrowest the strip scrolls and the tabs widen again: use the arrows beside it, which move by one tab, or the mouse wheel, or drag a tab or group near either end.
 The active tab is always scrolled into view.
 "List all tabs" at the far right shows when the strip scrolls or there are saved groups.
 

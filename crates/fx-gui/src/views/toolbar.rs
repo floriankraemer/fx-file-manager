@@ -1,21 +1,26 @@
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon, lucide};
 use super::machine_chip;
 use super::path_bar::{self, Outcome};
+use super::with_shortcut;
 use crate::action::Action;
-use crate::command::{Command, tip};
+use crate::command::{Command, hint};
 use crate::theme;
 use eframe::egui::scroll_area::ScrollBarVisibility;
 use eframe::egui::{
-    CursorIcon, Layout, Response, RichText, Role, ScrollArea, Sense, Stroke, TextStyle, Ui,
-    WidgetInfo, vec2,
+    self, Align2, CornerRadius, CursorIcon, Layout, Rect, Role, ScrollArea, Sense, TextEdit,
+    TextStyle, Ui, WidgetInfo, pos2, vec2,
 };
+use egui_theme::theme::{CONTROL_HEIGHT, CONTROL_RADIUS, GAP};
+use egui_theme::widgets::{self, Button};
 use fx_app::{Explorer, Tab, breadcrumbs, t};
 use fx_core::Location;
 
 pub use super::path_bar::PathEdit;
 
 /// Height of every control in the toolbar row.
-const CRUMB_HEIGHT: f32 = 28.0;
+const CRUMB_HEIGHT: f32 = CONTROL_HEIGHT;
+const FILTER_WIDTH: f32 = 200.0;
+const ICON_PT: f32 = 16.0;
 /// Room the breadcrumbs leave free, so there is always somewhere to click to type a path.
 const EDIT_MIN_WIDTH: f32 = 32.0;
 
@@ -29,10 +34,8 @@ pub fn show(
         end_edit(explorer, path_edit);
     }
     ui.horizontal(|ui| {
-        // Buttons, filter field and breadcrumbs share one height.
-        ui.spacing_mut().interact_size.y = CRUMB_HEIGHT;
         nav_buttons(ui, explorer);
-        ui.separator();
+        widgets::bar_separator(ui);
 
         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
             filter_field(ui, explorer.active_mut());
@@ -49,62 +52,76 @@ fn nav_buttons(ui: &mut Ui, explorer: &mut Explorer) {
         let tab = explorer.active();
         (tab.can_back(), tab.can_forward(), tab.can_up())
     };
-    if nav_button(ui, Glyph::Back, can_back, t("tip.back"))
-        .on_hover_text(tip("tip.back", Command::Back))
-        .clicked()
-    {
+    ui.spacing_mut().item_spacing.x = 2.0;
+    if nav_button(ui, lucide::BACK, can_back, "tip.back", Command::Back) {
         explorer.back();
     }
-    if nav_button(ui, Glyph::Forward, can_forward, t("tip.forward"))
-        .on_hover_text(tip("tip.forward", Command::Forward))
-        .clicked()
-    {
+    if nav_button(
+        ui,
+        lucide::FORWARD,
+        can_forward,
+        "tip.forward",
+        Command::Forward,
+    ) {
         explorer.forward();
     }
-    if nav_button(ui, Glyph::Up, can_up, t("tip.up"))
-        .on_hover_text(tip("tip.up", Command::Up))
-        .clicked()
-    {
+    if nav_button(ui, lucide::UP, can_up, "tip.up", Command::Up) {
         explorer.up();
     }
-    if nav_button(ui, Glyph::Refresh, true, t("tip.refresh"))
-        .on_hover_text(tip("tip.refresh", Command::Refresh))
-        .clicked()
-    {
+    if nav_button(ui, Icon::REFRESH, true, "tip.refresh", Command::Refresh) {
         explorer.refresh();
     }
+    ui.spacing_mut().item_spacing.x = GAP;
 }
 
-/// A flat icon button; `label` names it for assistive tech.
-fn nav_button(ui: &mut Ui, glyph: Glyph, enabled: bool, label: &str) -> Response {
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, CRUMB_HEIGHT), sense);
-    resp.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
-    if enabled && resp.hovered() {
-        ui.painter().rect_filled(rect, 4.0, theme::panel_hi());
-    }
-    let color = if enabled {
-        theme::text()
-    } else {
-        theme::dim().gamma_multiply(0.6)
-    };
-    icons::glyph(ui, rect, glyph, color);
-    resp
+/// An icon button; `key` names it for assistive tech and the tooltip.
+fn nav_button(ui: &mut Ui, icon: Icon, enabled: bool, key: &'static str, command: Command) -> bool {
+    let shortcut = hint(command);
+    let button = with_shortcut(Button::icon_only(icon, t(key)), &shortcut);
+    ui.add_enabled(enabled, button).clicked()
 }
 
+/// The quick filter: a search field with the search icon and, once filled, a clear button.
 fn filter_field(ui: &mut Ui, tab: &mut Tab) {
     let mut filter = tab.filter().to_owned();
-    let edit = egui::TextEdit::singleline(&mut filter)
+    let color = egui_theme::theme::colors(ui.ctx()).dim;
+    let search = egui_theme::icons::image(ui.ctx(), Icon::SEARCH, ICON_PT).tint(color);
+    let mut edit = TextEdit::singleline(&mut filter)
         .hint_text(t("filter.hint"))
-        .align(egui::Align2::LEFT_CENTER)
-        .desired_width(160.0);
-    if ui.add(edit).changed() {
+        .align(Align2::LEFT_CENTER)
+        .min_size(vec2(FILTER_WIDTH, CONTROL_HEIGHT))
+        .desired_width(FILTER_WIDTH)
+        .prefix(search);
+    let filled = !tab.filter().is_empty();
+    if filled {
+        // Keeps the text clear of the button painted over the field's right end.
+        edit = edit.suffix(egui::Atom::custom(
+            egui::IdSalt::new("clear-room"),
+            vec2(ICON_PT, ICON_PT),
+        ));
+    }
+    let response = ui.add(edit);
+    if filled && clear_button(ui, response.rect) {
+        tab.set_filter("");
+    } else if response.changed() {
         tab.set_filter(&filter);
     }
+}
+
+fn clear_button(ui: &mut Ui, field: Rect) -> bool {
+    let center = pos2(field.right() - GAP - ICON_PT / 2.0, field.center().y);
+    let area = Rect::from_center_size(center, vec2(ICON_PT + GAP, ICON_PT + GAP));
+    let response = ui.interact(area, ui.scope_id().with("clear-filter"), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("search.clear")));
+    let colors = egui_theme::theme::colors(ui.ctx());
+    let color = if response.hovered() {
+        colors.text
+    } else {
+        colors.dim
+    };
+    icons::glyph(ui, area, Icon::CANCEL, color);
+    widgets::focus_ring(ui, &response, CONTROL_RADIUS);
+    response.on_hover_text(t("search.clear")).clicked()
 }
 
 /// Breadcrumbs, or the path field while the user types.
@@ -185,40 +202,42 @@ fn crumbs(ui: &mut Ui, items: &[(String, Location)]) -> Option<Location> {
             goto = Some(location.clone());
         }
         if i != last {
-            ui.label(RichText::new("›").color(theme::dim()));
+            crumb_separator(ui);
         }
     }
     goto
 }
 
-/// One clickable breadcrumb: padded, highlighted and underlined on hover, accent when current.
+fn crumb_separator(ui: &mut Ui) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ICON_PT, CRUMB_HEIGHT), Sense::hover());
+    icons::glyph(ui, rect, lucide::CHEVRON_RIGHT, theme::dim());
+}
+
+/// One clickable breadcrumb: filled on hover, the current folder in the strong colour.
 fn crumb(ui: &mut Ui, label: &str, current: bool) -> bool {
     let font = TextStyle::Body.resolve(ui.style());
     let galley = ui
         .painter()
         .layout_no_wrap(label.to_owned(), font, theme::text());
-    let size = vec2((galley.size().x + 12.0).max(CRUMB_HEIGHT), CRUMB_HEIGHT);
+    let size = vec2(
+        (galley.size().x + 2.0 * GAP).max(CRUMB_HEIGHT),
+        CRUMB_HEIGHT,
+    );
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let hovered = resp.hovered();
-    let color = match (current, hovered) {
-        (true, _) => theme::accent(),
-        (false, true) => theme::header_text(),
-        (false, false) => theme::text(),
+    resp.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
+    let color = if current {
+        ui.visuals().strong_text_color()
+    } else {
+        theme::text()
     };
-    let painter = ui.painter();
-    if hovered {
-        painter.rect_filled(rect, 3.0, theme::panel_hi());
+    if resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(CONTROL_RADIUS), theme::panel_hi());
     }
+    widgets::focus_ring(ui, &resp, CONTROL_RADIUS);
     let text_pos = rect.center() - galley.size() / 2.0;
-    painter.galley(text_pos, galley.clone(), color);
-    if hovered {
-        let y = text_pos.y + galley.size().y;
-        painter.hline(
-            text_pos.x..=text_pos.x + galley.size().x,
-            y,
-            Stroke::new(1.0, color),
-        );
-    }
+    ui.painter()
+        .galley_with_override_text_color(text_pos, galley, color);
     resp.on_hover_cursor(CursorIcon::PointingHand).clicked()
 }
 

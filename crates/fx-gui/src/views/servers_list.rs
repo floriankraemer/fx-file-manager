@@ -1,12 +1,14 @@
 //! "Saved servers": the list to add, edit, remove and reorder them in. The order is the sidebar's.
 
 use super::connect;
+use super::controls;
 use super::modal::{button_row, modal_sized};
 use crate::theme;
 use eframe::egui::{
     Context, Key, Label, Modifiers, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, Ui,
     UiBuilder, WidgetInfo, pos2, vec2,
 };
+use egui_theme::widgets::Button;
 use fx_app::{
     Explorer, ServerId, ServerProfile, color_from_name, format_time, profile_identity,
     provider_label, t,
@@ -272,16 +274,10 @@ fn reorder(ui: &Ui, response: &Response, rect: Rect, index: usize) -> Option<Ste
 fn buttons(ui: &mut Ui, has_selection: bool) -> Option<Step> {
     let mut step = None;
     button_row(ui, |ui| {
-        let close = ui.add(connect::primary(t("button.close")));
-        let remove = ui.add_enabled(
-            has_selection,
-            eframe::egui::Button::new(t("servers_list.remove")),
-        );
-        let edit = ui.add_enabled(
-            has_selection,
-            eframe::egui::Button::new(t("servers_list.edit")),
-        );
-        let new = ui.button(t("servers_list.new"));
+        let close = ui.add(controls::primary(t("button.close")));
+        let remove = ui.add_enabled(has_selection, Button::new(t("servers_list.remove")));
+        let edit = ui.add_enabled(has_selection, Button::new(t("servers_list.edit")));
+        let new = ui.add(Button::new(t("servers_list.new")));
         step = [
             (close, Step::Close),
             (remove, Step::Remove),

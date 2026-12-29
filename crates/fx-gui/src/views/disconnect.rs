@@ -1,8 +1,10 @@
 //! The confirmation before a disconnect that interrupts transfers or other tabs.
 
+use super::controls;
 use super::modal::{button_row, default_focus, modal};
 use crate::theme;
-use eframe::egui::{Button, Context, ProgressBar, RichText, Ui};
+use eframe::egui::{Context, Ui};
+use egui_theme::widgets::{Button, Kind};
 use fx_app::{Explorer, ProviderKind, TransferImpact, t, tr};
 use fx_core::ServerId;
 
@@ -39,13 +41,11 @@ fn transfer_row(ui: &mut Ui, transfer: &TransferImpact) {
         ui.label(&transfer.label);
         ui.colored_label(theme::dim(), transfer.progress_text());
     });
-    ui.add(ProgressBar::new(transfer.fraction()).desired_height(4.0));
+    controls::progress(ui, transfer.fraction());
 }
 
 fn buttons(ui: &mut Ui, explorer: &mut Explorer, id: &ServerId) -> bool {
-    let confirm = ui.add(Button::new(
-        RichText::new(t("servers.disconnect.confirm")).color(theme::error()),
-    ));
+    let confirm = ui.add(Button::new(t("servers.disconnect.confirm")).kind(Kind::Danger));
     let cancel = ui.add(Button::new(t("button.cancel")));
     default_focus(ui, &cancel);
     if confirm.clicked() {

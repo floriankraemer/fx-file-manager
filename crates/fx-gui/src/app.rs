@@ -3,13 +3,15 @@
 use crate::action::{Action, Pane};
 use crate::clipboard::{OsFiles, TextShortcuts, system_text};
 use crate::command::{self, Command};
+use crate::views::CONTENT_PADDING;
 use crate::views::dialogs::{self, Dialog};
 use crate::views::search::{self, Follow};
-use crate::views::toast::{self, Toast};
+use crate::views::toast::Notices;
 use crate::{theme, views};
 use eframe::egui::{
     self, Context, DragAndDrop, Pos2, ViewportBuilder, ViewportCommand, ViewportId,
 };
+use egui_theme::widgets::bar_frame;
 use fx_app::{
     Explorer, Language, LoadState, Notice, NoticeKind, Place, ServerAction, ServerFollowUp,
     ServerId, Settings, State, ViewMode, WindowId, i18n, relabel_places,
@@ -85,7 +87,7 @@ pub struct App {
     /// Whether the about window is open.
     about: bool,
     properties: views::properties::Windows,
-    toast: Option<Toast>,
+    notices: Notices,
     applied_look: Look,
     keymap: command::Keymap,
     /// The `[keymap]` overrides `keymap` was resolved from.
@@ -156,7 +158,7 @@ impl App {
             settings: None,
             about: false,
             properties: Default::default(),
-            toast: None,
+            notices: Notices::default(),
             applied_look,
             keymap: command::Keymap::default(),
             applied_keymap: BTreeMap::new(),
@@ -239,7 +241,7 @@ impl App {
             false
         });
         if let Some(notice) = shown {
-            self.toast = Some(Toast::new(notice));
+            self.notices.push(notice);
         }
     }
 
@@ -425,10 +427,10 @@ impl App {
         self.applied_keymap = overrides.clone();
         if !problems.is_empty() {
             let text = fx_app::tr("notice.keymap_ignored", &[("entry", &problems.join(", "))]);
-            self.toast = Some(Toast::new(Notice {
+            self.notices.push(Notice {
                 kind: NoticeKind::Error,
                 text,
-            }));
+            });
         }
     }
 
@@ -1026,39 +1028,57 @@ impl App {
     /// The panels of window `index`: bars on top, status and transfers at the bottom, places and the file table.
     fn panels(&mut self, ui: &mut egui::Ui, index: usize, actions: &mut Vec<Action>) {
         let scroll_to_selection = self.windows[index].scroll_to_selection;
-        egui::Panel::top("menubar").show(ui, |ui| {
+        let panel = ui.visuals().panel_fill;
+        let menu_bar = bar_frame(panel).inner_margin(egui::Margin::symmetric(CONTENT_PADDING, 4));
+        egui::Panel::top("menubar").frame(menu_bar).show(ui, |ui| {
             views::menubar::show(ui, &self.explorer, actions);
         });
-        let tabs = views::tabs::frame(ui.style());
-        egui::Panel::top("tabs").frame(tabs).show(ui, |ui| {
-            views::tabs::show(ui, &mut self.explorer, actions);
-        });
-        egui::Panel::top("toolbar").show(ui, |ui| {
-            views::toolbar::show(
-                ui,
-                &mut self.explorer,
-                &mut self.windows[index].path_edit,
-                actions,
-            );
-        });
+        // No line below: the selected tab flows into the toolbar.
+        egui::Panel::top("tabs")
+            .frame(views::tabs::frame(ui.ctx()))
+            .show_separator_line(false)
+            .show(ui, |ui| {
+                views::tabs::show(ui, &mut self.explorer, actions);
+            });
+        egui::Panel::top("toolbar")
+            .frame(bar_frame(panel))
+            .show_separator_line(false)
+            .show(ui, |ui| {
+                views::toolbar::show(
+                    ui,
+                    &mut self.explorer,
+                    &mut self.windows[index].path_edit,
+                    actions,
+                );
+            });
         views::search::bar(ui, &self.explorer, &mut self.windows[index].search, actions);
-        egui::Panel::top("commands").show(ui, |ui| {
+        // The command bar shares the padding of the toolbar above it, unless the search bar is between.
+        let mut commands = bar_frame(panel);
+        if self.explorer.search().is_none() {
+            commands.inner_margin.top = 0;
+        }
+        egui::Panel::top("commands").frame(commands).show(ui, |ui| {
             views::commandbar::show(ui, &self.explorer, actions);
         });
-        egui::Panel::bottom("status").show(ui, |ui| {
-            views::status::show(ui, &self.explorer, actions);
-        });
-        if self.explorer.has_transfers() {
-            egui::Panel::bottom("transfers").show(ui, |ui| {
-                let state = &mut self.windows[index].transfers;
-                views::transfers::show(ui, &mut self.explorer, state);
+        egui::Panel::bottom("status")
+            .frame(bar_frame(panel))
+            .show(ui, |ui| {
+                views::status::show(ui, &self.explorer, actions);
             });
+        if self.explorer.has_transfers() {
+            egui::Panel::bottom("transfers")
+                .frame(bar_frame(panel))
+                .show(ui, |ui| {
+                    let state = &mut self.windows[index].transfers;
+                    views::transfers::show(ui, &mut self.explorer, state);
+                });
         }
         let width = self
             .explorer
             .sidebar_width()
             .map_or(SIDEBAR_WIDTH, |w| w as f32);
         let tree = egui::Panel::left("places")
+            .frame(bar_frame(panel))
             .default_size(width)
             .show(ui, |ui| {
                 views::sidebar::show(ui, &mut self.explorer, &self.places, actions);
@@ -1074,7 +1094,7 @@ impl App {
                 .show(ui, |ui| views::preview::show(ui, &mut self.explorer));
         }
         let listing = egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::bg()).inner_margin(4))
+            .frame(bar_frame(theme::bg()))
             .show(ui, |ui| {
                 self.banners(ui);
                 if self.explorer.search().is_some() {
@@ -1103,11 +1123,8 @@ impl App {
         if self.settings.as_ref().is_some_and(|s| !s.embedded()) && no_dialog && block_input(ctx) {
             views::settings::focus(ctx);
         }
-        if self.focused == self.windows[index].id
-            && let Some(current) = &self.toast
-            && !toast::show(ctx, current)
-        {
-            self.toast = None;
+        if self.focused == self.windows[index].id {
+            self.notices.show(ctx);
         }
     }
 
@@ -1211,8 +1228,8 @@ impl eframe::App for App {
         self.offer_conflict();
         self.apply_settings(ctx);
         self.show_server_tests();
-        if self.toast.is_none() {
-            self.toast = self.explorer.take_notice().map(Toast::new);
+        if let Some(notice) = self.explorer.take_notice() {
+            self.notices.push(notice);
         }
     }
 

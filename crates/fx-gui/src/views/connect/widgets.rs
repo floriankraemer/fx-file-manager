@@ -1,12 +1,11 @@
 //! Rows, hints, segmented controls and boxes shared by the connection forms.
 
 use crate::theme;
-use crate::views::icons::{self, Glyph};
+use crate::views::controls;
 use crate::views::modal::entered;
 use crate::views::tabs::editor::swatch;
 use eframe::egui::{
-    self, Align, Button, ComboBox, Context, Frame, Id, Label, Layout, Response, RichText, Sense,
-    Stroke, TextEdit, Ui, vec2,
+    self, Align, Context, Id, Label, Layout, Response, RichText, TextEdit, Ui, vec2,
 };
 use fx_app::{FormDraft, GroupColor, ServerIcon, t};
 
@@ -14,7 +13,6 @@ use fx_app::{FormDraft, GroupColor, ServerIcon, t};
 pub const LABEL_WIDTH: f32 = 130.0;
 pub const ROW_GAP: f32 = 8.0;
 const NARROW: f32 = 110.0;
-const NOTICE_ICON: f32 = 16.0;
 
 fn submit_flag() -> Id {
     Id::unique("connect-form-submit")
@@ -95,7 +93,7 @@ pub fn text_row(ui: &mut Ui, field: &TextField<'_>, text: &mut String) -> Respon
             .password(field.password)
             .hint_text(field.placeholder)
             .desired_width(width);
-        let response = ui.add(edit);
+        let response = ui.add(controls::field(edit));
         if entered(ui, &response) {
             ui.ctx()
                 .data_mut(|data| data.insert_temp(submit_flag(), true));
@@ -104,13 +102,8 @@ pub fn text_row(ui: &mut Ui, field: &TextField<'_>, text: &mut String) -> Respon
     })
 }
 
-/// The button of the main action: outlined in the accent colour.
-pub fn primary(label: &str) -> Button<'_> {
-    Button::new(label).stroke(Stroke::new(1.0, theme::accent()))
-}
-
 pub fn check_row(ui: &mut Ui, text: &str, value: &mut bool) -> Response {
-    indented(ui, |ui| ui.checkbox(value, text))
+    indented(ui, |ui| controls::switch(ui, value, text))
 }
 
 pub fn hint(ui: &mut Ui, text: &str) {
@@ -135,12 +128,8 @@ pub fn segmented<T: PartialEq + Copy>(
 ) -> bool {
     let mut changed = false;
     row(ui, label, |ui| {
-        ui.horizontal(|ui| {
-            for (option, text) in options {
-                changed |= ui.selectable_value(value, *option, *text).changed();
-            }
-        })
-        .response
+        ui.horizontal(|ui| changed = controls::choice(ui, value, options))
+            .response
     });
     changed
 }
@@ -150,34 +139,6 @@ pub fn section(ui: &mut Ui, id: &str, title: &str, open: bool, add: impl FnOnce(
         .id_salt(id)
         .default_open(open)
         .show(ui, add);
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Tone {
-    Info,
-    Warning,
-}
-
-/// A bordered box with a message; a warning carries the warning icon.
-pub fn notice(ui: &mut Ui, tone: Tone, text: &str) {
-    let border = match tone {
-        Tone::Info => theme::border(),
-        Tone::Warning => theme::error(),
-    };
-    Frame::new()
-        .stroke(Stroke::new(1.0, border))
-        .corner_radius(6)
-        .inner_margin(8)
-        .show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                if tone == Tone::Warning {
-                    let (rect, _) =
-                        ui.allocate_exact_size(vec2(NOTICE_ICON, NOTICE_ICON), Sense::hover());
-                    icons::glyph(ui, rect, Glyph::Warning, theme::error());
-                }
-                ui.add(Label::new(RichText::new(text).color(theme::dim())).wrap());
-            });
-        });
 }
 
 pub fn color_row(ui: &mut Ui, color: &mut Option<GroupColor>) {
@@ -209,7 +170,7 @@ fn icon_label(icon: Option<ServerIcon>) -> &'static str {
 
 pub fn icon_row(ui: &mut Ui, icon: &mut Option<ServerIcon>) {
     row(ui, t("connect.icon_label"), |ui| {
-        ComboBox::from_id_salt("connect-icon")
+        crate::views::controls::combo("connect-icon")
             .selected_text(icon_label(*icon))
             .show_ui(ui, |ui| {
                 ui.selectable_value(icon, None, icon_label(None));

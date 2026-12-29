@@ -3,11 +3,13 @@
 use super::kinds;
 use super::select::{self, Entry};
 use crate::theme;
-use crate::views::icons::Glyph;
+use crate::views::controls;
+use crate::views::icons::lucide;
 use crate::views::modal::button_row;
 use eframe::egui::{
     Id, Key, Modifiers, Response, RichText, Role, ScrollArea, Sense, TextEdit, Ui, WidgetInfo, vec2,
 };
+use egui_theme::widgets::Button;
 use fx_app::{ConnectRow, ConnectRowKind, ConnectTarget, Explorer, FormDraft, FormKind, t, tr};
 
 const ROW_HEIGHT: f32 = select::ROW_HEIGHT;
@@ -142,7 +144,7 @@ fn type_entry(kind: Option<FormKind>) -> Entry<'static> {
             detail: kinds::subtitle(kind),
         },
         None => Entry {
-            glyph: Glyph::Network,
+            glyph: lucide::NETWORK,
             title: t("connect.kind.smb"),
             detail: t("connect.kind.smb_sub"),
         },
@@ -166,7 +168,7 @@ fn ssh_picker(ui: &mut Ui, explorer: &mut Explorer, hosts: &[ConnectRow]) -> Opt
     let entries: Vec<Entry> = hosts
         .iter()
         .map(|host| Entry {
-            glyph: Glyph::Terminal,
+            glyph: lucide::TERMINAL,
             title: &host.title,
             detail: &host.detail,
         })
@@ -176,12 +178,11 @@ fn ssh_picker(ui: &mut Ui, explorer: &mut Explorer, hosts: &[ConnectRow]) -> Opt
 }
 
 fn search(ui: &mut Ui, home: &mut Home) {
-    let response = ui.add(
-        TextEdit::singleline(&mut home.query)
-            .id(search_id())
-            .hint_text(t("connect.search_hint"))
-            .desired_width(f32::INFINITY),
-    );
+    let edit = TextEdit::singleline(&mut home.query)
+        .id(search_id())
+        .hint_text(t("connect.search_hint"))
+        .desired_width(f32::INFINITY);
+    let response = ui.add(controls::search_field(ui, edit));
     if response.changed() {
         home.selected = 0;
         home.reveal = true;
@@ -255,7 +256,7 @@ fn result_row(ui: &mut Ui, explorer: &Explorer, row: &ConnectRow, selected: bool
     }
     let glyph = explorer
         .connect_row_kind(row)
-        .map_or(Glyph::Network, kinds::glyph);
+        .map_or(lucide::NETWORK, kinds::glyph);
     let entry = Entry {
         glyph,
         title: &title,
@@ -292,7 +293,9 @@ fn decide(
 
 fn close_button(ui: &mut Ui) -> bool {
     let mut closed = false;
-    button_row(ui, |ui| closed = ui.button(t("button.close")).clicked());
+    button_row(ui, |ui| {
+        closed = ui.add(Button::new(t("button.close"))).clicked()
+    });
     closed
 }
 

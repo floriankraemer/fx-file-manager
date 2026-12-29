@@ -1,63 +1,84 @@
-//! Themes (built-in and user TOML files), compact spacing, and the age-bucket color mapping.
+//! The themes of `egui_theme` plus fx's extra colors and user TOML files, list text styles and fonts.
 //! Colors are functions because they follow the active theme.
 
-use eframe::egui::{self, Color32, CornerRadius, FontId, Stroke, TextStyle};
+use eframe::egui::{self, Color32, FontId, TextStyle};
+use egui_theme::theme as design;
+pub use egui_theme::theme::{Base, Colors, Palette};
 use fx_app::{AgeBucket, DEFAULT_THEME, GroupColor, Settings};
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
-/// Declares `Palette` (resolved colors) and `PaletteFile` (optional hex strings) from one field list.
-macro_rules! palette {
-    ($($f:ident),*) => {
+/// Declares `Extras` (fx's colors on top of a design system palette) and `ColorsFile` (every color a
+/// theme file may set, as optional hex strings).
+macro_rules! theme_colors {
+    ([$($p:ident),*], [$($e:ident),*]) => {
         #[derive(Clone, Copy, Debug)]
-        pub struct Palette {
-            $(pub $f: Color32),*
+        pub struct Extras {
+            $(pub $e: Color32),*
         }
 
         #[derive(Deserialize)]
-        struct PaletteFile {
-            $($f: Option<String>),*
+        struct ColorsFile {
+            $($p: Option<String>,)*
+            $($e: Option<String>),*
         }
 
-        impl Palette {
-            const BLANK: Palette = Palette { $($f: Color32::BLACK),* };
+        impl Extras {
+            const BLANK: Extras = Extras { $($e: Color32::BLACK),* };
+        }
 
-            /// File values over `base`; a malformed color is an error.
-            fn from_file(file: &PaletteFile, base: Palette) -> Result<Palette, String> {
-                Ok(Palette {
-                    $($f: match &file.$f {
-                        Some(hex) => parse_hex(hex)
-                            .ok_or_else(|| format!("invalid color for {}: {hex}", stringify!($f)))?,
-                        None => base.$f,
-                    }),*
-                })
+        impl ColorsFile {
+            /// Puts the file's colors over the given ones; a malformed color is an error.
+            fn overlay(&self, palette: &mut Palette, extras: &mut Extras) -> Result<(), String> {
+                $(set(&mut palette.$p, stringify!($p), self.$p.as_deref())?;)*
+                $(set(&mut extras.$e, stringify!($e), self.$e.as_deref())?;)*
+                Ok(())
             }
         }
     };
 }
-palette!(
-    bg,
-    panel,
-    panel_hi,
-    border,
-    text,
-    dim,
-    accent,
-    header_text,
-    selected,
-    error,
-    faint,
-    separator,
-    selection_bg,
-    selection_text,
-    age_minutes,
-    age_hours,
-    age_days,
-    age_weeks,
-    age_months,
-    age_years
+theme_colors!(
+    [
+        bg,
+        panel,
+        panel_hi,
+        border,
+        text,
+        dim,
+        accent,
+        error,
+        faint,
+        separator,
+        selection_bg,
+        selection_text
+    ],
+    [
+        header_text,
+        selected,
+        age_minutes,
+        age_hours,
+        age_days,
+        age_weeks,
+        age_months,
+        age_years
+    ]
 );
+
+impl ColorsFile {
+    /// Side bar rows are selected like everything else, unless the file says otherwise.
+    fn default_selected(&self, palette: &Palette, extras: &mut Extras) {
+        if self.selected.is_none() {
+            extras.selected = palette.selection_bg;
+        }
+    }
+}
+
+fn set(slot: &mut Color32, key: &str, hex: Option<&str>) -> Result<(), String> {
+    let Some(hex) = hex else { return Ok(()) };
+    *slot = parse_hex(hex).ok_or_else(|| format!("invalid color for {key}: {hex}"))?;
+    Ok(())
+}
 
 fn parse_hex(s: &str) -> Option<Color32> {
     let h = s.trim().trim_start_matches('#');
@@ -67,20 +88,24 @@ fn parse_hex(s: &str) -> Option<Color32> {
     u32::from_str_radix(h, 16).ok().map(rgb)
 }
 
-/// Which egui `Visuals` a theme starts from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Base {
-    Dark,
-    Light,
-}
-
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Theme {
     pub id: String,
     pub name: String,
     pub base: Base,
     pub palette: Palette,
+    pub extras: Extras,
+}
+
+impl Theme {
+    fn design(&self) -> design::Theme {
+        design::Theme {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            base: self.base,
+            palette: self.palette,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -88,31 +113,41 @@ struct ThemeFile {
     name: String,
     base: Base,
     #[serde(flatten)]
-    colors: PaletteFile,
+    colors: ColorsFile,
 }
 
 fn parse_theme(
     id: &str,
     text: &str,
-    base_palette: impl Fn(Base) -> Palette,
+    fallback: impl Fn(Base) -> (Palette, Extras),
 ) -> Result<Theme, String> {
     let file: ThemeFile = toml::from_str(text).map_err(|e| e.to_string())?;
+    let (mut palette, mut extras) = fallback(file.base);
+    file.colors.overlay(&mut palette, &mut extras)?;
+    file.colors.default_selected(&palette, &mut extras);
     Ok(Theme {
         id: id.to_owned(),
         name: file.name,
         base: file.base,
-        palette: Palette::from_file(&file.colors, base_palette(file.base))?,
+        palette,
+        extras,
     })
 }
 
-/// Pairs each id with its embedded `themes/<id>.toml`.
+/// Pairs each id with fx's extra colors in `themes/<id>.toml`.
 macro_rules! builtin_themes {
     ($($id:literal),* $(,)?) => {
         &[$(($id, include_str!(concat!("../themes/", $id, ".toml")))),*]
     };
 }
 
+/// The design system's `dark` and `light` carry the `egui-` prefix here: in fx's settings the
+/// bare ids are the legacy names of the Nord themes.
+const OWN_PREFIX: &str = "egui-";
+
 const BUILTIN: &[(&str, &str)] = builtin_themes![
+    "egui-dark",
+    "egui-light",
     "nord-dark",
     "nord-light",
     "solarized-dark",
@@ -142,12 +177,36 @@ const BUILTIN: &[(&str, &str)] = builtin_themes![
     "gruvbox-light",
 ];
 
+fn builtin(id: &str, extra_colors: &str) -> Theme {
+    let design_id = id.strip_prefix(OWN_PREFIX).unwrap_or(id);
+    let design::Theme {
+        name,
+        base,
+        mut palette,
+        ..
+    } = design::find(design_id);
+    let mut extras = Extras::BLANK;
+    toml::from_str::<ColorsFile>(extra_colors)
+        .map_err(|e| e.to_string())
+        .and_then(|file| {
+            file.overlay(&mut palette, &mut extras)?;
+            file.default_selected(&palette, &mut extras);
+            Ok(())
+        })
+        .expect("built-in theme is valid");
+    Theme {
+        id: id.to_owned(),
+        name,
+        base,
+        palette,
+        extras,
+    }
+}
+
 fn builtins() -> Vec<Arc<Theme>> {
     BUILTIN
         .iter()
-        .map(|(id, text)| {
-            Arc::new(parse_theme(id, text, |_| Palette::BLANK).expect("built-in theme is valid"))
-        })
+        .map(|(id, extra_colors)| Arc::new(builtin(id, extra_colors)))
         .collect()
 }
 
@@ -171,10 +230,11 @@ fn load_user_themes(dir: &Path, builtin: &[Arc<Theme>]) -> Vec<Arc<Theme>> {
         } else {
             DEFAULT_THEME
         };
-        builtin
+        let theme = builtin
             .iter()
             .find(|t| t.id == id)
-            .map_or(Palette::BLANK, |t| t.palette)
+            .expect("the fallback theme is built in");
+        (theme.palette, theme.extras)
     };
     let mut out: Vec<Arc<Theme>> = Vec::new();
     for path in entries.flatten().map(|e| e.path()) {
@@ -238,42 +298,69 @@ fn find(id: &str) -> Arc<Theme> {
         .expect("default theme exists")
 }
 
-fn active() -> &'static RwLock<Arc<Theme>> {
-    static ACTIVE: OnceLock<RwLock<Arc<Theme>>> = OnceLock::new();
-    ACTIVE.get_or_init(|| RwLock::new(find(DEFAULT_THEME)))
+struct Active {
+    theme: Arc<Theme>,
+    colors: Colors,
 }
 
-fn palette() -> Palette {
-    active().read().unwrap_or_else(|e| e.into_inner()).palette
+impl Active {
+    fn new(theme: Arc<Theme>) -> Self {
+        let colors = Colors::derive(&theme.design());
+        Self { theme, colors }
+    }
+}
+
+fn active() -> &'static RwLock<Active> {
+    static ACTIVE: OnceLock<RwLock<Active>> = OnceLock::new();
+    ACTIVE.get_or_init(|| RwLock::new(Active::new(find(DEFAULT_THEME))))
+}
+
+fn tokens() -> Colors {
+    active().read().unwrap_or_else(|e| e.into_inner()).colors
+}
+
+fn extras() -> Extras {
+    active()
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .theme
+        .extras
 }
 
 pub fn is_light() -> bool {
-    active().read().unwrap_or_else(|e| e.into_inner()).base == Base::Light
+    active()
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .theme
+        .base
+        == Base::Light
 }
 
-macro_rules! colors {
-    ($($name:ident),*) => {$(
+/// Accessors named after what the views paint, each returning a design system token.
+macro_rules! accessors {
+    ($source:ident: $($name:ident = $field:ident),*) => {$(
         pub fn $name() -> Color32 {
-            palette().$name
+            $source().$field
         }
     )*};
 }
-colors!(
-    bg,
-    panel_hi,
-    selection_bg,
-    selection_text,
-    border,
-    text,
-    dim,
-    accent,
-    header_text,
-    selected,
-    error
+accessors!(tokens:
+    bg = bg,
+    panel_hi = hi,
+    border = border,
+    text = text,
+    dim = dim,
+    accent = accent,
+    accent_text = accent_text,
+    on_accent = on_accent,
+    error = error_text,
+    selection_bg = selected_bg,
+    selection_text = selected_text
 );
+accessors!(extras: header_text = header_text, selected = selected);
 
 pub fn age_color(bucket: AgeBucket) -> Color32 {
-    let p = palette();
+    let p = extras();
     match bucket {
         AgeBucket::Minutes => p.age_minutes,
         AgeBucket::Hours => p.age_hours,
@@ -453,38 +540,15 @@ pub fn display_name(theme: &Theme) -> String {
         .map_or_else(|| theme.name.clone(), str::to_owned)
 }
 
-/// Text color for a fill painted in the accent color (primary buttons).
-pub fn on_accent() -> Color32 {
-    let p = palette();
-    ink_on(p.accent, p.bg, p.text)
+/// Extra vertical room between the rows of file lists; the design system's gap would inflate them.
+const ROW_GAP: f32 = 3.0;
+
+/// Keeps the rows of a file list as dense as the density setting asks.
+pub fn dense_rows(ui: &mut egui::Ui) {
+    ui.spacing_mut().item_spacing.y = ROW_GAP;
 }
 
-/// Whichever of the theme's text, its background, black and white contrasts most with `fill`.
-fn ink_on(fill: Color32, bg: Color32, text: Color32) -> Color32 {
-    [bg, text, Color32::BLACK, Color32::WHITE]
-        .into_iter()
-        .max_by(|a, b| contrast(fill, *a).total_cmp(&contrast(fill, *b)))
-        .unwrap_or(text)
-}
-
-fn luminance(c: Color32) -> f64 {
-    let lin = |v: u8| {
-        let v = f64::from(v) / 255.0;
-        if v <= 0.03928 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * lin(c.r()) + 0.7152 * lin(c.g()) + 0.0722 * lin(c.b())
-}
-
-/// WCAG contrast ratio of two colors.
-fn contrast(a: Color32, b: Color32) -> f64 {
-    let (x, y) = (luminance(a), luminance(b));
-    (x.max(y) + 0.05) / (x.min(y) + 0.05)
-}
-
+/// Applies the chosen theme with the design system's metrics, then fx's list and tree text styles.
 pub fn apply(ctx: &egui::Context, settings: &Settings) {
     apply_font(
         ctx,
@@ -492,62 +556,19 @@ pub fn apply(ctx: &egui::Context, settings: &Settings) {
         settings.language.needs_cjk(),
     );
     let chosen = find(&settings.theme);
-    let p = &chosen.palette;
-    let (theme, base) = match chosen.base {
-        Base::Light => (egui::Theme::Light, egui::Visuals::light()),
-        Base::Dark => (egui::Theme::Dark, egui::Visuals::dark()),
-    };
-    let mut style = (*ctx.style_of(theme)).clone();
-    style.text_styles = [
-        (TextStyle::Small, FontId::proportional(11.0)),
-        (TextStyle::Body, FontId::proportional(13.5)),
-        (TextStyle::Button, FontId::proportional(13.5)),
-        (TextStyle::Heading, FontId::proportional(16.0)),
-        (TextStyle::Monospace, FontId::monospace(13.0)),
-        (list_style(), FontId::proportional(settings.list_font_size)),
-        (tree_style(), FontId::proportional(settings.tree_font_size)),
-    ]
-    .into();
-    style.spacing.item_spacing = egui::vec2(6.0, 3.0);
-    // Buttons and menu items follow the IDE's metrics: 12 px side padding, about 26 px tall.
-    style.spacing.button_padding = egui::vec2(12.0, 4.0);
-    style.spacing.interact_size.y = 20.0;
-    style.spacing.menu_margin = egui::Margin::same(4);
-
-    let v = &mut style.visuals;
-    *v = base;
-    v.panel_fill = p.panel;
-    v.window_fill = p.panel;
-    v.extreme_bg_color = p.bg;
-    v.faint_bg_color = p.faint;
-    v.override_text_color = Some(p.text);
-    v.hyperlink_color = p.accent;
-    v.selection.bg_fill = p.selection_bg;
-    v.selection.stroke = Stroke::new(1.0, p.accent);
-    v.window_stroke = Stroke::new(1.0, p.border);
-    v.window_corner_radius = CornerRadius::same(8);
-    v.menu_corner_radius = CornerRadius::same(6);
-    let radius = CornerRadius::same(6);
-    for w in [
-        &mut v.widgets.noninteractive,
-        &mut v.widgets.inactive,
-        &mut v.widgets.hovered,
-        &mut v.widgets.active,
-        &mut v.widgets.open,
-    ] {
-        w.corner_radius = radius;
-    }
-    // Subtle: also drives the table's column separator lines.
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, p.separator);
-    v.widgets.inactive.weak_bg_fill = p.panel_hi;
-    v.widgets.inactive.bg_fill = p.panel_hi;
-    v.widgets.hovered.weak_bg_fill = p.border;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, p.accent);
-    v.widgets.active.weak_bg_fill = p.border;
-    v.widgets.open.weak_bg_fill = p.border;
-    *active().write().unwrap_or_else(|e| e.into_inner()) = chosen.clone();
-    ctx.set_theme(theme);
-    ctx.set_style_of(theme, style);
+    design::apply(ctx, &chosen.design());
+    let lists = [
+        (list_style(), settings.list_font_size),
+        (tree_style(), settings.tree_font_size),
+    ];
+    ctx.all_styles_mut(|style| {
+        for (text_style, size) in &lists {
+            style
+                .text_styles
+                .insert(text_style.clone(), FontId::proportional(*size));
+        }
+    });
+    *active().write().unwrap_or_else(|e| e.into_inner()) = Active::new(chosen);
 }
 
 #[cfg(test)]
@@ -559,23 +580,6 @@ mod tests {
         assert_eq!(row_height(20.0, 13.0), 20.0);
         assert_eq!(row_height(20.0, 32.0), 38.0);
         assert_eq!(row_height(28.0, 22.0), 28.0);
-    }
-
-    #[test]
-    fn builtin_themes_are_readable() {
-        let all = builtins();
-        assert!(all.len() >= 4);
-        for t in all {
-            let p = t.palette;
-            assert!(contrast(p.text, p.bg) >= 4.5, "{} text/bg", t.id);
-            assert!(contrast(p.text, p.panel) >= 4.5, "{} text/panel", t.id);
-            assert!(contrast(p.dim, p.bg) >= 3.0, "{} dim/bg", t.id);
-            // Names on selected icon tiles.
-            let selection = contrast(p.selection_text, p.selection_bg);
-            assert!(selection >= 4.5, "{} text/selection", t.id);
-            let ink = ink_on(p.accent, p.bg, p.text);
-            assert!(contrast(ink, p.accent) >= 4.5, "{} primary button", t.id);
-        }
     }
 
     #[test]
@@ -612,9 +616,44 @@ mod tests {
     }
 
     #[test]
+    fn builtin_themes_layer_fx_colors_on_a_design_palette() {
+        for theme in builtins() {
+            let design_id = theme.id.strip_prefix(OWN_PREFIX).unwrap_or(&theme.id);
+            // `design::find` falls back to its default for an id it does not know.
+            assert_eq!(design::find(design_id).id, design_id);
+            let e = theme.extras;
+            let colors = [
+                e.header_text,
+                e.selected,
+                e.age_minutes,
+                e.age_hours,
+                e.age_days,
+                e.age_weeks,
+                e.age_months,
+                e.age_years,
+            ];
+            assert!(!colors.contains(&Color32::BLACK), "{}: {e:?}", theme.id);
+        }
+    }
+
+    #[test]
+    fn a_theme_file_sets_palette_and_fx_colors_over_its_base() {
+        let base = builtin("nord-dark", include_str!("../themes/nord-dark.toml"));
+        let fallback = |_| (base.palette, base.extras);
+        let text =
+            "name = \"M\"\nbase = \"dark\"\nselection_bg = \"#00ff00\"\nage_days = \"#0000ff\"\n";
+        let theme = parse_theme("m", text, fallback).unwrap();
+        assert_eq!(theme.palette.selection_bg, Color32::GREEN);
+        assert_eq!(theme.extras.selected, Color32::GREEN);
+        assert_eq!(theme.extras.age_days, Color32::BLUE);
+        assert_eq!(theme.extras.age_weeks, base.extras.age_weeks);
+        assert_eq!(theme.palette.accent, base.palette.accent);
+    }
+
+    #[test]
     fn group_chips_are_readable_in_both_variants() {
         for color in GroupColor::ALL {
-            let ratio = contrast(group_color(color), group_ink(color));
+            let ratio = design::contrast(group_color(color), group_ink(color));
             assert!(ratio >= 3.0, "{color:?}: {ratio}");
         }
     }

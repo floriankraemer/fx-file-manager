@@ -5,6 +5,8 @@ use super::intent::Intent;
 use super::layout::{self, Item};
 use crate::command::{self, Command};
 use crate::theme;
+use crate::views::icons::Icon;
+use crate::views::icons::lucide;
 use crate::views::menu;
 use eframe::egui::Ui;
 use fx_app::{Explorer, t};
@@ -15,21 +17,29 @@ pub fn show(ui: &mut Ui, explorer: &Explorer, index: usize, intents: &mut Vec<In
     ui.set_min_width(MIN_WIDTH);
     let tab = &explorer.tabs()[index];
     let id = tab.id();
-    if menu::item(ui, t("tab_group.add_to_new"), "", true) {
+    if menu::item(ui, lucide::GROUP, t("tab_group.add_to_new"), "", true) {
         intents.push(Intent::NewGroup(id));
     }
     move_to_group(ui, explorer, id, tab.group(), intents);
-    if tab.group().is_some() && menu::item(ui, t("tab_group.remove"), "", true) {
+    if tab.group().is_some() && menu::item(ui, lucide::UNGROUP, t("tab_group.remove"), "", true) {
         intents.push(Intent::RemoveFromGroup(id));
     }
     ui.separator();
     let closable = explorer.tabs().len() > 1;
     // Without native multi-window support there is nowhere to move to.
-    if !ui.ctx().embed_viewports() && menu::item(ui, t("tab_group.tab_to_window"), "", closable) {
+    if !ui.ctx().embed_viewports()
+        && menu::item(
+            ui,
+            Icon::APP_WINDOW,
+            t("tab_group.tab_to_window"),
+            "",
+            closable,
+        )
+    {
         intents.push(Intent::MoveToNewWindow(id));
     }
     let hint = command::hint(Command::CloseTab);
-    if menu::item(ui, t("command.close_tab"), &hint, closable) {
+    if menu::item(ui, Icon::CANCEL, t("command.close_tab"), &hint, closable) {
         intents.push(Intent::Close(index));
     }
 }
@@ -52,7 +62,7 @@ fn move_to_group(
     if others.is_empty() {
         return;
     }
-    menu::submenu(ui, t("tab_group.move_to"), |ui| {
+    menu::submenu(ui, lucide::MOVE_TO_GROUP, t("tab_group.move_to"), |ui| {
         ui.set_min_width(MIN_WIDTH);
         for group in others {
             let dot = theme::group_color(group.color);

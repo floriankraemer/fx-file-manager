@@ -6,10 +6,12 @@ use eframe::egui::{
     self, Align, ColorImage, Context, Layout, RichText, ScrollArea, TextWrapMode, TextureHandle,
     TextureOptions, Ui, vec2,
 };
+use egui_theme::widgets::{self, Button, Kind};
 use fx_app::preview::{Preview, PreviewContent};
 use fx_app::{Explorer, format_size, t, tr};
 use std::sync::Arc;
 
+const BUSY_SIZE: f32 = 20.0;
 /// Room kept below an image for its caption.
 const CAPTION_HEIGHT: f32 = 32.0;
 
@@ -37,7 +39,7 @@ pub fn show(ui: &mut Ui, explorer: &mut Explorer) {
     match content {
         PreviewContent::Empty => hint(ui, t("preview.empty")),
         PreviewContent::Loading => centered(ui, |ui| {
-            ui.spinner();
+            widgets::busy(ui, BUSY_SIZE);
         }),
         PreviewContent::NeedsConfirm => needs_confirm(ui, explorer),
         PreviewContent::Ready(preview) => ready(ui, explorer, &preview),
@@ -64,7 +66,8 @@ fn needs_confirm(ui: &mut Ui, explorer: &mut Explorer) {
     let mut load = false;
     centered(ui, |ui| {
         ui.add(egui::Label::new(RichText::new(t("preview.network")).color(theme::dim())).wrap());
-        load = ui.button(t("preview.load")).clicked();
+        let button = Button::new(t("preview.load")).kind(Kind::Primary);
+        load = ui.add(button).clicked();
     });
     if load {
         explorer.confirm_preview();
@@ -161,7 +164,8 @@ fn card(ui: &mut Ui, explorer: &Explorer, size: u64, message: &'static str) {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     centered(ui, |ui| {
-        ui.add(egui::Label::new(RichText::new(name).strong().color(theme::text())).wrap());
+        let strong = ui.visuals().strong_text_color();
+        ui.add(egui::Label::new(RichText::new(name).color(strong)).wrap());
         ui.colored_label(theme::dim(), format_size(size));
         ui.add_space(8.0);
         ui.add(egui::Label::new(RichText::new(t(message)).color(theme::dim())).wrap());

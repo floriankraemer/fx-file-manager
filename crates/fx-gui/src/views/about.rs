@@ -1,15 +1,16 @@
 //! About window: version, build identity, author and license.
 
 use super::CONTENT_PADDING;
-use super::menu::ENTRY_PADDING;
 use super::modal::button_row;
 use crate::theme;
 use eframe::egui::{
     CentralPanel, Context, Frame, Grid, Key, Modifiers, RichText, Ui, ViewportBuilder,
     ViewportCommand, ViewportId,
 };
+use egui_theme::widgets::Button;
 use fx_app::t;
 
+const ROW_HEIGHT: f32 = 16.0;
 const NAME: &str = "fx";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const AUTHORS: &str = env!("CARGO_PKG_AUTHORS");
@@ -36,7 +37,7 @@ pub fn focus(ctx: &Context) {
 pub fn show(ctx: &Context) -> bool {
     let builder = ViewportBuilder::default()
         .with_title(t("menu.about"))
-        .with_inner_size([420.0, 360.0])
+        .with_inner_size([480.0, 360.0])
         .with_resizable(false);
     let mut close = false;
     ctx.show_viewport_immediate(viewport_id(), builder, |ui, _class| {
@@ -56,7 +57,11 @@ fn content(ui: &mut Ui) -> bool {
     ui.heading(NAME);
     ui.label(RichText::new(t("about.tagline")).color(theme::dim()));
     ui.add_space(8.0);
-    Grid::new("about-rows").num_columns(2).show(ui, |ui| {
+    // Rows of text: a control's height would push the buttons out of the fixed window.
+    let rows = Grid::new("about-rows")
+        .num_columns(2)
+        .min_row_height(ROW_HEIGHT);
+    rows.show(ui, |ui| {
         for (label, value) in [
             (t("about.version"), VERSION),
             (t("about.build_hash"), HASH),
@@ -81,12 +86,10 @@ fn content(ui: &mut Ui) -> bool {
     ui.label(RichText::new(t("about.icons")).small().color(theme::dim()));
     let mut close = false;
     ui.scope(|ui| {
-        ui.spacing_mut().button_padding = ENTRY_PADDING;
         button_row(ui, |ui| {
-            close = ui.button(t("button.close")).clicked();
+            close = ui.add(Button::new(t("button.close"))).clicked();
             if ui
-                .button(t("button.copy"))
-                .on_hover_text(t("about.copy_tip"))
+                .add(Button::new(t("button.copy")).hint(t("about.copy_tip")))
                 .clicked()
             {
                 ui.ctx().copy_text(report(NAME, VERSION, HASH, DATE));

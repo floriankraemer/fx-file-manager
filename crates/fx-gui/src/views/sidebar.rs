@@ -1,13 +1,12 @@
 use super::free_space;
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon, lucide};
 use super::server_sidebar::{self, Event};
-use super::{dnd, menu};
+use super::{dnd, menu, row};
 use crate::command::{Command, hint};
 use crate::theme;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
-    Color32, CursorIcon, Label, Painter, Rect, Response, RichText, ScrollArea, Sense, Stroke,
-    StrokeKind, Ui, pos2, vec2,
+    CursorIcon, Label, Painter, Rect, Response, RichText, ScrollArea, Sense, Stroke, Ui, pos2, vec2,
 };
 use fx_app::{Children, Explorer, Place, PlaceGroup, SpaceInfo, TreeNode, bookmark_places, t, tr};
 use fx_core::{Device, DeviceAction, Location};
@@ -213,14 +212,11 @@ fn group_heading(
     action: &mut Option<Action>,
 ) -> Rect {
     ui.add_space(8.0);
-    let heading = RichText::new(group.title().to_uppercase())
-        .small()
-        .strong()
-        .color(theme::dim());
+    let heading = RichText::new(group.title()).color(ui.visuals().strong_text_color());
     let resp = ui
         .add(Label::new(heading).sense(Sense::drag()))
         .on_hover_cursor(CursorIcon::Grab);
-    ui.add_space(2.0);
+    ui.add_space(4.0);
     drag_heading(ui, &resp, group, tops, action);
     resp.rect
 }
@@ -458,10 +454,11 @@ fn paint_path_step(ui: &Ui, parent: Rect, depth: usize, step: &PathStep) {
     // one snapped position so they rasterise alike.
     let snap = |v: f32| (v * ppp).round() / ppp;
     let x = snap(parent.left() + 4.0 + depth as f32 * INDENT + CHEVRON_W / 2.0);
+    // A trail, not a selection, so it stays quiet; only its last step is in the accent colour.
     let color = if step.last {
         theme::accent()
     } else {
-        theme::accent().gamma_multiply(0.7)
+        egui_theme::theme::colors(ui.ctx()).control
     };
     let scale = STEP_SIZE / 24.0;
     let origin = pos2(
@@ -526,12 +523,20 @@ fn eject_button(ui: &mut Ui, row: Rect, action: &mut Option<Action>, device: Opt
         theme::dim()
     };
     if resp.hovered() {
-        ui.painter().rect_filled(slot, 4.0, theme::selected());
+        ui.painter().rect_filled(slot, 4.0, theme::panel_hi());
     }
     let icon = Rect::from_center_size(slot.center(), vec2(EJECT_SIZE, EJECT_SIZE));
-    icons::glyph(ui, icon, Glyph::Eject, color);
+    icons::glyph(ui, icon, lucide::EJECT, color);
     if resp.clicked() {
         *action = Some(Action::RunDevice(device.clone(), eject));
+    }
+}
+
+fn action_icon(action: DeviceAction) -> Icon {
+    match action {
+        DeviceAction::SafelyRemove | DeviceAction::Eject | DeviceAction::Unmount => lucide::EJECT,
+        DeviceAction::Disconnect => lucide::DISCONNECT,
+        DeviceAction::Reconnect => Icon::REFRESH,
     }
 }
 
@@ -580,19 +585,8 @@ fn nearest_row(rows: &[(f32, f32)], y: f32) -> Option<usize> {
 
 /// Paints highlight, chevron, folder icon and label; returns the chevron's hit area.
 fn paint_row(ui: &Ui, rect: Rect, row_h: f32, look: &RowLook) -> Rect {
-    let fill = if look.selected {
-        theme::selected()
-    } else if look.hovered {
-        theme::panel_hi()
-    } else {
-        Color32::TRANSPARENT
-    };
     let painter = ui.painter().with_clip_rect(rect);
-    painter.rect_filled(rect, 6.0, fill);
-    if look.selected {
-        let ring = Stroke::new(1.0, theme::accent().gamma_multiply(0.45));
-        painter.rect_stroke(rect.shrink(0.5), 6.0, ring, StrokeKind::Inside);
-    }
+    row::background(ui, &painter, rect, look.selected, look.hovered);
 
     let x0 = rect.left() + 4.0 + look.depth as f32 * INDENT;
     let chevron = Rect::from_min_size(pos2(x0, rect.top()), vec2(CHEVRON_W, row_h));
@@ -615,9 +609,9 @@ fn paint_row(ui: &Ui, rect: Rect, row_h: f32, look: &RowLook) -> Rect {
 
 fn paint_chevron(ui: &Ui, chevron: Rect, expanded: bool) {
     let g = if expanded {
-        Glyph::Chevron
+        Icon::CHEVRON_DOWN
     } else {
-        Glyph::ChevronRight
+        lucide::CHEVRON_RIGHT
     };
     let area = Rect::from_center_size(chevron.center(), vec2(16.0, 16.0));
     icons::glyph(ui, area, g, theme::dim());
@@ -640,6 +634,7 @@ fn paint_label(ui: &Ui, painter: &Painter, rect: Rect, span: (f32, f32), look: &
         (true, true) => theme::header_text(),
         (true, false) => theme::text(),
     };
+    let color = row::text(ui, look.selected, color);
     let mut job = LayoutJob::simple_singleline(
         look.label.to_owned(),
         theme::tree_style().resolve(ui.style()),
@@ -707,7 +702,13 @@ fn context_menu(
 
 fn properties_item(ui: &mut Ui, target: &RowTarget<'_>, actions: &mut Vec<crate::action::Action>) {
     let properties = &hint(Command::Properties);
-    if menu::item(ui, t("cmd.properties"), properties, target.usable) {
+    if menu::item(
+        ui,
+        Icon::INFO,
+        t("cmd.properties"),
+        properties,
+        target.usable,
+    ) {
         actions.push(crate::action::Action::PropertiesOf(vec![
             target.path.to_path_buf(),
         ]));
@@ -716,10 +717,16 @@ fn properties_item(ui: &mut Ui, target: &RowTarget<'_>, actions: &mut Vec<crate:
 
 fn open_items(ui: &mut Ui, target: &RowTarget<'_>, action: &mut Option<Action>) {
     let path = target.path.to_path_buf();
-    if menu::item(ui, t("cmd.open"), "", target.usable) {
+    if menu::item(ui, Icon::OPEN_FOLDER, t("cmd.open"), "", target.usable) {
         *action = Some(Action::Navigate(path.clone()));
     }
-    if menu::item(ui, t("cmd.open_new_tab"), "", target.usable) {
+    if menu::item(
+        ui,
+        lucide::NEW_TAB,
+        t("cmd.open_new_tab"),
+        "",
+        target.usable,
+    ) {
         *action = Some(Action::OpenInNewTab(path));
     }
 }
@@ -734,7 +741,7 @@ fn device_items(
 ) {
     let offered = device.actions();
     for act in &offered {
-        if menu::item(ui, action_label(*act), "", true) {
+        if menu::item(ui, action_icon(*act), action_label(*act), "", true) {
             *action = Some(Action::RunDevice(device.clone(), *act));
         }
     }
@@ -752,22 +759,29 @@ fn clipboard_items(
 ) {
     let path = target.path;
     let movable = target.usable && Explorer::archive_folder_of(path).is_some();
-    if menu::item(ui, t("cmd.cut"), &hint(Command::Cut), movable) {
+    if menu::item(ui, lucide::CUT, t("cmd.cut"), &hint(Command::Cut), movable) {
         *action = Some(Action::Copy(path.to_path_buf(), true));
     }
-    if menu::item(ui, t("cmd.copy"), &hint(Command::Copy), target.usable) {
+    if menu::item(
+        ui,
+        Icon::COPY,
+        t("cmd.copy"),
+        &hint(Command::Copy),
+        target.usable,
+    ) {
         *action = Some(Action::Copy(path.to_path_buf(), false));
     }
     let paste = &hint(Command::Paste);
     if menu::item(
         ui,
+        lucide::PASTE,
         t("cmd.paste"),
         paste,
         target.usable && explorer.can_paste(),
     ) {
         *action = Some(Action::PasteInto(path.to_path_buf()));
     }
-    if menu::item(ui, t("cmd.copy_path"), "", true) {
+    if menu::item(ui, Icon::COPY_PATH, t("cmd.copy_path"), "", true) {
         *action = Some(Action::CopyPath(path.to_path_buf()));
     }
 }
@@ -785,10 +799,22 @@ fn compress_items(
     }
     let name = explorer.quick_zip_name_of(path);
     let label = tr("cmd.compress_zip", &[("name", &name)]);
-    if menu::item(ui, &label, &hint(Command::CompressZip), true) {
+    if menu::item(
+        ui,
+        lucide::ARCHIVE,
+        &label,
+        &hint(Command::CompressZip),
+        true,
+    ) {
         *action = Some(Action::CompressZip(path.to_path_buf()));
     }
-    if menu::item(ui, t("cmd.compress"), &hint(Command::Compress), true) {
+    if menu::item(
+        ui,
+        lucide::ARCHIVE,
+        t("cmd.compress"),
+        &hint(Command::Compress),
+        true,
+    ) {
         actions.push(crate::action::Action::CompressPath(path.to_path_buf()));
     }
     ui.separator();
@@ -802,10 +828,22 @@ fn change_items(
 ) {
     let path = target.path;
     let renamable = target.usable && Explorer::archive_folder_of(path).is_some();
-    if menu::item(ui, t("cmd.rename"), &hint(Command::Rename), renamable) {
+    if menu::item(
+        ui,
+        Icon::PEN,
+        t("cmd.rename"),
+        &hint(Command::Rename),
+        renamable,
+    ) {
         actions.push(crate::action::Action::RenamePath(path.to_path_buf()));
     }
-    if menu::item(ui, t("cmd.delete"), &hint(Command::Delete), true) {
+    if menu::item(
+        ui,
+        Icon::DISCARD,
+        t("cmd.delete"),
+        &hint(Command::Delete),
+        true,
+    ) {
         *action = Some(Action::Delete(path.to_path_buf()));
     }
 }
@@ -822,15 +860,23 @@ fn bookmark_items(
         .iter()
         .position(|b| b.path.as_local() == Some(target.path));
     if let Some(b) = target.bookmark
-        && menu::item(ui, t("cmd.rename_bookmark"), "", true)
+        && menu::item(ui, Icon::PEN, t("cmd.rename_bookmark"), "", true)
     {
         actions.push(crate::action::Action::RenameBookmark(b.index));
     }
     match marked {
-        Some(i) if menu::item(ui, t("cmd.remove_bookmark"), "", true) => {
+        Some(i)
+            if menu::item(
+                ui,
+                lucide::BOOKMARK_REMOVE,
+                t("cmd.remove_bookmark"),
+                "",
+                true,
+            ) =>
+        {
             *action = Some(Action::RemoveBookmark(i));
         }
-        None if menu::item(ui, t("cmd.add_bookmark"), "", true) => {
+        None if menu::item(ui, lucide::BOOKMARK_ADD, t("cmd.add_bookmark"), "", true) => {
             *action = Some(Action::AddBookmark(target.path.to_path_buf()));
         }
         _ => {}

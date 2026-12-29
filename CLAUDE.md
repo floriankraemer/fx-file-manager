@@ -22,7 +22,7 @@ make test-container           # fmt/clippy/tests in Linux Docker image under Xvf
 make coverage                 # cargo-llvm-cov, fails under 85% lines (fx-gui excluded)
 ```
 
-Rust edition 2024, MSRV 1.95. Release profile is fat LTO, 1 codegen unit, `panic = "abort"`, `strip = true`. eframe uses the glow (OpenGL) renderer, not wgpu: smaller binary, faster first frame.
+Rust edition 2024, MSRV 1.100. Release profile is fat LTO, 1 codegen unit, `panic = "abort"`, `strip = true`. eframe uses the glow (OpenGL) renderer, not wgpu: smaller binary, faster first frame.
 Linux and Windows release artifacts are built in Docker (`make build-linux`, `make build-windows`); macOS needs a Mac host.
 
 ## Architecture
@@ -43,7 +43,7 @@ Six-crate workspace with strict layering; dependencies point downward only.
   - Details (`views/table.rs`) and Icons (`views/grid.rs`) views share entry clicks, drag and drop and menus through `views/entries.rs`; `views/thumbs.rs` is the texture LRU fed by `fx-app`'s thumbnail scheduler (`thumbnails.rs`).
   - Views (`views/*`) raise `Action`s (`action.rs`); `App` (`app.rs`) executes them against `Explorer`.
   - `command.rs` maps named `Command`s to default shortcuts plus the user `[keymap]` from `settings.toml`; resolved keymap is rebuilt on settings change, not per frame.
-  - Themes are TOML files in `crates/fx-gui/themes/`. `build.rs` embeds version, git hash (`FX_GIT_HASH`) and build date (`FX_BUILD_DATE`/`SOURCE_DATE_EPOCH`).
+  - Look and feel come from the `egui-theme` crate (`theme.rs` applies it); `crates/fx-gui/themes/` holds only fx's extra colors per built-in theme. `build.rs` embeds version, git hash (`FX_GIT_HASH`) and build date (`FX_BUILD_DATE`/`SOURCE_DATE_EPOCH`).
 - `fx-cli`: console app, binary `fx`.
 - `icon-theme`: embedded Material icon theme packed from `third_party/material-icon-theme`.
 

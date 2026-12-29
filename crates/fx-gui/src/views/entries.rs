@@ -4,6 +4,8 @@ use super::dnd;
 use super::menu;
 use crate::action::Action;
 use crate::command::{Command, hint};
+use crate::views::icons::Icon;
+use crate::views::icons::lucide;
 use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{self, Modifiers, Sense, Ui};
 use fx_app::{Caps, DirView, Explorer, Tab, archive_folder_name, t, tr};
@@ -226,7 +228,7 @@ fn row_menu(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
         change_items(ui, menu, actions);
         ui.separator();
     }
-    if menu::item(ui, t("cmd.copy_path"), "", true) {
+    if menu::item(ui, Icon::COPY_PATH, t("cmd.copy_path"), "", true) {
         actions.push(Action::CopyPath);
     }
     if menu.cloud {
@@ -238,18 +240,24 @@ fn row_menu(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
 }
 
 fn cloud_items(ui: &mut Ui, actions: &mut Vec<Action>) {
-    menu::submenu(ui, t("cloud.menu"), |ui| {
-        if menu::item(ui, t("cloud.keep"), "", true) {
+    menu::submenu(ui, lucide::CLOUD, t("cloud.menu"), |ui| {
+        if menu::item(ui, lucide::CLOUD_KEEP, t("cloud.keep"), "", true) {
             actions.push(Action::CloudPin(CloudPin::Keep));
         }
-        if menu::item(ui, t("cloud.free_up"), "", true) {
+        if menu::item(ui, lucide::CLOUD, t("cloud.free_up"), "", true) {
             actions.push(Action::CloudPin(CloudPin::FreeUp));
         }
     });
 }
 
 fn change_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
-    if menu::item(ui, t("cmd.rename"), &hint(Command::Rename), menu.can_rename) {
+    if menu::item(
+        ui,
+        Icon::PEN,
+        t("cmd.rename"),
+        &hint(Command::Rename),
+        menu.can_rename,
+    ) {
         actions.push(Action::Rename);
     }
     let permanent = !menu.caps.trash;
@@ -258,31 +266,31 @@ fn change_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     } else {
         t("cmd.delete")
     };
-    if menu::item(ui, label, &hint(Command::Delete), true) {
+    if menu::item(ui, Icon::DISCARD, label, &hint(Command::Delete), true) {
         actions.push(Action::Delete { permanent });
     }
 }
 
 fn properties_item(ui: &mut Ui, actions: &mut Vec<Action>) {
     let properties = hint(Command::Properties);
-    if menu::item(ui, t("cmd.properties"), &properties, true) {
+    if menu::item(ui, Icon::INFO, t("cmd.properties"), &properties, true) {
         actions.push(Action::Properties);
     }
 }
 
 fn open_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
-    if menu::item(ui, t("cmd.open"), "Enter", true) {
+    if menu::item(ui, Icon::OPEN_FOLDER, t("cmd.open"), "Enter", true) {
         actions.push(Action::Open(menu.row));
     }
     let enterable = menu.is_dir || (menu.is_archive && !menu.read_only);
-    if enterable && menu::item(ui, t("cmd.open_new_tab"), "", true) {
+    if enterable && menu::item(ui, lucide::NEW_TAB, t("cmd.open_new_tab"), "", true) {
         actions.push(Action::OpenInNewTab(menu.row));
     }
     let can_open_with = !menu.is_dir && !menu.read_only && menu.caps.open_with;
-    if can_open_with && menu::item(ui, t("cmd.open_with"), "", true) {
+    if can_open_with && menu::item(ui, Icon::OPEN_WITH, t("cmd.open_with"), "", true) {
         actions.push(Action::OpenWith(menu.row));
     }
-    if menu.is_archive && menu::item(ui, t("cmd.open_system"), "", true) {
+    if menu.is_archive && menu::item(ui, Icon::APP_WINDOW, t("cmd.open_system"), "", true) {
         actions.push(Action::OpenInSystem(menu.row));
     }
 }
@@ -300,14 +308,26 @@ fn archive_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
 }
 
 fn extract_items(ui: &mut Ui, folder: &str, whole: bool, actions: &mut Vec<Action>) {
-    if menu::item(ui, t("cmd.extract_here"), &hint(Command::ExtractHere), true) {
+    if menu::item(
+        ui,
+        lucide::EXTRACT,
+        t("cmd.extract_here"),
+        &hint(Command::ExtractHere),
+        true,
+    ) {
         actions.push(Action::Extract {
             to_folder: false,
             whole,
         });
     }
     let label = tr("cmd.extract_to", &[("name", folder)]);
-    if menu::item(ui, &label, &hint(Command::ExtractToFolder), true) {
+    if menu::item(
+        ui,
+        lucide::EXTRACT,
+        &label,
+        &hint(Command::ExtractToFolder),
+        true,
+    ) {
         actions.push(Action::Extract {
             to_folder: true,
             whole,
@@ -317,25 +337,37 @@ fn extract_items(ui: &mut Ui, folder: &str, whole: bool, actions: &mut Vec<Actio
 
 fn compress_items(ui: &mut Ui, zip_name: &str, actions: &mut Vec<Action>) {
     let label = tr("cmd.compress_zip", &[("name", zip_name)]);
-    if menu::item(ui, &label, &hint(Command::CompressZip), true) {
+    if menu::item(
+        ui,
+        lucide::ARCHIVE,
+        &label,
+        &hint(Command::CompressZip),
+        true,
+    ) {
         actions.push(Action::CompressZip);
     }
-    if menu::item(ui, t("cmd.compress"), &hint(Command::Compress), true) {
+    if menu::item(
+        ui,
+        lucide::ARCHIVE,
+        t("cmd.compress"),
+        &hint(Command::Compress),
+        true,
+    ) {
         actions.push(Action::Compress);
     }
 }
 
 fn clipboard_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
-    if !menu.read_only && menu::item(ui, t("cmd.cut"), &hint(Command::Cut), true) {
+    if !menu.read_only && menu::item(ui, lucide::CUT, t("cmd.cut"), &hint(Command::Cut), true) {
         actions.push(Action::Cut);
     }
-    if menu::item(ui, t("cmd.copy"), &hint(Command::Copy), true) {
+    if menu::item(ui, Icon::COPY, t("cmd.copy"), &hint(Command::Copy), true) {
         actions.push(Action::Copy);
     }
     if !menu.is_dir {
         return;
     }
-    if !menu.read_only && menu::item(ui, t("cmd.paste_into"), "", menu.can_paste) {
+    if !menu.read_only && menu::item(ui, lucide::PASTE, t("cmd.paste_into"), "", menu.can_paste) {
         actions.push(Action::PasteInto(menu.row));
     }
     let bookmark = if menu.bookmarked {
@@ -343,8 +375,17 @@ fn clipboard_items(ui: &mut Ui, menu: &RowMenu, actions: &mut Vec<Action>) {
     } else {
         "cmd.add_bookmark"
     };
-    if menu.caps.open_with && menu::item(ui, t(bookmark), "", true) {
+    if menu.caps.open_with && menu::item(ui, bookmark_icon(menu.bookmarked), t(bookmark), "", true)
+    {
         actions.push(Action::ToggleBookmark(menu.row));
+    }
+}
+
+fn bookmark_icon(bookmarked: bool) -> Icon {
+    if bookmarked {
+        lucide::BOOKMARK_REMOVE
+    } else {
+        lucide::BOOKMARK_ADD
     }
 }
 
@@ -353,10 +394,22 @@ fn background_menu(ui: &mut Ui, menu: &BackgroundMenu, actions: &mut Vec<Action>
         Some(archive) => extract_items(ui, &folder_label(archive), true, actions),
         None => create_items(ui, menu.can_paste, actions),
     }
-    if menu::item(ui, t("cmd.refresh"), &hint(Command::Refresh), true) {
+    if menu::item(
+        ui,
+        Icon::REFRESH,
+        t("cmd.refresh"),
+        &hint(Command::Refresh),
+        true,
+    ) {
         actions.push(Action::Refresh);
     }
-    if menu::item(ui, t("cmd.select_all"), &hint(Command::SelectAll), true) {
+    if menu::item(
+        ui,
+        lucide::SELECT_ALL,
+        t("cmd.select_all"),
+        &hint(Command::SelectAll),
+        true,
+    ) {
         actions.push(Action::SelectAll);
     }
     connect_item(ui, actions);
@@ -365,14 +418,26 @@ fn background_menu(ui: &mut Ui, menu: &BackgroundMenu, actions: &mut Vec<Action>
         actions.push(Action::SetShowHidden(!menu.show_hidden));
     }
     ui.separator();
-    if menu::item(ui, t("cmd.settings"), &hint(Command::OpenSettings), true) {
+    if menu::item(
+        ui,
+        Icon::SETTINGS,
+        t("cmd.settings"),
+        &hint(Command::OpenSettings),
+        true,
+    ) {
         actions.push(Action::OpenSettings);
     }
 }
 
 #[cfg(windows)]
 fn connect_item(ui: &mut Ui, actions: &mut Vec<Action>) {
-    if menu::item(ui, t("cmd.connect_network_folder"), "", true) {
+    if menu::item(
+        ui,
+        lucide::NETWORK,
+        t("cmd.connect_network_folder"),
+        "",
+        true,
+    ) {
         actions.push(Action::ConnectNetworkFolder);
     }
 }
@@ -381,10 +446,22 @@ fn connect_item(ui: &mut Ui, actions: &mut Vec<Action>) {
 fn connect_item(_ui: &mut Ui, _actions: &mut Vec<Action>) {}
 
 fn create_items(ui: &mut Ui, can_paste: bool, actions: &mut Vec<Action>) {
-    if menu::item(ui, t("cmd.new_folder"), &hint(Command::NewFolder), true) {
+    if menu::item(
+        ui,
+        lucide::FOLDER_PLUS,
+        t("cmd.new_folder"),
+        &hint(Command::NewFolder),
+        true,
+    ) {
         actions.push(Action::NewFolder);
     }
-    if menu::item(ui, t("cmd.paste"), &hint(Command::Paste), can_paste) {
+    if menu::item(
+        ui,
+        lucide::PASTE,
+        t("cmd.paste"),
+        &hint(Command::Paste),
+        can_paste,
+    ) {
         actions.push(Action::Paste);
     }
 }

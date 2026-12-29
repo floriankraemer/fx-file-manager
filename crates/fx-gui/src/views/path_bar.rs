@@ -4,7 +4,8 @@ use super::path_dropdown::{self, Dropdown};
 use eframe::egui::text::{CCursor, CharIndex};
 use eframe::egui::text_edit::TextEditOutput;
 use eframe::egui::text_selection::CCursorRange;
-use eframe::egui::{Align2, EventFilter, Id, Key, Modifiers, TextEdit, Ui};
+use eframe::egui::{Align2, EventFilter, Id, Key, Modifiers, TextEdit, Ui, vec2};
+use egui_theme::theme::CONTROL_HEIGHT;
 use fx_app::{Explorer, SuggestionRow};
 use std::path::PathBuf;
 
@@ -129,6 +130,7 @@ fn field(ui: &mut Ui, id: Id, edit: &mut PathEdit) -> TextEditOutput {
         .id(id)
         .align(Align2::LEFT_CENTER)
         .desired_width(ui.available_width())
+        .min_size(vec2(0.0, CONTROL_HEIGHT))
         // Escape and, while the list is open, Tab belong to the field rather than to focus handling.
         .event_filter(EventFilter {
             tab: edit.list_open,

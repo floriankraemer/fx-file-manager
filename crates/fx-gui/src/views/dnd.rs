@@ -3,6 +3,8 @@
 //! The drop moves; holding the `drag_copy_modifier` setting's key copies instead.
 
 use crate::theme;
+use crate::views::CONTENT_PADDING;
+use crate::views::icons::{Icon, glyph, lucide};
 use eframe::egui::{
     self, Area, Context, CursorIcon, DragAndDrop, Id, Order, Pos2, Rect, Response, Stroke,
     ViewportId,
@@ -286,9 +288,11 @@ mod platform {
 
         #[test]
         fn x_server_reports_the_pointer_when_one_is_running() {
-            if x11rb::connect(None).is_err() {
+            // Held while querying: Xvfb resets when its last client leaves, which would
+            // cut off the connection made right after.
+            let Ok(_probe) = x11rb::connect(None) else {
                 return;
-            }
+            };
             assert!(query_x_pointer().is_some());
         }
     }
@@ -363,10 +367,19 @@ pub fn feedback(ctx: &Context, modifier: DragModifier) {
         .fixed_pos(pos + egui::vec2(16.0, 12.0))
         .interactable(false)
         .show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).show(ui, |ui| {
-                ui.label(text);
-            });
+            let frame = egui::Frame::popup(ui.style()).inner_margin(CONTENT_PADDING);
+            frame.show(ui, |ui| ghost(ui, copy, &text));
         });
+}
+
+/// The count of what is dragged, behind the icon of what a drop will do.
+fn ghost(ui: &mut egui::Ui, copy: bool, text: &str) {
+    let icon = if copy { Icon::COPY } else { lucide::FORWARD };
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+        glyph(ui, rect, icon, theme::text());
+        ui.label(text);
+    });
 }
 
 #[cfg(test)]

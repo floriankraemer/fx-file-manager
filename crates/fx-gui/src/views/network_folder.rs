@@ -1,8 +1,10 @@
 //! The "Connect network folder" dialog (Windows): the address of an SMB share and how to connect it.
 
+use super::controls;
 use super::modal::{button_row, modal, name_field};
 use crate::theme;
-use eframe::egui::{self, Button, Context, Ui};
+use eframe::egui::{self, Context, Ui};
+use egui_theme::widgets::Button;
 use fx_app::{Explorer, t};
 use fx_core::{NetworkFolder, ShareError, free_drive_letters, normalize_share};
 
@@ -98,11 +100,13 @@ fn options(ui: &mut Ui, state: &mut State) {
         .num_columns(2)
         .spacing([12.0, 6.0])
         .show(ui, |ui| drive_row(ui, state));
-    ui.checkbox(
+    controls::switch(
+        ui,
         &mut state.reconnect_at_sign_in,
         t("dialog.connect.reconnect"),
     );
-    ui.checkbox(
+    controls::switch(
+        ui,
         &mut state.other_credentials,
         t("dialog.connect.credentials"),
     );
@@ -114,7 +118,7 @@ fn drive_row(ui: &mut Ui, state: &mut State) {
         || t("dialog.connect.drive_none").to_owned(),
         |letter| format!("{letter}:"),
     );
-    egui::ComboBox::from_id_salt("network-folder-drive")
+    crate::views::controls::combo("network-folder-drive")
         .selected_text(shown)
         .show_ui(ui, |ui| {
             ui.selectable_value(&mut state.drive, None, t("dialog.connect.drive_none"));
@@ -130,8 +134,8 @@ fn drive_row(ui: &mut Ui, state: &mut State) {
 fn buttons(ui: &mut Ui, explorer: &mut Explorer, state: &mut State, entered: bool) -> bool {
     let mut close = false;
     button_row(ui, |ui| {
-        let connect = ui.add(Button::new(t("button.connect")));
-        let cancel = ui.button(t("button.cancel"));
+        let connect = ui.add(controls::primary(t("button.connect")));
+        let cancel = ui.add(Button::new(t("button.cancel")));
         close = (connect.clicked() || entered) && state.submit(explorer);
         close |= cancel.clicked();
     });

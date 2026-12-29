@@ -1,60 +1,86 @@
 //! Windows-11-style command bar: file commands on the left, Sort/View dropdowns.
 
-use super::icons::{self, Glyph};
+use super::icons::{Icon, lucide};
 use super::menu;
-use crate::command::{Command, tip};
-use crate::{action::Action, theme};
-use eframe::egui::{Popup, Response, Sense, TextStyle, Ui, vec2};
+use super::with_shortcut;
+use crate::action::Action;
+use crate::command::{Command, hint};
+use eframe::egui::{Response, Ui};
+use egui_theme::widgets::{self, Button, Kind};
 use fx_app::{Explorer, SortColumn, SortSpec, ViewMode, t};
 
-const HEIGHT: f32 = 28.0;
-
 pub fn show(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        file_commands(ui, explorer, actions);
+        widgets::bar_separator(ui);
+        view_commands(ui, explorer, actions);
+    });
+}
+
+fn file_commands(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
     let selected = explorer.active().selection_len();
     let caps = explorer.active_caps();
     let writable = explorer.active_archive().is_none() && caps.writable;
     let has_selection = writable && selected > 0;
     let can_rename = writable && explorer.can_rename(selected);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        if command(ui, Glyph::NewFolder, t("cmd.new_folder"), writable, false)
-            .on_hover_text(tip("tip.new_folder", Command::NewFolder))
-            .clicked()
-        {
-            actions.push(Action::NewFolder);
-        }
-        if command(ui, Glyph::Rename, t("cmd.rename"), can_rename, false)
-            .on_hover_text(tip("tip.rename", Command::Rename))
-            .clicked()
-        {
-            actions.push(Action::Rename);
-        }
-        let permanent = !caps.trash;
-        let delete_label = if permanent {
-            t("button.delete_permanently")
-        } else {
-            t("cmd.delete")
-        };
-        if command(ui, Glyph::Delete, delete_label, has_selection, false)
-            .on_hover_text(tip("tip.delete", Command::Delete))
-            .clicked()
-        {
-            actions.push(Action::Delete { permanent });
-        }
-        ui.add_space(4.0);
-        ui.separator();
-        ui.add_space(4.0);
+    let new_folder = (lucide::FOLDER_PLUS, t("cmd.new_folder"));
+    if command(ui, new_folder, writable, Command::NewFolder) {
+        actions.push(Action::NewFolder);
+    }
+    if command(
+        ui,
+        (Icon::PEN, t("cmd.rename")),
+        can_rename,
+        Command::Rename,
+    ) {
+        actions.push(Action::Rename);
+    }
+    let permanent = !caps.trash;
+    let delete_label = if permanent {
+        t("button.delete_permanently")
+    } else {
+        t("cmd.delete")
+    };
+    if command(
+        ui,
+        (Icon::DISCARD, delete_label),
+        has_selection,
+        Command::Delete,
+    ) {
+        actions.push(Action::Delete { permanent });
+    }
+}
 
-        let resp = command(ui, Glyph::Sort, t("cmd.sort"), true, true);
-        Popup::menu(&resp).show(|ui| sort_menu(ui, explorer.active().sort(), actions));
-        let mode = explorer.active().view_mode();
-        let glyph = match mode {
-            ViewMode::Details => Glyph::List,
-            ViewMode::Icons => Glyph::Grid,
-        };
-        let resp = command(ui, glyph, t("cmd.view"), true, true).on_hover_text(t("tip.view"));
-        Popup::menu(&resp).show(|ui| view_menu(ui, mode, actions));
-    });
+fn view_commands(ui: &mut Ui, explorer: &Explorer, actions: &mut Vec<Action>) {
+    let resp = dropdown(ui, lucide::SORT, t("cmd.sort"), None);
+    widgets::menu(&resp, |ui| sort_menu(ui, explorer.active().sort(), actions));
+    let mode = explorer.active().view_mode();
+    let icon = match mode {
+        ViewMode::Details => lucide::LIST,
+        ViewMode::Icons => lucide::GRID,
+    };
+    let resp = dropdown(ui, icon, t("cmd.view"), Some(t("tip.view")));
+    widgets::menu(&resp, |ui| view_menu(ui, mode, actions));
+}
+
+/// A ghost button with icon and label for one of the file commands.
+fn command(ui: &mut Ui, (icon, label): (Icon, &str), enabled: bool, command: Command) -> bool {
+    let shortcut = hint(command);
+    let button = Button::new(label).icon(icon).kind(Kind::Ghost);
+    ui.add_enabled(enabled, with_shortcut(button, &shortcut))
+        .clicked()
+}
+
+fn dropdown(ui: &mut Ui, icon: Icon, label: &str, tip: Option<&str>) -> Response {
+    let mut button = Button::new(label)
+        .icon(icon)
+        .trailing(Icon::CHEVRON_DOWN)
+        .kind(Kind::Ghost);
+    if let Some(tip) = tip {
+        button = button.hint(tip);
+    }
+    ui.add(button)
 }
 
 /// The Details and Icons choice, also in the View menu.
@@ -88,50 +114,4 @@ fn sort_menu(ui: &mut Ui, sort: SortSpec, actions: &mut Vec<Action>) {
             actions.push(Action::SetSort(SortSpec { ascending, ..sort }));
         }
     }
-}
-
-/// A flat command button: painted icon, label, optional dropdown chevron.
-fn command(ui: &mut Ui, glyph: Glyph, label: &str, enabled: bool, chevron: bool) -> Response {
-    let font = TextStyle::Button.resolve(ui.style());
-    let color = if enabled {
-        theme::text()
-    } else {
-        theme::dim().gamma_multiply(0.6)
-    };
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, color);
-    let text_w = if label.is_empty() {
-        0.0
-    } else {
-        galley.size().x + 6.0
-    };
-    let width = 8.0 + 16.0 + text_w + if chevron { 14.0 } else { 0.0 } + 8.0;
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, HEIGHT), sense);
-    if enabled && (resp.hovered() || resp.is_pointer_button_down_on()) {
-        let fill = if resp.is_pointer_button_down_on() {
-            theme::border()
-        } else {
-            theme::panel_hi()
-        };
-        ui.painter().rect_filled(rect, 4.0, fill);
-    }
-    let icon = egui::Rect::from_center_size(rect.left_center() + vec2(16.0, 0.0), vec2(16.0, 16.0));
-    icons::glyph(ui, icon, glyph, color);
-    if !label.is_empty() {
-        ui.painter().galley(
-            egui::pos2(icon.right() + 6.0, rect.center().y - galley.size().y / 2.0),
-            galley,
-            color,
-        );
-    }
-    if chevron {
-        let chev =
-            egui::Rect::from_center_size(rect.right_center() - vec2(14.0, 0.0), vec2(10.0, 10.0));
-        icons::glyph(ui, chev, Glyph::Chevron, color);
-    }
-    resp
 }

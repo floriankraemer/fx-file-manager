@@ -1,13 +1,18 @@
 //! Transfer panel above the status bar: one row per copy/move with progress, ETA, pause/resume/cancel,
 //! the disk-full prompt and the error report of finished transfers.
 
+use super::controls;
 use crate::theme;
-use eframe::egui::{Align, Label, Layout, ProgressBar, RichText, ScrollArea, TextStyle, Ui};
+use eframe::egui::{Align, Label, Layout, RichText, ScrollArea, TextStyle, Ui, vec2};
+use egui_theme::widgets::Button;
 use fx_app::{Explorer, TransferInfo, TransferState, format_size, t, tn, tr};
 use fx_core::CopyError;
 use std::collections::HashSet;
 use std::time::Duration;
 
+/// Room for the percentage beside a progress bar.
+const PERCENT_WIDTH: f32 = 48.0;
+const PERCENT_HEIGHT: f32 = 16.0;
 /// Error rows shown before the list scrolls.
 const REPORT_HEIGHT: f32 = 140.0;
 
@@ -102,13 +107,15 @@ fn row(ui: &mut Ui, explorer: &mut Explorer, st: &mut State, info: &TransferInfo
             buttons(ui, explorer, st, info)
         });
     });
+    // The lines under the buttons are text, not controls.
+    ui.spacing_mut().interact_size.y = PERCENT_HEIGHT;
     if let Some(s) = &info.snapshot {
         let done = fraction(
             (s.bytes_done, s.bytes_total),
             (s.files_done, s.files_total),
             s.bytes_complete,
         );
-        ui.add(ProgressBar::new(done).desired_height(6.0));
+        progress_row(ui, done);
         ui.horizontal(|ui| {
             ui.colored_label(theme::dim(), progress_text(info));
             if let Some(current) = &s.current {
@@ -139,36 +146,52 @@ fn row(ui: &mut Ui, explorer: &mut Explorer, st: &mut State, info: &TransferInfo
     }
 }
 
+/// The bar with the percentage in words beside it.
+fn progress_row(ui: &mut Ui, done: f32) {
+    let text = tr(
+        "transfer.percent",
+        &[("value", &format!("{:.0}", done * 100.0))],
+    );
+    ui.horizontal(|ui| {
+        let width = ui.available_width() - PERCENT_WIDTH;
+        let size = vec2(width, controls::PROGRESS_HEIGHT);
+        ui.allocate_ui(size, |ui| controls::progress(ui, done));
+        ui.label(text);
+    });
+}
+
+fn button(ui: &mut Ui, label: &str) -> bool {
+    ui.add(Button::new(label)).clicked()
+}
+
 fn buttons(ui: &mut Ui, explorer: &mut Explorer, st: &mut State, info: &TransferInfo) {
     match info.state {
         TransferState::Finished => {
-            if ui.button(t("transfer.dismiss")).clicked() {
+            if button(ui, t("transfer.dismiss")) {
                 st.expanded.remove(&info.id);
                 explorer.dismiss_transfer(info.id);
             }
         }
         TransferState::DiskFull => {
-            if ui.button(t("button.cancel")).clicked() {
+            if button(ui, t("button.cancel")) {
                 explorer.cancel_transfer(info.id);
             }
-            if ui.button(t("transfer.skip_full")).clicked() {
+            if button(ui, t("transfer.skip_full")) {
                 explorer.skip_disk_full(info.id);
             }
-            if ui.button(t("transfer.retry")).clicked() {
+            if ui.add(controls::primary(t("transfer.retry"))).clicked() {
                 explorer.resume_transfer(info.id);
             }
         }
         TransferState::Queued | TransferState::Running | TransferState::Paused => {
-            if ui.button(t("button.cancel")).clicked() {
+            if button(ui, t("button.cancel")) {
                 explorer.cancel_transfer(info.id);
             }
             if info.state == TransferState::Paused {
-                if ui.button(t("transfer.resume")).clicked() {
+                if button(ui, t("transfer.resume")) {
                     explorer.resume_transfer(info.id);
                 }
-            } else if info.state == TransferState::Running
-                && ui.button(t("transfer.pause")).clicked()
-            {
+            } else if info.state == TransferState::Running && button(ui, t("transfer.pause")) {
                 explorer.pause_transfer(info.id);
             }
         }
@@ -181,7 +204,7 @@ fn buttons(ui: &mut Ui, explorer: &mut Explorer, st: &mut State, info: &Transfer
             "transfer.show_problems"
         };
         let label = tn(key, info.errors.len() as u64, &[]);
-        if ui.button(label).clicked() && !st.expanded.remove(&info.id) {
+        if button(ui, &label) && !st.expanded.remove(&info.id) {
             st.expanded.insert(info.id);
         }
     }
@@ -200,7 +223,7 @@ fn report(ui: &mut Ui, info: &TransferInfo) {
                 report_row(ui, e);
             }
         });
-    if ui.button(t("transfer.copy_report")).clicked() {
+    if button(ui, t("transfer.copy_report")) {
         ui.ctx().copy_text(report_text(&info.errors));
     }
     ui.separator();

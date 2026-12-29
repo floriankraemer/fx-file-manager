@@ -1,7 +1,9 @@
 //! Command palette: every command by name, narrowed as the user types. Opened with Ctrl+Shift+P.
 
+use super::controls;
 use super::menu;
 use crate::command::{self, COMMANDS, Command};
+use crate::views::icons::lucide;
 use eframe::egui::{Context, Id, Key, Modal, Modifiers, ScrollArea, TextEdit, Ui};
 use fx_app::{Explorer, t};
 
@@ -111,11 +113,10 @@ fn move_selection(state: &mut State, keys: &Keys, len: usize) {
 }
 
 fn search(ui: &mut Ui, state: &mut State) {
-    let response = ui.add(
-        TextEdit::singleline(&mut state.query)
-            .hint_text(t("palette.placeholder"))
-            .desired_width(f32::INFINITY),
-    );
+    let edit = TextEdit::singleline(&mut state.query)
+        .hint_text(t("palette.placeholder"))
+        .desired_width(f32::INFINITY);
+    let response = ui.add(controls::search_field(ui, edit));
     if response.changed() {
         state.selected = 0;
         state.reveal = true;
@@ -142,6 +143,7 @@ fn list(
                 let enabled = command::enabled(command, explorer);
                 let response = menu::item_at(
                     ui,
+                    lucide::COMMAND,
                     t(command.def().title),
                     &command::hint(command),
                     enabled,

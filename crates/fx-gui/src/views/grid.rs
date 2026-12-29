@@ -5,7 +5,10 @@ use super::thumbs::{self, Textures};
 use super::{icons, table};
 use crate::{action::Action, theme};
 use eframe::egui::text::{LayoutJob, TextWrapping};
-use eframe::egui::{self, Align, Rect, ScrollArea, Sense, Ui, Vec2, pos2, vec2};
+use eframe::egui::{
+    self, Align, CornerRadius, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
+};
+use egui_theme::theme::CONTROL_RADIUS;
 use fx_app::{Explorer, MAX_ICON_SIZE, MIN_ICON_SIZE, ThumbKey, ViewMode};
 use std::ops::Range;
 use std::path::Path;
@@ -206,11 +209,15 @@ fn tile(
 }
 
 fn paint_highlight(ui: &Ui, resp: &egui::Response, rect: Rect, selected: bool) {
+    let colors = egui_theme::theme::colors(ui.ctx());
     let rect = rect.shrink(2.0);
+    let corners = CornerRadius::same(CONTROL_RADIUS);
     if selected {
-        ui.painter().rect_filled(rect, 6.0, theme::selection_bg());
+        let edge = Stroke::new(1.0, colors.accent);
+        ui.painter()
+            .rect(rect, corners, colors.selected_bg, edge, StrokeKind::Inside);
     } else if resp.hovered() {
-        ui.painter().rect_filled(rect, 6.0, theme::panel_hi());
+        ui.painter().rect_filled(rect, corners, colors.hi);
     }
 }
 

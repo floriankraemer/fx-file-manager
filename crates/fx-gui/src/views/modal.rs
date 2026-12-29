@@ -1,6 +1,7 @@
 //! Building blocks shared by every modal: the frame, its button row and the default-button focus.
 
 use super::CONTENT_PADDING;
+use super::controls;
 use eframe::egui::{
     self, Align, Context, Frame, Id, Key, Layout, Modal, TextEdit, Ui,
     text::{CCursor, CCursorRange},
@@ -65,10 +66,10 @@ pub fn name_field(
     label: Id,
 ) -> bool {
     let id = ui.make_persistent_id("name-field");
-    let mut out = TextEdit::singleline(text)
+    let edit = TextEdit::singleline(text)
         .id(id)
-        .desired_width(f32::INFINITY)
-        .show(ui);
+        .desired_width(f32::INFINITY);
+    let mut out = controls::field(edit).show(ui);
     let _ = out.response.response.clone().labelled_by(label);
     if std::mem::take(fresh) {
         out.response.request_focus();

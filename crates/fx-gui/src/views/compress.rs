@@ -1,8 +1,10 @@
 //! The "Compress…" dialog: name, format and level of a new archive.
 
+use super::controls;
 use super::modal::{button_row, modal, name_field};
 use crate::theme;
-use eframe::egui::{self, Button, Context, Ui};
+use eframe::egui::{Context, Ui};
+use egui_theme::widgets::Button;
 use fx_app::{ArchiveFormat, Explorer, Level, archive_file_name, t, tr, validate_name};
 use std::path::{Path, PathBuf};
 
@@ -98,45 +100,28 @@ fn fields(ui: &mut Ui, state: &mut State) -> bool {
     let label = ui.label(t("dialog.compress.name")).id;
     let entered = name_field(ui, &mut state.stem, &mut state.fresh, None, label);
     ui.add_space(6.0);
-    egui::Grid::new("compress-options")
-        .num_columns(2)
-        .spacing([12.0, 6.0])
-        .show(ui, |ui| {
-            format_row(ui, &mut state.format);
-            level_row(ui, state.format, &mut state.level);
-        });
+    format_row(ui, &mut state.format);
+    level_row(ui, state.format, &mut state.level);
     entered
 }
 
 fn format_row(ui: &mut Ui, format: &mut ArchiveFormat) {
-    let label = ui.label(t("dialog.compress.format"));
-    egui::ComboBox::from_id_salt("compress-format")
-        .selected_text(format_text(*format))
-        .show_ui(ui, |ui| {
-            for choice in FORMATS {
-                ui.selectable_value(format, choice, format_text(choice));
-            }
-        })
-        .response
-        .labelled_by(label.id);
-    ui.end_row();
+    ui.label(t("dialog.compress.format"));
+    let names = FORMATS.map(format_text);
+    let options: Vec<(ArchiveFormat, &str)> = FORMATS
+        .into_iter()
+        .zip(names.iter().map(String::as_str))
+        .collect();
+    controls::choice(ui, format, &options);
 }
 
 /// A plain tar is not compressed, so it has no level to choose.
 fn level_row(ui: &mut Ui, format: ArchiveFormat, level: &mut Level) {
-    let label = ui.label(t("dialog.compress.level"));
+    ui.label(t("dialog.compress.level"));
     ui.add_enabled_ui(format != ArchiveFormat::Tar, |ui| {
-        egui::ComboBox::from_id_salt("compress-level")
-            .selected_text(level_text(*level))
-            .show_ui(ui, |ui| {
-                for choice in LEVELS {
-                    ui.selectable_value(level, choice, level_text(choice));
-                }
-            })
-            .response
-            .labelled_by(label.id);
+        let options = LEVELS.map(|choice| (choice, level_text(choice)));
+        controls::choice(ui, level, &options);
     });
-    ui.end_row();
 }
 
 fn format_text(format: ArchiveFormat) -> String {
@@ -161,8 +146,8 @@ fn buttons(
 ) -> bool {
     let mut close = false;
     button_row(ui, |ui| {
-        let ok = ui.add_enabled(valid, Button::new(t("button.compress")));
-        let cancel = ui.button(t("button.cancel"));
+        let ok = ui.add_enabled(valid, controls::primary(t("button.compress")));
+        let cancel = ui.add(Button::new(t("button.cancel")));
         let confirmed = valid && (ok.clicked() || entered);
         if confirmed {
             state.submit(explorer);

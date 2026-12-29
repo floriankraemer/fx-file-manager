@@ -1,6 +1,8 @@
 # Themes
 
 A theme sets every color of the GUI, including the age-bucket colors.
+The look (metrics, palettes and the readable colors derived from them) comes from the [egui-theme](https://github.com/floriankraemer/egui-theme) design system.
+fx adds the header, selected side bar row (`selection_bg` unless set), age-bucket and tab group colors.
 Choose one in Settings, Appearance, Theme.
 The choice previews live and reverts on Cancel.
 The setting is stored as `theme = "<id>"` in `settings.toml`.
@@ -11,6 +13,8 @@ Old configs with `theme = "dark"` or `"light"` load as `nord-dark` and `nord-lig
 
 | Id | Name | Base |
 | --- | --- | --- |
+| `egui-dark` | Dark | dark |
+| `egui-light` | Light | light |
 | `nord-dark` (default) | Nord Dark | dark |
 | `nord-light` | Nord Light | light |
 | `solarized-dark` | Solarized Dark | dark |
@@ -39,7 +43,8 @@ Old configs with `theme = "dark"` or `"light"` load as `nord-dark` and `nord-lig
 | `kanagawa` | Kanagawa | dark |
 | `gruvbox-light` | Gruvbox Light | light |
 
-Unit tests require every built-in theme to reach a contrast of 4.5:1 for `text` on `bg` and `panel`, and 3:1 for `dim` on `bg`.
+The design system adjusts text, accent and error colors until they are readable: 4.5:1 for text and 3:1 for the accent and error fills, against `bg`, `panel` and `panel_hi`.
+This applies to user themes too.
 
 ## User themes
 
@@ -51,6 +56,7 @@ Settings has the buttons "Open themes folder" and "Reload themes".
 - `name` (required): name shown in the picker.
 - `base` (required): `"dark"` or `"light"`.
   It selects the starting egui visuals and the icon variant.
+  It also decides which Nord theme fills the gaps.
 - Colors (all optional, `"#RRGGBB"`): a missing color is taken from Nord Dark or Nord Light, matching `base`.
 
 Color keys:
@@ -61,7 +67,7 @@ Color keys:
 Built-in themes keep it at least 4.5:1 against `selection_bg`.
 
 A file that fails to parse, has an invalid color, or uses the id of a built-in theme is reported on stderr and skipped.
-User themes are not contrast-checked.
+Colors that miss the contrast ratios are not rejected; they are lightened or darkened where the GUI paints them.
 
 ## Example
 

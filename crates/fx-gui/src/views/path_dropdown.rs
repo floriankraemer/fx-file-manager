@@ -1,18 +1,21 @@
 //! The list of folder suggestions floating under the path field.
 
-use super::icons::{self, Glyph};
+use super::icons::{self, Icon};
 use crate::theme;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
     Area, Context, CursorIcon, Frame, Galley, Id, Label, Order, Rect, Response, RichText, Role,
-    ScrollArea, Sense, Stroke, TextFormat, TextStyle, Ui, WidgetInfo, pos2, vec2,
+    ScrollArea, Sense, TextFormat, TextStyle, Ui, WidgetInfo, pos2, vec2,
 };
+use egui_theme::widgets::MENU_ITEM_HEIGHT;
 use fx_app::{PathSuggestions, SuggestionCaption, SuggestionRow, t, tr};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const ROW_HEIGHT: f32 = 26.0;
-const PADDING: f32 = 4.0;
+const ROW_HEIGHT: f32 = MENU_ITEM_HEIGHT;
+const PADDING: i8 = 4;
+/// Radius of a hovered or highlighted row, as in menus.
+const ROW_RADIUS: f32 = 4.0;
 const INSET: f32 = 8.0;
 const ICON: f32 = 16.0;
 /// A parent path narrower than this would be nothing but an ellipsis.
@@ -43,12 +46,7 @@ pub(super) fn show(
         .constrain(false)
         .fade_in(false)
         .show(ctx, |ui| {
-            let frame = Frame::new()
-                .fill(ui.visuals().panel_fill)
-                .stroke(Stroke::new(1.0, theme::border()))
-                .shadow(ui.visuals().popup_shadow)
-                .corner_radius(4.0)
-                .inner_margin(PADDING);
+            let frame = Frame::popup(ui.style()).inner_margin(PADDING);
             let width = field.width() - frame.total_margin().sum().x;
             let height = ctx.content_rect().bottom() - top.y - 2.0 * ROW_HEIGHT;
             frame
@@ -118,16 +116,21 @@ fn row(ui: &mut Ui, row: &SuggestionRow, recent: bool, highlighted: bool) -> Res
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_selected(highlighted));
     if highlighted {
-        ui.painter().rect_filled(rect, 3.0, theme::selected());
+        ui.painter().rect_filled(
+            rect,
+            ROW_RADIUS,
+            egui_theme::theme::colors(ui.ctx()).selected_bg,
+        );
     } else if response.hovered() {
-        ui.painter().rect_filled(rect, 3.0, theme::panel_hi());
+        ui.painter()
+            .rect_filled(rect, ROW_RADIUS, theme::panel_hi());
     }
     let icon = Rect::from_center_size(
         pos2(rect.left() + INSET + ICON / 2.0, rect.center().y),
         vec2(ICON, ICON),
     );
     if recent {
-        icons::glyph(ui, icon, Glyph::History, theme::dim());
+        icons::glyph(ui, icon, Icon::HISTORY, theme::dim());
     } else {
         icons::paint_folder(ui, icon, &row.name, false);
     }
@@ -165,7 +168,12 @@ fn name_job(ui: &Ui, row: &SuggestionRow) -> LayoutJob {
     let matched = row.matched.clone().unwrap_or(0..0);
     let mut job = LayoutJob::default();
     append(&mut job, ui, &row.name[..matched.start], theme::text());
-    append(&mut job, ui, &row.name[matched.clone()], theme::accent());
+    append(
+        &mut job,
+        ui,
+        &row.name[matched.clone()],
+        theme::accent_text(),
+    );
     append(&mut job, ui, &row.name[matched.end..], theme::text());
     job
 }

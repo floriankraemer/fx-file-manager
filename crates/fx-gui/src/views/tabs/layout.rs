@@ -1,5 +1,8 @@
-//! Tab widths: tabs shrink evenly down to a minimum, and the strip scrolls below that.
+//! Tab widths: tabs shrink evenly down to a minimum. Below that the strip scrolls, and its tabs
+//! widen again to a readable width.
+//! A title that is naturally shorter than the minimum keeps its own width.
 
+use egui_theme::widgets::{TAB_MIN_WIDTH as MIN_TAB_WIDTH, TAB_SCROLL_WIDTH};
 use fx_app::{Explorer, Tab};
 
 /// One thing in the strip, left to right.
@@ -27,9 +30,6 @@ pub fn items(explorer: &Explorer) -> Vec<Item> {
     items
 }
 
-/// Below this width a tab does not shrink; a title that is naturally shorter keeps its own width.
-pub const MIN_TAB_WIDTH: f32 = 84.0;
-
 #[derive(Debug, PartialEq)]
 pub struct Fit {
     pub widths: Vec<f32>,
@@ -40,7 +40,7 @@ pub struct Fit {
 pub fn fit(natural: &[f32], available: f32) -> Fit {
     let scrolls = natural.iter().map(|w| w.min(MIN_TAB_WIDTH)).sum::<f32>() > available;
     let cap = if scrolls {
-        MIN_TAB_WIDTH
+        TAB_SCROLL_WIDTH
     } else {
         cap(natural, available)
     };
@@ -94,7 +94,7 @@ mod tests {
     fn below_the_minimum_the_strip_scrolls() {
         assert_eq!(
             widths(&[200.0, 200.0, 60.0], 227.0),
-            (vec![84.0, 84.0, 60.0], true)
+            (vec![120.0, 120.0, 60.0], true)
         );
         assert_eq!(
             widths(&[200.0, 200.0, 60.0], 228.0),

@@ -1,21 +1,20 @@
 //! The scrolling part of the strip and the arrow buttons beside it.
 
-use crate::theme;
-use crate::views::icons::{self, Glyph};
+use crate::views::icons::Icon;
 use crate::views::tab_drag;
 use eframe::egui::scroll_area::{ScrollAreaOutput, ScrollBarVisibility, ScrollSource};
 use eframe::egui::style::ScrollAnimation;
-use eframe::egui::{
-    Rect, Response, Role, ScrollArea, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2,
-};
+use eframe::egui::{Rect, Response, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
+use egui_theme::theme::CONTROL_HEIGHT;
+use egui_theme::widgets::{Button, TAB_SCROLL_WIDTH, tab_arrows};
 use fx_app::{WindowId, t};
 
-/// Space between the items of the strip.
-pub const GAP: f32 = 6.0;
+/// Space between the buttons of the strip.
+pub const GAP: f32 = 4.0;
 /// Side of the square buttons of the strip.
-pub const BUTTON: f32 = 28.0;
+pub const BUTTON: f32 = CONTROL_HEIGHT;
 /// How far one click on an arrow scrolls.
-const STEP: f32 = super::layout::MIN_TAB_WIDTH + GAP;
+const STEP: f32 = TAB_SCROLL_WIDTH;
 
 /// A button square at the strip's height whose right edge is at `right`.
 pub fn button_rect(row: Rect, right: f32) -> Rect {
@@ -51,34 +50,17 @@ pub fn scroll_area(
 pub fn arrows(ui: &mut Ui, left: Rect, right: Rect, output: &ScrollAreaOutput<()>) {
     let max = output.content_size.x - output.inner_rect.width();
     let offset = output.state.clamped_offset().x;
-    let back = offset > 0.5;
-    if arrow(ui, left, Glyph::ScrollLeft, back, t("tabs.scroll_left")).clicked() {
-        tab_drag::request_scroll(ui.ctx(), -STEP);
-    }
-    let more = offset < max - 0.5;
-    if arrow(ui, right, Glyph::ScrollRight, more, t("tabs.scroll_right")).clicked() {
-        tab_drag::request_scroll(ui.ctx(), STEP);
+    let names = [t("tabs.scroll_left"), t("tabs.scroll_right")];
+    if let Some(direction) = tab_arrows(ui, [left, right], names, offset, max) {
+        tab_drag::request_scroll(ui.ctx(), direction * STEP);
     }
 }
 
-/// A flat icon button; `label` names it for assistive tech and the tooltip.
-pub fn arrow(ui: &mut Ui, rect: Rect, glyph: Glyph, enabled: bool, label: &str) -> Response {
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let id = ui.scope_id().with(("strip-button", label));
-    let response = ui.interact(rect, id, sense);
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
-    if enabled && response.hovered() {
-        ui.painter().rect_filled(rect, 4.0, theme::panel_hi());
-    }
-    let color = if enabled {
-        theme::text()
-    } else {
-        theme::text().gamma_multiply(0.35)
-    };
-    icons::glyph(ui, rect, glyph, color);
-    response.on_hover_text(label)
+/// An icon button filling `rect`; `label` names it for assistive tech and the tooltip.
+pub fn icon_button(ui: &mut Ui, rect: Rect, icon: Icon, label: &str) -> Response {
+    let builder = UiBuilder::new()
+        .id_salt(("strip-button", label))
+        .max_rect(rect);
+    let mut child = ui.new_child(builder);
+    child.add(Button::icon_only(icon, label))
 }

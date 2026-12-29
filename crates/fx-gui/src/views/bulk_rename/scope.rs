@@ -1,14 +1,16 @@
 //! The scope bar above the preview and the tabs that filter it.
 
-use super::widgets::{choice, dim};
-use eframe::egui::{ComboBox, Ui};
+use super::widgets::dim;
+use crate::views::controls::{self, choice};
+use eframe::egui::Ui;
 use fx_app::bulk_rename::{KindFilter, Order, PreviewTab, Session};
 use fx_app::{t, tr};
 
 pub(super) fn bar(ui: &mut Ui, session: &mut Session) {
     let mut scope = session.scope();
     ui.horizontal_wrapped(|ui| {
-        ui.checkbox(
+        controls::switch(
+            ui,
             &mut scope.include_contents,
             t("bulk_rename.ui.include_contents"),
         );
@@ -18,10 +20,14 @@ pub(super) fn bar(ui: &mut Ui, session: &mut Session) {
             (KindFilter::Both, t("bulk_rename.ui.filter_both")),
         ];
         choice(ui, &mut scope.filter, &filters);
-        ui.checkbox(
+        controls::switch(
+            ui,
             &mut scope.restart_per_folder,
             t("bulk_rename.ui.restart_counter"),
         );
+    });
+    // A row of its own, so that the name stays centred beside its list in every language.
+    ui.horizontal(|ui| {
         ui.label(dim(t("bulk_rename.ui.order")));
         order_combo(ui, &mut scope.order);
     });
@@ -38,7 +44,7 @@ fn order_combo(ui: &mut Ui, order: &mut Order) {
         .iter()
         .find(|(o, _)| o == order)
         .map_or("", |(_, label)| *label);
-    ComboBox::from_id_salt("bulk-rename-order")
+    crate::views::controls::combo("bulk-rename-order")
         .selected_text(current)
         .show_ui(ui, |ui| {
             for (option, label) in options {
@@ -62,11 +68,13 @@ pub(super) fn tabs(ui: &mut Ui, tab: &mut PreviewTab, session: &Session) {
             counts.problems,
         ),
     ];
+    let labels = entries.map(|(entry, key, n)| (entry, tr(key, &[("n", &n.to_string())])));
+    let options: Vec<(PreviewTab, &str)> = labels
+        .iter()
+        .map(|(entry, label)| (*entry, label.as_str()))
+        .collect();
     ui.horizontal_wrapped(|ui| {
-        for (entry, key, n) in entries {
-            let label = tr(key, &[("n", &n.to_string())]);
-            ui.selectable_value(tab, entry, label);
-        }
+        choice(ui, tab, &options);
         progress(ui, session);
     });
 }
@@ -82,7 +90,7 @@ fn progress(ui: &mut Ui, session: &Session) {
         (None, None) => return,
     };
     if session.walking().is_some() || session.reading().is_some() {
-        ui.spinner();
+        controls::busy(ui);
     }
     ui.label(dim(&text));
 }

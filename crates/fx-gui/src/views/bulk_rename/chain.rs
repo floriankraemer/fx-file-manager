@@ -3,14 +3,17 @@
 use super::fields;
 use super::widgets::{dim, icon_button};
 use crate::theme;
-use crate::views::icons::Glyph;
-use crate::views::menu;
-use eframe::egui::{Align, Frame, Id, Layout, Popup, RichText, ScrollArea, Stroke, Ui};
+use crate::views::controls;
+use crate::views::icons::Icon;
+use crate::views::icons::lucide;
+use crate::views::{CONTENT_PADDING, menu};
+use eframe::egui::{Align, Frame, Id, Layout, Popup, ScrollArea, Stroke, Ui};
+use egui_theme::theme::BOX_RADIUS;
+use egui_theme::widgets::Button;
 use fx_app::bulk_rename::{Rule, Session, Step};
 use fx_app::t;
 
-const CARD_MARGIN: i8 = 8;
-const CARD_GAP: f32 = 6.0;
+const CARD_GAP: f32 = 8.0;
 
 enum Edit {
     Up(usize),
@@ -73,9 +76,10 @@ fn card(
     let mut changed = false;
     let mut edit = None;
     Frame::new()
+        .fill(egui_theme::theme::colors(ui.ctx()).panel)
         .stroke(Stroke::new(1.0, color))
-        .corner_radius(6)
-        .inner_margin(CARD_MARGIN)
+        .corner_radius(BOX_RADIUS)
+        .inner_margin(CONTENT_PADDING)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             edit = card_header(ui, index, count, step, &mut changed);
@@ -96,8 +100,8 @@ fn card_header(
 ) -> Option<Edit> {
     let mut edit = None;
     ui.horizontal(|ui| {
-        let title = RichText::new(t(title_key(&step.rule))).strong();
-        *changed |= ui.checkbox(&mut step.enabled, title).changed();
+        let title = t(title_key(&step.rule));
+        *changed |= controls::switch(ui, &mut step.enabled, title).changed();
         let layout = Layout::right_to_left(Align::Center);
         edit = ui
             .with_layout(layout, |ui| move_buttons(ui, index, count))
@@ -107,19 +111,14 @@ fn card_header(
 }
 
 fn move_buttons(ui: &mut Ui, index: usize, count: usize) -> Option<Edit> {
-    let delete = icon_button(ui, Glyph::Remove, t("bulk_rename.ui.delete_rule"), true);
+    let delete = icon_button(ui, Icon::CANCEL, t("bulk_rename.ui.delete_rule"), true);
     let down = icon_button(
         ui,
-        Glyph::SortDescending,
+        Icon::CHEVRON_DOWN,
         t("bulk_rename.ui.move_down"),
         index + 1 < count,
     );
-    let up = icon_button(
-        ui,
-        Glyph::SortAscending,
-        t("bulk_rename.ui.move_up"),
-        index > 0,
-    );
+    let up = icon_button(ui, Icon::CHEVRON_UP, t("bulk_rename.ui.move_up"), index > 0);
     if delete.clicked() {
         return Some(Edit::Delete(index));
     }
@@ -140,11 +139,11 @@ fn title_key(rule: &Rule) -> &'static str {
 }
 
 fn add_rule(ui: &mut Ui, steps: &mut Vec<Step>) -> bool {
-    let button = ui.button(t("bulk_rename.ui.add_rule"));
+    let button = ui.add(Button::new(t("bulk_rename.ui.add_rule")).icon(lucide::PLUS));
     let mut added = None;
     Popup::menu(&button).show(|ui| {
         for rule in Rule::defaults() {
-            if menu::item(ui, t(title_key(&rule)), "", true) {
+            if menu::item(ui, lucide::PLUS, t(title_key(&rule)), "", true) {
                 added = Some(rule);
             }
         }

@@ -2,17 +2,17 @@
 
 use super::widgets::dim;
 use crate::theme;
+use crate::views::CONTENT_PADDING;
 use eframe::egui::{Frame, Ui};
+use egui_theme::theme::BOX_RADIUS;
 use fx_app::bulk_rename::{Meta, Session, Stamp};
 use fx_app::t;
-
-const MARGIN: i8 = 8;
 
 pub(super) fn show(ui: &mut Ui, session: &Session, focused: Option<usize>) {
     Frame::new()
         .fill(theme::panel_hi())
-        .corner_radius(4)
-        .inner_margin(MARGIN)
+        .corner_radius(BOX_RADIUS)
+        .inner_margin(CONTENT_PADDING)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             match focused.and_then(|i| session.plan().items.get(i)) {

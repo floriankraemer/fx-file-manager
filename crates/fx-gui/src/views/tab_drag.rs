@@ -86,8 +86,8 @@ pub struct Strip {
 const SCROLL_EDGE: f32 = 24.0;
 /// Points per second.
 const SCROLL_SPEED: f32 = 600.0;
-/// Distance of the drop line from the slot it is next to: the middle of the space between slots.
-const LINE_OFFSET: f32 = 3.0;
+/// Distance of the drop line from the slot it is next to; tabs touch, so it sits on their edge.
+const LINE_OFFSET: f32 = 0.0;
 
 fn line_before(rect: Rect, gap: usize, group: Option<u64>) -> Target {
     Target {
@@ -442,9 +442,9 @@ mod tests {
             let target = strip().target_at(egui::pos2(x, 10.0), Dragged::Tab(10));
             target.map(|t| t.mark)
         };
-        assert_eq!(mark(130.0), Some(Mark::Line(117.0)));
-        assert_eq!(mark(280.0), Some(Mark::Line(293.0)));
-        assert_eq!(mark(450.0), Some(Mark::Line(383.0)));
+        assert_eq!(mark(130.0), Some(Mark::Line(120.0)));
+        assert_eq!(mark(280.0), Some(Mark::Line(290.0)));
+        assert_eq!(mark(450.0), Some(Mark::Line(380.0)));
     }
 
     #[test]
