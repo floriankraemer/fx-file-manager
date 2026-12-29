@@ -3,6 +3,21 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.20.0] - 2026-12-29
+
+### Added
+
+- The preview pane renders Markdown and HTML files, and HTML pages get thumbnails (#132).
+
+### Changed
+
+- Tabs are outlined, so they stand out from the strip behind them (#133).
+- Scroll bars are wider and their handles are easier to see (#133).
+
+### Removed
+
+- macOS builds and release assets. macOS is no longer supported.
+
 ## [0.19.0] - 2026-12-29
 
 ### Added
