@@ -1,0 +1,84 @@
+//! The preview pane on the right: the focused file as text, image or a short info card.
+
+mod card;
+mod image;
+mod text;
+
+use super::CONTENT_PADDING;
+use crate::theme;
+use eframe::egui::{self, Align, Layout, RichText, Ui};
+use egui_theme::widgets::{self, Button, Kind};
+use fx_app::preview::{Preview, PreviewContent};
+use fx_app::{Explorer, t};
+use std::sync::Arc;
+
+const BUSY_SIZE: f32 = 20.0;
+
+/// Frame of the pane; the caller adds it to the right panel.
+pub fn frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(theme::bg())
+        .inner_margin(CONTENT_PADDING)
+}
+
+/// Draws the pane. Never takes keyboard focus, so the file list keeps it.
+pub fn show(ui: &mut Ui, explorer: &mut Explorer) {
+    explorer.request_preview();
+    if let Some(deadline) = explorer.next_preview_deadline() {
+        let wait = deadline.saturating_duration_since(std::time::Instant::now());
+        ui.ctx().request_repaint_after(wait);
+    }
+    let content = explorer.preview_content().clone();
+    match content {
+        PreviewContent::Empty => hint(ui, t("preview.empty")),
+        PreviewContent::Loading => centered(ui, |ui| {
+            widgets::busy(ui, BUSY_SIZE);
+        }),
+        PreviewContent::NeedsConfirm => needs_confirm(ui, explorer),
+        PreviewContent::Ready(preview) => ready(ui, explorer, &preview),
+    }
+}
+
+fn centered(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ui.with_layout(
+        Layout::top_down(Align::Center).with_main_justify(false),
+        |ui| {
+            ui.add_space(ui.available_height() / 3.0);
+            add(ui);
+        },
+    );
+}
+
+fn hint(ui: &mut Ui, text: &str) {
+    centered(ui, |ui| {
+        ui.add(egui::Label::new(RichText::new(text).color(theme::dim())).wrap());
+    });
+}
+
+fn needs_confirm(ui: &mut Ui, explorer: &mut Explorer) {
+    let mut load = false;
+    centered(ui, |ui| {
+        ui.add(egui::Label::new(RichText::new(t("preview.network")).color(theme::dim())).wrap());
+        let button = Button::new(t("preview.load")).kind(Kind::Primary);
+        load = ui.add(button).clicked();
+    });
+    if load {
+        explorer.confirm_preview();
+    }
+}
+
+fn ready(ui: &mut Ui, explorer: &Explorer, preview: &Arc<Preview>) {
+    match &**preview {
+        Preview::Text {
+            text,
+            truncated,
+            encoding,
+            ..
+        } => text::show(ui, text, *truncated, encoding.label()),
+        Preview::Image { .. } | Preview::Poster { .. } => image::show(ui, preview),
+        Preview::Binary { size } => card::show(ui, explorer, *size, "preview.binary"),
+        Preview::TooLarge { size } => card::show(ui, explorer, *size, "preview.too_large"),
+        Preview::Unsupported { size } => card::show(ui, explorer, *size, "preview.unsupported"),
+        Preview::Failed(message) => card::failed(ui, message),
+    }
+}
