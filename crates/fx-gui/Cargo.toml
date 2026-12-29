@@ -16,7 +16,7 @@ log = "0.4"
 eframe = { version = "0.38.0", default-features = false, features = ["glow", "accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wayland", "x11"] }
 egui = "0.38.0"
 egui_extras = "0.38.0"
-egui-theme = { git = "https://github.com/floriankraemer/egui-theme", tag = "v0.2.0" }
+egui-theme = { git = "https://github.com/floriankraemer/egui-theme", tag = "v0.3.0" }
 fontdb = "0.23"
 fx-app = { path = "../fx-app" }
 fx-core = { path = "../fx-core" }
