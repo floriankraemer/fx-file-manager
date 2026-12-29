@@ -7,12 +7,15 @@ use std::{fmt, io};
 mod decode;
 #[cfg(target_os = "linux")]
 mod freedesktop;
+mod html;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "linux")]
 mod tumbler;
 #[cfg(windows)]
 mod windows;
+
+pub use html::{Page, render_page};
 
 /// The edge lengths thumbnails are produced at: the freedesktop `normal`, `large` and `x-large` sizes,
 /// so a cache another application filled is hit without rescaling.

@@ -11,6 +11,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 # Scaled IDCT: decodes a photo at up to 1/8 of its size, the main cost saving for camera JPEGs.
 jpeg-decoder = { version = "0.3", default-features = false }
 fast_image_resize = { version = "6", features = ["image"] }
+# Scratch directory and browser profile for HTML previews.
+tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 log = "0.4"
@@ -29,9 +31,6 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGImage"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSString", "NSURL"] }
 objc2-quick-look-thumbnailing = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "objc2-core-graphics", "QLThumbnailGenerationRequest", "QLThumbnailGenerator", "QLThumbnailRepresentation"] }
-
-[dev-dependencies]
-tempfile = "3"
 
 # A peer-to-peer connection, so tests can play the thumbnailer service without a bus.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
