@@ -59,7 +59,6 @@ pub fn show(
     let mut action = None;
     // A reserved (non-floating) bar keeps the row highlight from running under it.
     ui.spacing_mut().scroll.floating = false;
-    ui.spacing_mut().scroll.foreground_color = false;
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {

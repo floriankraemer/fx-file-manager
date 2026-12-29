@@ -28,6 +28,8 @@ pub fn button(ui: &mut Ui, rect: Rect, explorer: &Explorer, intents: &mut Vec<In
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             ui.set_width(WIDTH);
+            // A floating bar would cover the delete buttons at the right edge.
+            ui.spacing_mut().scroll.floating = false;
             ScrollArea::vertical().max_height(height).show(ui, |ui| {
                 open_tabs(ui, explorer, intents);
                 saved_groups(ui, explorer.saved_groups(), intents);

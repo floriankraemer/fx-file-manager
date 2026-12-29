@@ -192,19 +192,11 @@ fn place(explorer: &Explorer, items: &[(Item, f32)], area: Rect) -> Vec<(Item, S
 }
 
 fn draw(ui: &mut Ui, explorer: &Explorer, slots: &[(Item, Slot)], intents: &mut Vec<Intent>) {
-    let mut left = None;
     for (item, slot) in slots {
         match *item {
             Item::Chip(id) => show_chip(ui, explorer, id, slot.rect, intents),
-            Item::Tab(index) => {
-                let separator = left.is_some_and(|l| l != explorer.active_index());
-                show_tab(ui, explorer, index, slot.rect, separator, intents);
-            }
+            Item::Tab(index) => show_tab(ui, explorer, index, slot.rect, intents),
         }
-        left = match *item {
-            Item::Chip(_) => None,
-            Item::Tab(index) => Some(index),
-        };
     }
 }
 
@@ -230,14 +222,7 @@ fn start_drag(ui: &Ui, explorer: &Explorer, response: &Response, item: Dragged) 
     }
 }
 
-fn show_tab(
-    ui: &mut Ui,
-    explorer: &Explorer,
-    index: usize,
-    rect: Rect,
-    separator: bool,
-    intents: &mut Vec<Intent>,
-) {
+fn show_tab(ui: &mut Ui, explorer: &Explorer, index: usize, rect: Rect, intents: &mut Vec<Intent>) {
     let current = &explorer.tabs()[index];
     let title = explorer.tab_title(current);
     let close_hint = tip("tip.close_tab", Command::CloseTab);
@@ -245,7 +230,6 @@ fn show_tab(
     let shown = tab_widget(explorer, current, &title)
         .close_tooltip(&close_hint)
         .selected(index == explorer.active_index())
-        .separator(separator)
         .group_line(line.map(|g| theme::group_color(g.color)))
         .show(ui, rect, current.id());
     let response = if shown.truncated {
