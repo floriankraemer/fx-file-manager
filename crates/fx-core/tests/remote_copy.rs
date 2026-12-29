@@ -3,7 +3,7 @@
 use fx_core::{
     ByteRange, Caps, ConflictPolicy, Endpoint, EntryKind, ErrorOp, FileSystem, FsError, FsResult,
     FsWriter, Listing, Op, RemoteItem, RemotePath, RemoteRequest, RemoveMode, Resolution, Stat,
-    Summary, Transfer,
+    Summary, Transfer, TransferHandle,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, Cursor, Read, Write};
@@ -32,6 +32,8 @@ struct Faults {
     links: HashSet<String>,
     /// Sizes are not reported, as for documents a server renders on download.
     sizeless: bool,
+    /// Runs inside the first commit, while the transfer is certainly still going.
+    on_commit: Option<Box<dyn FnOnce() + Send>>,
 }
 
 struct Inner {
@@ -103,6 +105,10 @@ impl FsWriter for Writer {
         let data = std::mem::take(&mut self.buf);
         self.mem.put(&self.path, &data);
         self.committed = true;
+        let hook = self.mem.faults().on_commit.take();
+        if let Some(hook) = hook {
+            hook();
+        }
         Ok(())
     }
 }
@@ -725,8 +731,12 @@ fn a_copy_within_one_server_counts_two_streams_per_worker() {
 #[test]
 fn cancel_stops_the_transfer_and_leaves_only_complete_files() {
     let a = Mem::new(writable());
-    let b = Mem::slow(writable(), Duration::from_millis(20));
+    let b = Mem::new(writable());
     many_files(&a, 40);
+    let (tx, rx) = std::sync::mpsc::channel::<TransferHandle>();
+    b.faults().on_commit = Some(Box::new(move || {
+        rx.recv_timeout(Duration::from_secs(10)).unwrap().cancel();
+    }));
     let req = request(
         vec![(at(&a, "a", "/src"), at(&b, "b", "/dst"))],
         Op::Copy,
@@ -734,8 +744,7 @@ fn cancel_stops_the_transfer_and_leaves_only_complete_files() {
         2,
     );
     let transfer = Transfer::start_remote(req, || {});
-    sleep(Duration::from_millis(100));
-    transfer.handle().cancel();
+    tx.send(transfer.handle().clone()).unwrap();
     let s = transfer.join();
     assert!(s.cancelled);
     assert_eq!(s.items_done, 0);
@@ -744,7 +753,7 @@ fn cancel_stops_the_transfer_and_leaves_only_complete_files() {
         .into_iter()
         .filter(|n| n.starts_with("/dst/f"))
         .count();
-    assert!(files < 40, "{files}");
+    assert!((1..40).contains(&files), "{files}");
     assert!(
         b.names()
             .iter()
