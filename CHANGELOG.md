@@ -3,6 +3,30 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.19.0] - 2026-12-29
+
+### Added
+
+- "Dark" and "Light" themes (#129).
+
+### Changed
+
+- The whole interface uses the egui-theme design system: controls, dialogs, icons, notifications and the Settings window (#129).
+- Settings apply at once; the OK, Apply and Cancel buttons are gone (#129).
+- Tabs look like browser tabs and flow into the toolbar, with scroll arrows when they overflow (#129).
+- Menus are more compact (#129).
+- Checkboxes are switches, and notifications are closed with their close button (#129).
+- Building from source needs Rust 1.100 (#129).
+
+### Fixed
+
+- The drag label and several cut-off translations (#129).
+- FTP listing lines that are not entries are skipped (#127).
+
+### Security
+
+- The system keychain is accessed through keyring-core, which drops a vulnerable zbus version (RUSTSEC-2026-0724) (#130).
+
 ## [0.18.0] - 2026-12-10
 
 ### Added
