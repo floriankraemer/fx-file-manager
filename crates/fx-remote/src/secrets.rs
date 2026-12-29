@@ -2,9 +2,10 @@
 
 use crate::profile::ServerProfile;
 use fx_core::ServerId;
-use keyring::Entry;
+use keyring_core::{CredentialStore, Entry};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 const SERVICE: &str = "fx-explorer";
 
@@ -19,8 +20,8 @@ impl fmt::Display for SecretError {
 
 impl std::error::Error for SecretError {}
 
-impl From<keyring::Error> for SecretError {
-    fn from(e: keyring::Error) -> Self {
+impl From<keyring_core::Error> for SecretError {
+    fn from(e: keyring_core::Error) -> Self {
         Self(e.to_string())
     }
 }
@@ -63,14 +64,35 @@ impl fmt::Debug for Secrets {
     }
 }
 
+/// A new connection per operation, so a keychain that starts or restarts later is picked up.
+/// The default store is only ever set by tests.
+fn store() -> keyring_core::Result<Arc<CredentialStore>> {
+    keyring_core::get_default_store().map_or_else(os_store, Ok)
+}
+
+#[cfg(windows)]
+fn os_store() -> keyring_core::Result<Arc<CredentialStore>> {
+    Ok(windows_native_keyring_store::Store::new()?)
+}
+
+#[cfg(target_os = "macos")]
+fn os_store() -> keyring_core::Result<Arc<CredentialStore>> {
+    Ok(apple_native_keyring_store::keychain::Store::new()?)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn os_store() -> keyring_core::Result<Arc<CredentialStore>> {
+    Ok(zbus_secret_service_keyring_store::Store::new()?)
+}
+
 fn entry(server: &ServerId, name: &str) -> Result<Entry, SecretError> {
-    Ok(Entry::new(SERVICE, &format!("{server}/{name}"))?)
+    Ok(store()?.build(SERVICE, &format!("{server}/{name}"), None)?)
 }
 
 fn read_secret(server: &ServerId, name: &str) -> Result<Option<String>, SecretError> {
     match entry(server, name)?.get_password() {
         Ok(value) => Ok(Some(value)),
-        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(keyring_core::Error::NoEntry) => Ok(None),
         Err(e) => Err(e.into()),
     }
 }
@@ -81,7 +103,7 @@ pub fn store_secret(server: &ServerId, name: &str, value: &str) -> Result<(), Se
 
 pub fn delete_secret(server: &ServerId, name: &str) -> Result<(), SecretError> {
     match entry(server, name)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
         Err(e) => Err(e.into()),
     }
 }
@@ -118,6 +140,8 @@ pub fn load_secrets(profile: &ServerProfile) -> Result<Secrets, SecretError> {
 mod tests {
     use super::*;
     use crate::profile::ServerConfig;
+    use keyring_core::mock;
+    use std::sync::Once;
 
     #[test]
     fn values_are_stored_by_name() {
@@ -170,8 +194,14 @@ mod tests {
         assert_eq!(SecretError("boom".to_owned()).to_string(), "keychain: boom");
     }
 
+    /// Keeps tests off the OS keychain.
+    fn use_mock_keychain() {
+        static ONCE: Once = Once::new();
+        ONCE.call_once(|| keyring_core::set_default_store(mock::Store::new().unwrap()));
+    }
+
     fn profile(id: &str) -> ServerProfile {
-        memory_keychain::install();
+        use_mock_keychain();
         ServerProfile {
             id: ServerId::new(id).unwrap(),
             name: "s".to_owned(),
@@ -208,76 +238,16 @@ mod tests {
 
     #[test]
     fn a_failing_keychain_is_an_error_not_a_missing_secret() {
-        let profile = profile(memory_keychain::BROKEN);
+        let profile = profile("secrets-broken");
         let name = profile.secret_names()[0];
+        let item = entry(&profile.id, name).unwrap();
+        let item: &mock::Cred = item.as_any().downcast_ref().unwrap();
+        let lock = || item.set_error(keyring_core::Error::NoStorageAccess("locked".into()));
+        lock();
         assert!(load_secrets(&profile).is_err());
+        lock();
         assert!(store_secret(&profile.id, name, "v").is_err());
+        lock();
         assert!(delete_secrets(&profile).is_err());
-    }
-
-    /// Stands in for the OS keychain. keyring's own mock forgets a value with its `Entry`.
-    mod memory_keychain {
-        use keyring::credential::{Credential, CredentialApi, CredentialBuilderApi};
-        use std::any::Any;
-        use std::collections::BTreeMap;
-        use std::sync::{Mutex, Once};
-
-        /// Every call for this server fails.
-        pub const BROKEN: &str = "secrets-broken";
-
-        static STORE: Mutex<BTreeMap<String, Vec<u8>>> = Mutex::new(BTreeMap::new());
-
-        struct Item(String);
-        struct Builder;
-
-        pub fn install() {
-            static ONCE: Once = Once::new();
-            ONCE.call_once(|| keyring::set_default_credential_builder(Box::new(Builder)));
-        }
-
-        impl CredentialBuilderApi for Builder {
-            fn build(
-                &self,
-                _target: Option<&str>,
-                _service: &str,
-                user: &str,
-            ) -> keyring::Result<Box<Credential>> {
-                Ok(Box::new(Item(user.to_owned())))
-            }
-
-            fn as_any(&self) -> &dyn Any {
-                self
-            }
-        }
-
-        impl Item {
-            fn key(&self) -> keyring::Result<&str> {
-                let locked = || keyring::Error::NoStorageAccess("locked".into());
-                let open = !self.0.starts_with(BROKEN);
-                open.then_some(self.0.as_str()).ok_or_else(locked)
-            }
-        }
-
-        impl CredentialApi for Item {
-            fn set_secret(&self, secret: &[u8]) -> keyring::Result<()> {
-                let key = self.key()?.to_owned();
-                STORE.lock().unwrap().insert(key, secret.to_vec());
-                Ok(())
-            }
-
-            fn get_secret(&self) -> keyring::Result<Vec<u8>> {
-                let found = STORE.lock().unwrap().get(self.key()?).cloned();
-                found.ok_or(keyring::Error::NoEntry)
-            }
-
-            fn delete_credential(&self) -> keyring::Result<()> {
-                let removed = STORE.lock().unwrap().remove(self.key()?);
-                removed.map(drop).ok_or(keyring::Error::NoEntry)
-            }
-
-            fn as_any(&self) -> &dyn Any {
-                self
-            }
-        }
     }
 }
