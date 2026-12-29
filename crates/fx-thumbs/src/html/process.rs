@@ -56,3 +56,64 @@ fn hide_window(command: &mut Command) {
 
 #[cfg(not(windows))]
 fn hide_window(_command: &mut Command) {}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn shell(script: &str) -> Command {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        command
+    }
+
+    fn kind(result: Result<(), ThumbError>) -> ErrorKind {
+        match result {
+            Err(ThumbError::Io(e)) => e.kind(),
+            other => panic!("not an I/O error: {other:?}"),
+        }
+    }
+
+    const LONG: Duration = Duration::from_secs(20);
+
+    #[test]
+    fn a_successful_exit_is_ok() {
+        assert!(run(&mut shell("exit 0"), LONG, &|| false).is_ok());
+    }
+
+    #[test]
+    fn a_failing_exit_is_an_error() {
+        assert_eq!(
+            kind(run(&mut shell("exit 3"), LONG, &|| false)),
+            ErrorKind::Other
+        );
+    }
+
+    #[test]
+    fn a_child_over_the_timeout_is_killed() {
+        let start = Instant::now();
+        let result = run(
+            &mut shell("exec sleep 30"),
+            Duration::from_millis(50),
+            &|| false,
+        );
+        assert_eq!(kind(result), ErrorKind::TimedOut);
+        assert!(start.elapsed() < LONG);
+    }
+
+    #[test]
+    fn a_cancelled_child_is_killed_and_reaped() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("pid");
+        let mut command = shell("echo $$ > \"$0\"; exec sleep 30");
+        command.arg(&pid_file);
+        let pid = || fs::read_to_string(&pid_file).unwrap_or_default();
+        let result = run(&mut command, LONG, &|| pid().ends_with('\n'));
+        assert_eq!(kind(result), ErrorKind::Interrupted);
+        // A zombie would still be listed.
+        if cfg!(target_os = "linux") {
+            assert!(!std::path::Path::new("/proc").join(pid().trim()).exists());
+        }
+    }
+}

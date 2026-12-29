@@ -58,3 +58,45 @@ fn push_url_byte(url: &mut String, byte: u8, separator: bool) {
         let _ = write!(url, "%{byte:02X}");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HOSTILE: &str = "\"></iframe><script>alert(1)</script>&amp;";
+
+    #[test]
+    fn page_text_cannot_break_out_of_the_frame() {
+        let document = wrapper_document(HOSTILE, Path::new("/tmp"), true);
+        assert!(!document.contains("<script"));
+        assert_eq!(document.matches("</iframe>").count(), 1);
+        assert!(document.contains(
+            "srcdoc=\"&quot;&gt;&lt;/iframe&gt;&lt;script&gt;alert(1)&lt;/script&gt;&amp;amp;\""
+        ));
+    }
+
+    #[test]
+    fn the_frame_is_sandboxed_without_scripts_under_a_closed_policy() {
+        for local_files in [true, false] {
+            let document = wrapper_document("<p>hi</p>", Path::new("/tmp"), local_files);
+            assert!(document.contains("Content-Security-Policy"));
+            assert!(document.contains("default-src 'none'"));
+            assert!(document.contains("sandbox=\"allow-same-origin\""));
+            assert!(!document.contains("allow-scripts"));
+            assert!(!document.contains("script-src"));
+        }
+    }
+
+    #[test]
+    fn without_local_files_nothing_names_the_file_scheme() {
+        let document = wrapper_document("<p>hi</p>", Path::new("/tmp"), false);
+        assert!(!document.contains("file:"));
+        assert!(!document.contains("<base"));
+    }
+
+    #[test]
+    fn the_base_url_is_percent_encoded() {
+        let document = wrapper_document("", Path::new("/a b/#?%\"'é"), true);
+        assert!(document.contains("<base href=\"file:///a%20b/%23%3F%25%22%27%C3%A9/\">"));
+    }
+}

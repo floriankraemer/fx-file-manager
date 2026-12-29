@@ -57,3 +57,46 @@ fn page_or_pass(rendered: Result<DecodedImage, ThumbError>, source: &Source) -> 
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io;
+
+    fn hand_on(rendered: Result<DecodedImage, ThumbError>) -> Outcome {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.html");
+        std::fs::write(&path, "<p>").unwrap();
+        let source = Source {
+            path: &path,
+            meta: std::fs::metadata(&path).unwrap(),
+        };
+        page_or_pass(rendered, &source)
+    }
+
+    #[test]
+    fn a_failed_rendering_passes_the_file_on() {
+        for error in [
+            ThumbError::Unsupported,
+            ThumbError::Io(io::ErrorKind::TimedOut.into()),
+            ThumbError::Decode("bad screenshot".into()),
+        ] {
+            assert!(matches!(hand_on(Err(error)), Outcome::Pass));
+        }
+    }
+
+    #[test]
+    fn a_rendered_page_is_the_preview() {
+        let image = DecodedImage {
+            width: 1,
+            height: 1,
+            source_width: 1,
+            source_height: 1,
+            rgba: vec![0; 4],
+        };
+        assert!(matches!(
+            hand_on(Ok(image)),
+            Outcome::Done(Preview::Page { size: 3, .. })
+        ));
+    }
+}

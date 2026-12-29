@@ -264,3 +264,183 @@ fn web_link(url: &str) -> Option<String> {
     let web = scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https");
     web.then(|| url.to_owned())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn blocks(text: &str) -> Vec<Block> {
+        parse(text).blocks
+    }
+
+    fn plain(text: &str) -> Inline {
+        Inline::Text(Span {
+            text: text.into(),
+            ..Span::default()
+        })
+    }
+
+    fn paragraph(text: &str) -> Block {
+        Block::Paragraph(vec![plain(text)])
+    }
+
+    fn spans(text: &str) -> Vec<Span> {
+        let Some(Block::Paragraph(inlines)) = blocks(text).into_iter().next() else {
+            panic!("no paragraph");
+        };
+        let span = |inline| match inline {
+            Inline::Text(span) => Some(span),
+            Inline::Break => None,
+        };
+        inlines.into_iter().filter_map(span).collect()
+    }
+
+    fn links(text: &str) -> Vec<String> {
+        spans(text).into_iter().filter_map(|s| s.link).collect()
+    }
+
+    fn item(task: Option<bool>, blocks: Vec<Block>) -> ListItem {
+        ListItem { task, blocks }
+    }
+
+    #[test]
+    fn headings_keep_their_level() {
+        let expected = [(1, "one"), (3, "three")].map(|(level, text)| Block::Heading {
+            level,
+            inlines: vec![plain(text)],
+        });
+        assert_eq!(blocks("# one\n\n### three"), expected);
+    }
+
+    #[test]
+    fn emphasis_is_marked_on_the_spans() {
+        let styles: Vec<_> = spans("*i* **b** ~~s~~ `c`")
+            .into_iter()
+            .filter(|s| s.text != " ")
+            .map(|s| (s.text, s.italic, s.bold, s.strike, s.code))
+            .collect();
+        let expected = [
+            ("i", true, false, false, false),
+            ("b", false, true, false, false),
+            ("s", false, false, true, false),
+            ("c", false, false, false, true),
+        ]
+        .map(|(t, i, b, s, c)| (t.to_owned(), i, b, s, c));
+        assert_eq!(styles, expected);
+    }
+
+    #[test]
+    fn nested_and_ordered_lists_keep_their_shape() {
+        let inner = Block::List {
+            start: None,
+            items: vec![item(None, vec![paragraph("b")])],
+        };
+        let expected = Block::List {
+            start: Some(3),
+            items: vec![
+                item(None, vec![paragraph("a"), inner]),
+                item(None, vec![paragraph("c")]),
+            ],
+        };
+        assert_eq!(blocks("3. a\n   - b\n4. c"), [expected]);
+    }
+
+    #[test]
+    fn task_items_carry_their_state() {
+        let expected = Block::List {
+            start: None,
+            items: vec![
+                item(Some(true), vec![paragraph("done")]),
+                item(Some(false), vec![paragraph("open")]),
+            ],
+        };
+        assert_eq!(blocks("- [x] done\n- [ ] open"), [expected]);
+    }
+
+    #[test]
+    fn tables_keep_cells_and_alignments() {
+        let row = |a, b, c| vec![vec![plain(a)], vec![plain(b)], vec![plain(c)]];
+        let expected = Block::Table {
+            header: row("l", "c", "r"),
+            rows: vec![row("1", "2", "3")],
+            alignments: vec![Alignment::Left, Alignment::Center, Alignment::Right],
+        };
+        let text = "| l | c | r |\n|---|:-:|--:|\n| 1 | 2 | 3 |";
+        assert_eq!(blocks(text), [expected]);
+    }
+
+    #[test]
+    fn code_blocks_quotes_and_rules() {
+        let expected = [
+            Block::Code {
+                text: "*raw*\n".into(),
+            },
+            Block::Rule,
+            Block::Quote(vec![paragraph("q")]),
+        ];
+        assert_eq!(blocks("```\n*raw*\n```\n\n---\n\n> q"), expected);
+    }
+
+    #[test]
+    fn raw_html_is_shown_as_written() {
+        assert_eq!(
+            blocks("<div>\n<script>x</script>\n</div>"),
+            [Block::Paragraph(vec![
+                plain("<div>"),
+                Inline::Break,
+                plain("<script>x</script>"),
+                Inline::Break,
+                plain("</div>"),
+            ])]
+        );
+        assert_eq!(blocks("a <b>c</b>"), [paragraph("a <b>c</b>")]);
+    }
+
+    #[test]
+    fn an_image_shows_its_alt_text() {
+        assert_eq!(blocks("![a cat](cat.png)"), [paragraph("a cat")]);
+    }
+
+    #[test]
+    fn only_web_links_are_offered() {
+        assert_eq!(
+            links("[a](http://x.test) [b](HTTPS://y.test)"),
+            ["http://x.test", "HTTPS://y.test"]
+        );
+        for url in [
+            "javascript:alert(1)",
+            "javascript://%0Aalert(1)",
+            "file:///etc/passwd",
+            "mailto:a@b.test",
+            "other.md",
+            "//host.test/x",
+        ] {
+            assert!(links(&format!("[a]({url})")).is_empty(), "{url}");
+        }
+    }
+
+    fn depth(blocks: &[Block]) -> usize {
+        let of = |block: &Block| match block {
+            Block::Quote(inner) => 1 + depth(inner),
+            Block::List { items, .. } => {
+                1 + items.iter().map(|i| depth(&i.blocks)).max().unwrap_or(0)
+            }
+            _ => 0,
+        };
+        blocks.iter().map(of).max().unwrap_or(0)
+    }
+
+    #[test]
+    fn deeply_nested_input_stays_bounded() {
+        let quotes = format!("{}x", "> ".repeat(10_000));
+        let lists = format!("{}x", "- ".repeat(10_000));
+        let indented: String = (0..500)
+            .map(|n| format!("{}- x\n", "  ".repeat(n)))
+            .collect();
+        for text in [quotes, lists, indented] {
+            let document = parse(&text);
+            assert!(!document.blocks.is_empty());
+            assert!(depth(&document.blocks) <= MAX_DEPTH);
+        }
+    }
+}

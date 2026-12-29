@@ -105,3 +105,53 @@ fn ready(ui: &mut Ui, explorer: &Explorer, preview: &Arc<Preview>) {
         Preview::Failed(message) => card::failed(ui, message),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::wait_for;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    /// The pane for the only file of a fresh folder, once its preview is there.
+    fn pane(dir: &tempfile::TempDir, name: &str) -> Harness<'static, Explorer> {
+        std::fs::write(dir.path().join(name), "# title").unwrap();
+        let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});
+        wait_for(&mut explorer, |e| e.entry_path(0).is_some());
+        explorer.active_mut().select(Some(0));
+        let mut harness = Harness::new_ui_state(show, explorer);
+        settle(&mut harness);
+        harness
+    }
+
+    /// Draws until the preview is loaded; the busy indicator never lets the harness rest before that.
+    fn settle(harness: &mut Harness<'static, Explorer>) {
+        harness.step();
+        wait_for(harness.state_mut(), |e| {
+            matches!(e.preview_content(), PreviewContent::Ready(_))
+        });
+        harness.run();
+    }
+
+    #[test]
+    fn clicking_source_shows_the_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut harness = pane(&dir, "a.md");
+        harness.get_by_label(t("preview.source")).click();
+        harness.step();
+        assert_eq!(harness.state().preview_mode(), PreviewMode::Source);
+        settle(&mut harness);
+        let PreviewContent::Ready(preview) = harness.state().preview_content() else {
+            panic!("not loaded");
+        };
+        assert!(matches!(**preview, Preview::Text { .. }));
+        harness.get_by_label(t("preview.rendered"));
+    }
+
+    #[test]
+    fn a_plain_text_file_has_no_switch() {
+        let dir = tempfile::tempdir().unwrap();
+        let harness = pane(&dir, "a.txt");
+        assert!(harness.query_by_label(t("preview.source")).is_none());
+    }
+}

@@ -213,3 +213,55 @@ fn preview_timings() {
         );
     }
 }
+
+fn load_source(path: &Path) -> Preview {
+    load_preview(path, PreviewMode::Source, &AtomicU64::new(GEN), GEN).expect("not cancelled")
+}
+
+#[test]
+fn markdown_is_rendered_or_shown_as_source() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["a.md", "B.MD", "c.Markdown"] {
+        let path = write(&dir, name, b"# title");
+        assert!(matches!(load(&path), Preview::Markdown { .. }), "{name}");
+        assert_eq!(text(load_source(&path)).0, "# title");
+    }
+}
+
+#[test]
+fn html_source_is_its_text() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["a.html", "B.HTM"] {
+        let path = write(&dir, name, b"<p>x</p>");
+        assert!(has_rendered_form(&path), "{name}");
+        assert_eq!(text(load_source(&path)).0, "<p>x</p>");
+    }
+}
+
+#[test]
+fn oversized_html_is_shown_as_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(&dir, "big.html", &vec![b'x'; 4 * 1024 * 1024 + 1]);
+    let (body, truncated, _) = text(load(&path));
+    assert_eq!((body.len(), truncated), (PREVIEW_MAX_BYTES, true));
+}
+
+#[test]
+fn long_markdown_is_truncated() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(&dir, "big.md", &vec![b'x'; PREVIEW_MAX_BYTES + 10]);
+    assert!(matches!(
+        load(&path),
+        Preview::Markdown {
+            truncated: true,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn binary_markdown_is_binary() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(&dir, "blob.md", b"ab\0cd");
+    assert!(matches!(load(&path), Preview::Binary { size: 5 }));
+}

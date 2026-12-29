@@ -61,3 +61,86 @@ fn crop_blank_tail(image: &mut DecodedImage) {
     image.height = keep as u32;
     image.source_height = image.height;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    /// A short page is 4 pixels wide and `height` high: white, with one dark row at `content`.
+    fn image(height: usize, content: Option<usize>) -> DecodedImage {
+        let mut rgba = vec![255; 4 * 4 * height];
+        if let Some(row) = content {
+            rgba[row * 16] = 0;
+        }
+        DecodedImage {
+            width: 4,
+            height: height as u32,
+            source_width: 4,
+            source_height: height as u32,
+            rgba,
+        }
+    }
+
+    fn cropped_height(height: usize, content: Option<usize>) -> u32 {
+        let mut image = image(height, content);
+        crop_blank_tail(&mut image);
+        assert_eq!(image.rgba.len(), 16 * image.height as usize);
+        assert_eq!(image.source_height, image.height);
+        image.height
+    }
+
+    #[test]
+    fn a_short_page_is_cut_below_its_content() {
+        assert_eq!(cropped_height(3000, Some(100)), 101 + MARGIN as u32);
+    }
+
+    #[test]
+    fn a_full_page_keeps_its_height() {
+        assert_eq!(cropped_height(3000, Some(2999)), 3000);
+    }
+
+    #[test]
+    fn a_blank_page_keeps_a_minimal_height() {
+        assert_eq!(cropped_height(3000, None), MIN_HEIGHT as u32);
+    }
+
+    fn contains(image: &DecodedImage, color: [u8; 3]) -> bool {
+        image
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|p| p[..3] == color)
+    }
+
+    #[test]
+    #[ignore = "needs an installed browser"]
+    fn an_installed_browser_runs_no_script_and_makes_no_request() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let url = format!("http://{}", server.local_addr().unwrap());
+        let html = format!(
+            r#"<meta http-equiv="refresh" content="0;url={url}/refresh">
+<link rel="preconnect" href="{url}"><link rel="prefetch" href="{url}/prefetch">
+<link rel="stylesheet" href="{url}/style.css">
+<div style="width:100px;height:100px;background:#00f"></div>
+<script>document.write('<div style="width:100px;height:100px;background:#f00"></div>')</script>
+<script src="{url}/script.js"></script><img src="{url}/image.png">
+<iframe src="{url}/frame"></iframe><object data="{url}/object"></object>"#
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let page = Page {
+            html: &html,
+            base_dir: dir.path(),
+        };
+        let image = render_page(&page, &|| false).unwrap();
+        assert!(contains(&image, [0, 0, 255]), "the page was not drawn");
+        assert!(!contains(&image, [255, 0, 0]), "a script ran");
+        assert_eq!(
+            server.accept().map(|_| ()).unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock,
+            "a request reached the server"
+        );
+    }
+}

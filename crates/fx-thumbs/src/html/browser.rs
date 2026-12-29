@@ -32,7 +32,11 @@ user_pref("network.proxy.no_proxies_on", "");
 "#;
 
 pub(super) fn find() -> Option<Browser> {
-    candidates().into_iter().find(|b| b.path.is_file())
+    installed(candidates())
+}
+
+fn installed(candidates: Vec<Browser>) -> Option<Browser> {
+    candidates.into_iter().find(|b| b.path.is_file())
 }
 
 /// Where a browser may be on this system, the preferred first.
@@ -186,5 +190,126 @@ impl Browser {
                 url.into(),
             ],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn touch(path: &Path) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+    }
+
+    fn browser(family: Family) -> Browser {
+        Browser {
+            path: PathBuf::from("browser"),
+            family,
+        }
+    }
+
+    fn arguments(family: Family) -> Vec<String> {
+        browser(family)
+            .arguments(Path::new("work"), "file:///page.html")
+            .into_iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn has(arguments: &[String], wanted: &str) -> bool {
+        arguments.iter().any(|a| a == wanted)
+    }
+
+    #[test]
+    fn the_preferred_installed_browser_wins() {
+        let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        touch(&first.path().join("firefox"));
+        touch(&second.path().join("chromium"));
+        let path = env::join_paths([first.path(), second.path()]).unwrap();
+        let found = installed(linux_candidates(&path)).unwrap();
+        assert_eq!(found.path, second.path().join("chromium"));
+        assert_eq!(found.family, Family::Chromium);
+    }
+
+    #[test]
+    fn nothing_installed_finds_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(installed(linux_candidates(dir.path().as_os_str())), None);
+    }
+
+    #[test]
+    fn relative_path_entries_are_ignored() {
+        let path = env::join_paths(["", ".", "bin"]).unwrap();
+        assert!(linux_candidates(&path).is_empty());
+    }
+
+    #[test]
+    fn windows_prefers_edge_then_chrome_then_firefox() {
+        let dir = tempfile::tempdir().unwrap();
+        let var = |name: &str| (name == "ProgramFiles").then(|| dir.path().into());
+        let firefox = dir.path().join("Mozilla Firefox/firefox.exe");
+        let chrome = dir.path().join("Google/Chrome/Application/chrome.exe");
+        let edge = dir.path().join("Microsoft/Edge/Application/msedge.exe");
+        for expected in [firefox, chrome, edge] {
+            touch(&expected);
+            assert_eq!(installed(windows_candidates(&var)).unwrap().path, expected);
+        }
+    }
+
+    #[test]
+    fn macos_looks_inside_the_application_bundles() {
+        let dir = tempfile::tempdir().unwrap();
+        let firefox = dir.path().join("Firefox.app/Contents/MacOS/firefox");
+        touch(&firefox);
+        let found = installed(macos_candidates(&[dir.path().into()])).unwrap();
+        assert_eq!((found.path, found.family), (firefox, Family::Firefox));
+    }
+
+    #[test]
+    fn chromium_runs_headless_offline_with_its_own_profile() {
+        let args = arguments(Family::Chromium);
+        assert!(has(&args, "--headless"));
+        assert!(has(&args, "--host-resolver-rules=MAP * ~NOTFOUND"));
+        assert!(has(&args, "--window-size=1024,3000"));
+        let profile = Path::new("work").join("profile");
+        assert!(has(
+            &args,
+            &format!("--user-data-dir={}", profile.display())
+        ));
+        assert_eq!(args.last().unwrap(), "file:///page.html");
+    }
+
+    #[test]
+    fn firefox_runs_headless_apart_from_the_running_one() {
+        let args = arguments(Family::Firefox);
+        for wanted in ["--headless", "--no-remote", "--profile", "--screenshot"] {
+            assert!(has(&args, wanted), "{wanted} missing");
+        }
+        assert_eq!(args.last().unwrap(), "file:///page.html");
+    }
+
+    #[test]
+    fn only_firefox_needs_a_prefs_file() {
+        for (family, expected) in [(Family::Firefox, true), (Family::Chromium, false)] {
+            let dir = tempfile::tempdir().unwrap();
+            browser(family).prepare_profile(dir.path()).unwrap();
+            let prefs = fs::read_to_string(dir.path().join("profile/user.js"));
+            assert_eq!(prefs.is_ok_and(|p| p == FIREFOX_PREFS), expected);
+        }
+    }
+
+    #[test]
+    fn snap_browsers_use_their_shared_folder_when_it_exists() {
+        let home = tempfile::tempdir().unwrap();
+        let chromium = Path::new("/usr/bin/chromium-browser");
+        assert_eq!(snap_dir(chromium, home.path()), None);
+        let shared = home.path().join("snap/chromium/common");
+        fs::create_dir_all(&shared).unwrap();
+        assert_eq!(snap_dir(chromium, home.path()), Some(shared));
+        assert_eq!(
+            snap_dir(Path::new("/usr/bin/google-chrome"), home.path()),
+            None
+        );
     }
 }
