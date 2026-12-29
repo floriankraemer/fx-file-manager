@@ -19,7 +19,7 @@ fx-core = { path = "../fx-core" }
 log = "0.4"
 serde = { version = "1.0.229", features = ["derive"] }
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "sync", "time", "io-util"] }
-keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
+keyring-core = "1"
 
 # s3 provider
 rusty-s3 = { version = "0.12", optional = true }
@@ -43,6 +43,16 @@ bytes = { version = "1", optional = true }
 # sftp provider
 openssh-sftp-client = { version = "0.15", optional = true }
 futures-core = { version = "0.3", optional = true, default-features = false }
+
+# The OS keychain behind keyring-core; see src/secrets.rs.
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = { version = "1", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus-secret-service-keyring-store = { version = "2.1", default-features = false, features = ["crypto-rust", "rt-default"] }
 
 [dev-dependencies]
 toml = "1.1.8"

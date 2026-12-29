@@ -2,9 +2,10 @@
 
 use crate::profile::ServerProfile;
 use fx_core::ServerId;
-use keyring::Entry;
+use keyring_core::{CredentialStore, Entry};
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 const SERVICE: &str = "fx-explorer";
 
@@ -19,8 +20,8 @@ impl fmt::Display for SecretError {
 
 impl std::error::Error for SecretError {}
 
-impl From<keyring::Error> for SecretError {
-    fn from(e: keyring::Error) -> Self {
+impl From<keyring_core::Error> for SecretError {
+    fn from(e: keyring_core::Error) -> Self {
         Self(e.to_string())
     }
 }
@@ -63,14 +64,35 @@ impl fmt::Debug for Secrets {
     }
 }
 
+/// A new connection per operation, so a keychain that starts or restarts later is picked up.
+/// The default store is only ever set by tests.
+fn store() -> keyring_core::Result<Arc<CredentialStore>> {
+    keyring_core::get_default_store().map_or_else(os_store, Ok)
+}
+
+#[cfg(windows)]
+fn os_store() -> keyring_core::Result<Arc<CredentialStore>> {
+    Ok(windows_native_keyring_store::Store::new()?)
+}
+
+#[cfg(target_os = "macos")]
+fn os_store() -> keyring_core::Result<Arc<CredentialStore>> {
+    Ok(apple_native_keyring_store::keychain::Store::new()?)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn os_store() -> keyring_core::Result<Arc<CredentialStore>> {
+    Ok(zbus_secret_service_keyring_store::Store::new()?)
+}
+
 fn entry(server: &ServerId, name: &str) -> Result<Entry, SecretError> {
-    Ok(Entry::new(SERVICE, &format!("{server}/{name}"))?)
+    Ok(store()?.build(SERVICE, &format!("{server}/{name}"), None)?)
 }
 
 fn read_secret(server: &ServerId, name: &str) -> Result<Option<String>, SecretError> {
     match entry(server, name)?.get_password() {
         Ok(value) => Ok(Some(value)),
-        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(keyring_core::Error::NoEntry) => Ok(None),
         Err(e) => Err(e.into()),
     }
 }
@@ -81,7 +103,7 @@ pub fn store_secret(server: &ServerId, name: &str, value: &str) -> Result<(), Se
 
 pub fn delete_secret(server: &ServerId, name: &str) -> Result<(), SecretError> {
     match entry(server, name)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
         Err(e) => Err(e.into()),
     }
 }
@@ -215,12 +237,13 @@ mod tests {
         assert!(delete_secrets(&profile).is_err());
     }
 
-    /// Stands in for the OS keychain. keyring's own mock forgets a value with its `Entry`.
+    /// Stands in for the OS keychain, with one key that always fails.
     mod memory_keychain {
-        use keyring::credential::{Credential, CredentialApi, CredentialBuilderApi};
+        use keyring_core::api::{Credential, CredentialApi, CredentialStoreApi};
+        use keyring_core::{Entry, Error, Result};
         use std::any::Any;
-        use std::collections::BTreeMap;
-        use std::sync::{Mutex, Once};
+        use std::collections::{BTreeMap, HashMap};
+        use std::sync::{Arc, Mutex, Once};
 
         /// Every call for this server fails.
         pub const BROKEN: &str = "secrets-broken";
@@ -228,21 +251,31 @@ mod tests {
         static STORE: Mutex<BTreeMap<String, Vec<u8>>> = Mutex::new(BTreeMap::new());
 
         struct Item(String);
-        struct Builder;
+
+        #[derive(Debug)]
+        struct Keychain;
 
         pub fn install() {
             static ONCE: Once = Once::new();
-            ONCE.call_once(|| keyring::set_default_credential_builder(Box::new(Builder)));
+            ONCE.call_once(|| keyring_core::set_default_store(Arc::new(Keychain)));
         }
 
-        impl CredentialBuilderApi for Builder {
+        impl CredentialStoreApi for Keychain {
+            fn vendor(&self) -> String {
+                "fx test".to_owned()
+            }
+
+            fn id(&self) -> String {
+                "memory".to_owned()
+            }
+
             fn build(
                 &self,
-                _target: Option<&str>,
                 _service: &str,
                 user: &str,
-            ) -> keyring::Result<Box<Credential>> {
-                Ok(Box::new(Item(user.to_owned())))
+                _modifiers: Option<&HashMap<&str, &str>>,
+            ) -> Result<Entry> {
+                Ok(Entry::new_with_credential(Arc::new(Item(user.to_owned()))))
             }
 
             fn as_any(&self) -> &dyn Any {
@@ -251,28 +284,36 @@ mod tests {
         }
 
         impl Item {
-            fn key(&self) -> keyring::Result<&str> {
-                let locked = || keyring::Error::NoStorageAccess("locked".into());
+            fn key(&self) -> Result<&str> {
+                let locked = || Error::NoStorageAccess("locked".into());
                 let open = !self.0.starts_with(BROKEN);
                 open.then_some(self.0.as_str()).ok_or_else(locked)
             }
         }
 
         impl CredentialApi for Item {
-            fn set_secret(&self, secret: &[u8]) -> keyring::Result<()> {
+            fn set_secret(&self, secret: &[u8]) -> Result<()> {
                 let key = self.key()?.to_owned();
                 STORE.lock().unwrap().insert(key, secret.to_vec());
                 Ok(())
             }
 
-            fn get_secret(&self) -> keyring::Result<Vec<u8>> {
+            fn get_secret(&self) -> Result<Vec<u8>> {
                 let found = STORE.lock().unwrap().get(self.key()?).cloned();
-                found.ok_or(keyring::Error::NoEntry)
+                found.ok_or(Error::NoEntry)
             }
 
-            fn delete_credential(&self) -> keyring::Result<()> {
+            fn delete_credential(&self) -> Result<()> {
                 let removed = STORE.lock().unwrap().remove(self.key()?);
-                removed.map(drop).ok_or(keyring::Error::NoEntry)
+                removed.map(drop).ok_or(Error::NoEntry)
+            }
+
+            fn get_credential(&self) -> Result<Option<Arc<Credential>>> {
+                Ok(None)
+            }
+
+            fn get_specifiers(&self) -> Option<(String, String)> {
+                None
             }
 
             fn as_any(&self) -> &dyn Any {
