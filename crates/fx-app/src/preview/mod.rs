@@ -3,6 +3,7 @@
 mod cache;
 mod image;
 mod loader;
+pub mod markdown;
 mod previewer;
 mod system;
 mod text;
@@ -49,6 +50,12 @@ pub enum Preview {
         encoding: TextEncoding,
         size: u64,
     },
+    Markdown {
+        document: markdown::Document,
+        truncated: bool,
+        encoding: TextEncoding,
+        size: u64,
+    },
     Image {
         width: u32,
         height: u32,
@@ -91,6 +98,7 @@ pub enum PreviewContent {
 /// Tried in this order; a file that every loader passes on is binary.
 static LOADERS: &[&dyn PreviewLoader] = &[
     &image::ImageLoader,
+    &markdown::MarkdownLoader,
     &text_loader::TextLoader,
     &system::PosterLoader,
 ];

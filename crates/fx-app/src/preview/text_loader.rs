@@ -11,21 +11,38 @@ pub(super) struct TextLoader;
 
 impl PreviewLoader for TextLoader {
     fn load(&self, source: &Source, cancel: &Cancel) -> Outcome {
-        let (head, truncated) = match read_head(source.path, cancel) {
-            Ok(Some(read)) => read,
-            Ok(None) => return Outcome::Cancelled,
-            Err(e) => return Outcome::Done(Preview::Failed(e.to_string())),
-        };
-        let Some((text, encoding)) = decode_head(&head, truncated) else {
-            return Outcome::Pass;
-        };
-        Outcome::Done(Preview::Text {
-            text,
-            truncated,
-            encoding,
-            size: source.size(),
-        })
+        match read_decoded(source.path, cancel) {
+            Ok(head) => Outcome::Done(Preview::Text {
+                text: head.text,
+                truncated: head.truncated,
+                encoding: head.encoding,
+                size: source.size(),
+            }),
+            Err(outcome) => outcome,
+        }
     }
+}
+
+/// The head of a text file, decoded.
+pub(super) struct Head {
+    pub text: String,
+    pub truncated: bool,
+    pub encoding: TextEncoding,
+}
+
+/// The error is what a loader of text files answers when there is no text to show.
+pub(super) fn read_decoded(path: &Path, cancel: &Cancel) -> Result<Head, Outcome> {
+    let (head, truncated) = match read_head(path, cancel) {
+        Ok(Some(read)) => read,
+        Ok(None) => return Err(Outcome::Cancelled),
+        Err(e) => return Err(Outcome::Done(Preview::Failed(e.to_string()))),
+    };
+    let (text, encoding) = decode_head(&head, truncated).ok_or(Outcome::Pass)?;
+    Ok(Head {
+        text,
+        truncated,
+        encoding,
+    })
 }
 
 /// `None` when the bytes are binary.

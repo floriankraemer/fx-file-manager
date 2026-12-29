@@ -1,7 +1,9 @@
-//! The preview pane on the right: the focused file as text, image or a short info card.
+//! The preview pane on the right: the focused file as text, Markdown, image or a short info card.
 
 mod card;
+mod footer;
 mod image;
+mod markdown;
 mod text;
 
 use super::CONTENT_PADDING;
@@ -75,6 +77,7 @@ fn ready(ui: &mut Ui, explorer: &Explorer, preview: &Arc<Preview>) {
             encoding,
             ..
         } => text::show(ui, text, *truncated, encoding.label()),
+        Preview::Markdown { .. } => markdown::show(ui, preview),
         Preview::Image { .. } | Preview::Poster { .. } => image::show(ui, preview),
         Preview::Binary { size } => card::show(ui, explorer, *size, "preview.binary"),
         Preview::TooLarge { size } => card::show(ui, explorer, *size, "preview.too_large"),
