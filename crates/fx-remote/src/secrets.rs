@@ -140,6 +140,8 @@ pub fn load_secrets(profile: &ServerProfile) -> Result<Secrets, SecretError> {
 mod tests {
     use super::*;
     use crate::profile::ServerConfig;
+    use keyring_core::mock;
+    use std::sync::Once;
 
     #[test]
     fn values_are_stored_by_name() {
@@ -192,8 +194,14 @@ mod tests {
         assert_eq!(SecretError("boom".to_owned()).to_string(), "keychain: boom");
     }
 
+    /// Keeps tests off the OS keychain.
+    fn use_mock_keychain() {
+        static ONCE: Once = Once::new();
+        ONCE.call_once(|| keyring_core::set_default_store(mock::Store::new().unwrap()));
+    }
+
     fn profile(id: &str) -> ServerProfile {
-        memory_keychain::install();
+        use_mock_keychain();
         ServerProfile {
             id: ServerId::new(id).unwrap(),
             name: "s".to_owned(),
@@ -230,95 +238,16 @@ mod tests {
 
     #[test]
     fn a_failing_keychain_is_an_error_not_a_missing_secret() {
-        let profile = profile(memory_keychain::BROKEN);
+        let profile = profile("secrets-broken");
         let name = profile.secret_names()[0];
+        let item = entry(&profile.id, name).unwrap();
+        let item: &mock::Cred = item.as_any().downcast_ref().unwrap();
+        let lock = || item.set_error(keyring_core::Error::NoStorageAccess("locked".into()));
+        lock();
         assert!(load_secrets(&profile).is_err());
+        lock();
         assert!(store_secret(&profile.id, name, "v").is_err());
+        lock();
         assert!(delete_secrets(&profile).is_err());
-    }
-
-    /// Stands in for the OS keychain, with one key that always fails.
-    mod memory_keychain {
-        use keyring_core::api::{Credential, CredentialApi, CredentialStoreApi};
-        use keyring_core::{Entry, Error, Result};
-        use std::any::Any;
-        use std::collections::{BTreeMap, HashMap};
-        use std::sync::{Arc, Mutex, Once};
-
-        /// Every call for this server fails.
-        pub const BROKEN: &str = "secrets-broken";
-
-        static STORE: Mutex<BTreeMap<String, Vec<u8>>> = Mutex::new(BTreeMap::new());
-
-        struct Item(String);
-
-        #[derive(Debug)]
-        struct Keychain;
-
-        pub fn install() {
-            static ONCE: Once = Once::new();
-            ONCE.call_once(|| keyring_core::set_default_store(Arc::new(Keychain)));
-        }
-
-        impl CredentialStoreApi for Keychain {
-            fn vendor(&self) -> String {
-                "fx test".to_owned()
-            }
-
-            fn id(&self) -> String {
-                "memory".to_owned()
-            }
-
-            fn build(
-                &self,
-                _service: &str,
-                user: &str,
-                _modifiers: Option<&HashMap<&str, &str>>,
-            ) -> Result<Entry> {
-                Ok(Entry::new_with_credential(Arc::new(Item(user.to_owned()))))
-            }
-
-            fn as_any(&self) -> &dyn Any {
-                self
-            }
-        }
-
-        impl Item {
-            fn key(&self) -> Result<&str> {
-                let locked = || Error::NoStorageAccess("locked".into());
-                let open = !self.0.starts_with(BROKEN);
-                open.then_some(self.0.as_str()).ok_or_else(locked)
-            }
-        }
-
-        impl CredentialApi for Item {
-            fn set_secret(&self, secret: &[u8]) -> Result<()> {
-                let key = self.key()?.to_owned();
-                STORE.lock().unwrap().insert(key, secret.to_vec());
-                Ok(())
-            }
-
-            fn get_secret(&self) -> Result<Vec<u8>> {
-                let found = STORE.lock().unwrap().get(self.key()?).cloned();
-                found.ok_or(Error::NoEntry)
-            }
-
-            fn delete_credential(&self) -> Result<()> {
-                let removed = STORE.lock().unwrap().remove(self.key()?);
-                removed.map(drop).ok_or(Error::NoEntry)
-            }
-
-            fn get_credential(&self) -> Result<Option<Arc<Credential>>> {
-                Ok(None)
-            }
-
-            fn get_specifiers(&self) -> Option<(String, String)> {
-                None
-            }
-
-            fn as_any(&self) -> &dyn Any {
-                self
-            }
-        }
     }
 }
