@@ -13,6 +13,9 @@ on:
       - Cargo.lock
       - clippy.toml
       - .github/workflows/macos.yml
+  pull_request:
+    paths:
+      - .github/workflows/macos.yml
   workflow_dispatch:
 
 permissions:

@@ -9,7 +9,7 @@ If you want it signed or notarized, do that with your own Apple Developer accoun
 ## What this means
 
 - `.github/workflows/macos.yml` runs clippy and the tests on GitHub's free macOS runner after each push to `master` that touches code.
-  Pull requests do not run it.
+  Pull requests run it only when they change that workflow.
 - GitHub cancels the job when no macOS runner is free within 15 minutes, so a cancelled run says nothing about the code.
 - Releases, including the rolling `latest` build, contain no macOS assets.
 - The macOS code may be broken at any time, and nobody checks the app by hand.
