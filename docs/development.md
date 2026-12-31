@@ -117,7 +117,11 @@ Frame times of a real window while results stream in were not measured.
 ## Builds and releases
 
 Linux and Windows artifacts are built in Docker (`docker/Dockerfile`), so they need no local toolchain.
-CI and releases do not cover [macOS](macos.md).
+Releases do not cover [macOS](macos.md); CI only runs the tests there.
+
+The dependencies are a Docker layer of their own (`cargo chef cook`), rebuilt only when `Cargo.lock`, a dependency list or the toolchain changes.
+CI keeps that layer in the GitHub cache, so a build there compiles only the workspace crates.
+Only `master` writes CI caches; pull requests and tags read them.
 
 
 ```

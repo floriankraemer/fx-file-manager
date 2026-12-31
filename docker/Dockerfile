@@ -40,6 +40,26 @@ RUN arch="$(uname -m)" \
     && rm -rf /tmp/sccache.tar.gz "/tmp/${dir}" \
     && sccache --version
 
+# cargo-chef builds the dependencies alone, from a recipe without the sources
+# and the workspace version, so that step is an ordinary cached layer.
+ARG CARGO_CHEF_VERSION=0.1.79
+ARG CARGO_CHEF_SHA256_X86_64=691dab93f98ca8d9008a2fa2968cb66fc536ccd62e3654ab798c147f7e0625f5
+ARG CARGO_CHEF_SHA256_AARCH64=88e7cc098891895068489621dd2fb70612f4d1576fe20d8e97b9dc5932dfca17
+RUN arch="$(uname -m)" \
+    && case "$arch" in \
+          x86_64) sha="$CARGO_CHEF_SHA256_X86_64" ;; \
+          aarch64) sha="$CARGO_CHEF_SHA256_AARCH64" ;; \
+          *) echo "no cargo-chef checksum for $arch" >&2; exit 1 ;; \
+       esac \
+    && dir="cargo-chef-${arch}-unknown-linux-musl" \
+    && curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/cargo-chef.tar.xz \
+      "https://github.com/LukeMathWalker/cargo-chef/releases/download/v${CARGO_CHEF_VERSION}/${dir}.tar.xz" \
+    && echo "${sha}  /tmp/cargo-chef.tar.xz" | sha256sum -c - \
+    && tar -xJf /tmp/cargo-chef.tar.xz -C /tmp \
+    && install -m 755 "/tmp/${dir}/cargo-chef" /usr/local/cargo/bin/cargo-chef \
+    && rm -rf /tmp/cargo-chef.tar.xz "/tmp/${dir}" \
+    && cargo chef --version
+
 # sccache does not cache incremental compilation, and dev builds enable it, so
 # turn it off for the cache to hit.
 ENV RUSTC_WRAPPER=sccache \
@@ -47,6 +67,16 @@ ENV RUSTC_WRAPPER=sccache \
     CARGO_INCREMENTAL=0
 
 WORKDIR /workspace
+
+# ---------------------------------------------------------------------------
+# planner: reduces the workspace to its dependency recipe. It runs on every
+# source change, but its output, and so every layer built from it, only changes
+# with the dependencies.
+# ---------------------------------------------------------------------------
+FROM base AS planner
+
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
 
 # ---------------------------------------------------------------------------
 # linux-builder: toolchain plus the runtime and dev libraries egui/winit need,
@@ -72,10 +102,17 @@ ENV CARGO_TARGET_DIR=/workspace/target
 
 # ---------------------------------------------------------------------------
 # linux-artifact: release binaries, exported as dist/linux/.
-# The target dir is a cache mount so unchanged dependencies stay fresh between
-# builds and cargo skips them; sccache alone still re-runs every rustc call.
+# The dependencies are a layer, not a target cache mount: CI exports layers to
+# the GitHub cache, but never cache mounts.
 # ---------------------------------------------------------------------------
-FROM linux-builder AS linux-build
+FROM linux-builder AS linux-deps
+
+COPY --from=planner /workspace/recipe.json .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/sccache \
+    cargo chef cook --release --locked -p fx-gui -p fx-cli
+
+FROM linux-deps AS linux-build
 
 COPY . .
 ARG FX_GIT_HASH
@@ -83,7 +120,6 @@ ARG FX_BUILD_DATE
 ENV FX_GIT_HASH=$FX_GIT_HASH FX_BUILD_DATE=$FX_BUILD_DATE
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/sccache \
-    --mount=type=cache,id=fx-target-linux,target=/workspace/target \
     cargo build --release --locked -p fx-gui -p fx-cli \
     && mkdir -p /out && cp target/release/fx-gui target/release/fx /out/
 
@@ -120,16 +156,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 ENV CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
 
+FROM windows-builder AS windows-deps
+
+COPY --from=planner /workspace/recipe.json .
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/sccache \
+    cargo chef cook --release --locked --target x86_64-pc-windows-gnu -p fx-gui -p fx-cli
+
+FROM windows-deps AS windows-build
+
 COPY . .
 ARG FX_GIT_HASH
 ARG FX_BUILD_DATE
 ENV FX_GIT_HASH=$FX_GIT_HASH FX_BUILD_DATE=$FX_BUILD_DATE
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/sccache \
-    --mount=type=cache,id=fx-target-windows,target=/workspace/target \
     cargo build --release --locked --target x86_64-pc-windows-gnu -p fx-gui -p fx-cli \
     && mkdir -p /out && cp target/x86_64-pc-windows-gnu/release/fx-gui.exe target/x86_64-pc-windows-gnu/release/fx.exe /out/
 
 FROM scratch AS windows-artifact
-COPY --from=windows-builder /out/ /windows/
+COPY --from=windows-build /out/ /windows/
 USER 65534:65534
