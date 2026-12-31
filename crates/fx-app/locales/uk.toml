@@ -4,6 +4,7 @@
 system = "Типова для системи"
 
 [menu]
+custom_actions = "Власні дії"
 preview = "Панель перегляду"
 file = "Файл"
 view = "Вигляд"
@@ -748,6 +749,8 @@ remote_archive = "Архіви на сервері поки що не можна
 invalid_name = "недопустиме ім’я"
 
 [notice]
+menu_spawn_failed = "Не вдалося запустити «{name}»: {error}"
+menu_failed = "«{name}» завершилася з кодом {code}"
 connect_failed = "Не вдалося підключити {share}: {reason}"
 eject_failed = "Не вдалося витягти {name}: {reason}"
 unmount_failed = "Не вдалося відмонтувати {name}: {reason}"
@@ -1437,3 +1440,19 @@ partial = "Скасовано {done} з {total} для {label}. Перша пр�
 redo_partial = "Повторено {done} з {total} для {label}. Перша проблема: {error}"
 nothing_to_undo = "Нічого скасовувати"
 nothing_to_redo = "Нічого повторювати"
+
+[context_menu]
+warning_entry = "{file}, запис {n}: {reason}"
+warning_file = "{file}: {reason}"
+
+[context_menu.problem]
+syntax = "{error}"
+no_label = "Відсутня назва."
+no_kind = "Виберіть принаймні файли, теки або тло."
+no_command = "Відсутня команда."
+program_placeholder = "Назва програми не може містити заповнювач."
+relative_program = "Програму треба вказати простим іменем або повним шляхом."
+unknown_placeholder = "Невідомий заповнювач {placeholder}."
+paths_not_whole = "{paths} має бути окремим аргументом."
+mixed_paths = "{paths} не можна поєднувати з {path}, {name} чи {stem}."
+shell_placeholder = "Команди оболонки не підтримують заповнювачі; використовуйте змінні FX_."

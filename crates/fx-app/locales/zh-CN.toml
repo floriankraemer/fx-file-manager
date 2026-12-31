@@ -4,6 +4,7 @@
 system = "系统默认"
 
 [menu]
+custom_actions = "自定义操作"
 preview = "预览窗格"
 file = "文件"
 view = "查看"
@@ -670,6 +671,8 @@ remote_archive = "暂不支持解压或压缩服务器上的压缩包"
 invalid_name = "名称无效"
 
 [notice]
+menu_spawn_failed = "无法启动“{name}”：{error}"
+menu_failed = "“{name}”失败，退出代码 {code}"
 connect_failed = "无法连接 {share}：{reason}"
 eject_failed = "无法弹出 {name}：{reason}"
 unmount_failed = "无法卸载 {name}：{reason}"
@@ -1260,3 +1263,19 @@ partial = "{label}：已撤销{done}/{total}项。第一个问题：{error}"
 redo_partial = "{label}：已重做{done}/{total}项。第一个问题：{error}"
 nothing_to_undo = "没有可撤销的操作"
 nothing_to_redo = "没有可重做的操作"
+
+[context_menu]
+warning_entry = "{file}，第 {n} 项：{reason}"
+warning_file = "{file}：{reason}"
+
+[context_menu.problem]
+syntax = "{error}"
+no_label = "缺少标签。"
+no_kind = "请至少选择文件、文件夹或背景之一。"
+no_command = "缺少命令。"
+program_placeholder = "程序名不能包含占位符。"
+relative_program = "程序必须是单纯的名称或完整路径。"
+unknown_placeholder = "未知占位符 {placeholder}。"
+paths_not_whole = "{paths} 必须单独作为一个参数。"
+mixed_paths = "{paths} 不能与 {path}、{name} 或 {stem} 同时使用。"
+shell_placeholder = "Shell 命令不能使用占位符，请改用 FX_ 变量。"

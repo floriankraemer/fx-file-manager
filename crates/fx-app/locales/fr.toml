@@ -4,6 +4,7 @@
 system = "Par défaut du système"
 
 [menu]
+custom_actions = "Actions personnalisées"
 preview = "Volet d'aperçu"
 file = "Fichier"
 view = "Affichage"
@@ -696,6 +697,8 @@ remote_archive = "Les archives sur un serveur ne peuvent pas encore être extrai
 invalid_name = "nom non valide"
 
 [notice]
+menu_spawn_failed = "Impossible de démarrer « {name} » : {error}"
+menu_failed = "« {name} » a échoué avec le code de sortie {code}"
 connect_failed = "Impossible de connecter {share} : {reason}"
 eject_failed = "Impossible d’éjecter {name} : {reason}"
 unmount_failed = "Impossible de démonter {name} : {reason}"
@@ -1319,3 +1322,19 @@ partial = "{done} sur {total} annulés pour {label}. Premier problème : {error}
 redo_partial = "{done} sur {total} rétablis pour {label}. Premier problème : {error}"
 nothing_to_undo = "Rien à annuler"
 nothing_to_redo = "Rien à rétablir"
+
+[context_menu]
+warning_entry = "{file}, entrée {n} : {reason}"
+warning_file = "{file} : {reason}"
+
+[context_menu.problem]
+syntax = "{error}"
+no_label = "Le libellé est manquant."
+no_kind = "Choisissez au moins fichiers, dossiers ou arrière-plan."
+no_command = "La commande est manquante."
+program_placeholder = "Le nom du programme ne peut pas contenir d’espace réservé."
+relative_program = "Le programme doit être un simple nom ou un chemin complet."
+unknown_placeholder = "Espace réservé inconnu {placeholder}."
+paths_not_whole = "{paths} doit être un argument à part entière."
+mixed_paths = "{paths} ne peut pas être combiné avec {path}, {name} ou {stem}."
+shell_placeholder = "Les commandes shell n’acceptent pas d’espaces réservés ; utilisez les variables FX_."

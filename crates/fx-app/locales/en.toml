@@ -5,6 +5,7 @@
 system = "System default"
 
 [menu]
+custom_actions = "Custom actions"
 preview = "Preview pane"
 file = "File"
 view = "View"
@@ -697,6 +698,8 @@ remote_archive = "Archives on a server cannot be extracted or compressed yet"
 invalid_name = "invalid name"
 
 [notice]
+menu_spawn_failed = "Could not start \"{name}\": {error}"
+menu_failed = "\"{name}\" failed with exit code {code}"
 connect_failed = "Could not connect {share}: {reason}"
 eject_failed = "Could not eject {name}: {reason}"
 unmount_failed = "Could not unmount {name}: {reason}"
@@ -1320,3 +1323,19 @@ partial = "Undid {done} of {total} for {label}. First problem: {error}"
 redo_partial = "Redid {done} of {total} for {label}. First problem: {error}"
 nothing_to_undo = "Nothing to undo"
 nothing_to_redo = "Nothing to redo"
+
+[context_menu]
+warning_entry = "{file}, entry {n}: {reason}"
+warning_file = "{file}: {reason}"
+
+[context_menu.problem]
+syntax = "{error}"
+no_label = "The label is missing."
+no_kind = "Choose at least one of files, folders or background."
+no_command = "The command is missing."
+program_placeholder = "The program name cannot contain a placeholder."
+relative_program = "The program must be a plain name or a full path."
+unknown_placeholder = "Unknown placeholder {placeholder}."
+paths_not_whole = "{paths} must be an argument on its own."
+mixed_paths = "{paths} cannot be combined with {path}, {name} or {stem}."
+shell_placeholder = "Shell commands cannot use placeholders; use the FX_ variables instead."

@@ -4,6 +4,7 @@
 system = "Predeterminado del sistema"
 
 [menu]
+custom_actions = "Acciones personalizadas"
 preview = "Panel de vista previa"
 file = "Archivo"
 view = "Ver"
@@ -696,6 +697,8 @@ remote_archive = "Los archivos comprimidos de un servidor aún no se pueden extr
 invalid_name = "nombre no válido"
 
 [notice]
+menu_spawn_failed = "No se pudo iniciar «{name}»: {error}"
+menu_failed = "«{name}» terminó con el código de salida {code}"
 connect_failed = "No se pudo conectar {share}: {reason}"
 eject_failed = "No se pudo expulsar {name}: {reason}"
 unmount_failed = "No se pudo desmontar {name}: {reason}"
@@ -1319,3 +1322,19 @@ partial = "Se deshicieron {done} de {total} para {label}. Primer problema: {erro
 redo_partial = "Se rehicieron {done} de {total} para {label}. Primer problema: {error}"
 nothing_to_undo = "Nada que deshacer"
 nothing_to_redo = "Nada que rehacer"
+
+[context_menu]
+warning_entry = "{file}, entrada {n}: {reason}"
+warning_file = "{file}: {reason}"
+
+[context_menu.problem]
+syntax = "{error}"
+no_label = "Falta la etiqueta."
+no_kind = "Elija al menos archivos, carpetas o fondo."
+no_command = "Falta el comando."
+program_placeholder = "El nombre del programa no puede contener un marcador."
+relative_program = "El programa debe ser un nombre simple o una ruta completa."
+unknown_placeholder = "Marcador desconocido {placeholder}."
+paths_not_whole = "{paths} debe ser un argumento por sí solo."
+mixed_paths = "{paths} no se puede combinar con {path}, {name} ni {stem}."
+shell_placeholder = "Los comandos de shell no admiten marcadores; use las variables FX_."

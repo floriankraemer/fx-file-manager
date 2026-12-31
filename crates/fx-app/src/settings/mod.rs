@@ -10,6 +10,7 @@ mod servers;
 mod sidebar;
 
 use crate::columns::ListColumn;
+use crate::context_menu::{StoredEntry, deserialize_entries};
 use crate::i18n::Language;
 use crate::place_group::PlaceGroup;
 use columns::LegacyColumns;
@@ -120,6 +121,12 @@ pub struct Settings {
     pub bulk_rename: BulkRenameSettings,
     /// Remote servers: connections, tab titles and transfers.
     pub servers: ServerSettings,
+    /// Custom context menu entries.
+    #[serde(
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "deserialize_entries"
+    )]
+    pub context_menu: Vec<StoredEntry>,
 }
 
 impl Default for Settings {
@@ -163,6 +170,7 @@ impl Default for Settings {
             archive: ArchiveSettings::default(),
             bulk_rename: BulkRenameSettings::default(),
             servers: ServerSettings::default(),
+            context_menu: Vec::new(),
         }
     }
 }
@@ -219,6 +227,19 @@ impl Settings {
         self.list_font_size = clamp_font_size(self.list_font_size, defaults.list_font_size);
         self.tree_font_size = clamp_font_size(self.tree_font_size, defaults.tree_font_size);
         self.icon_size = self.icon_size.clamp(MIN_ICON_SIZE, MAX_ICON_SIZE);
+    }
+
+    /// Swaps a custom menu entry with its neighbor and returns its new index; `None` at the end of the list.
+    pub fn move_menu_entry(&mut self, index: usize, up: bool) -> Option<usize> {
+        let target = match up {
+            true => index.checked_sub(1)?,
+            false => index + 1,
+        };
+        if index.max(target) >= self.context_menu.len() {
+            return None;
+        }
+        self.context_menu.swap(index, target);
+        Some(target)
     }
 
     /// Saves to [`Settings::path`]. Fails if there is no config directory.
@@ -390,6 +411,7 @@ mod tests {
                 keepalive_secs: 0,
                 ..ServerSettings::default()
             },
+            context_menu: Vec::new(),
         };
         settings.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path), settings);
