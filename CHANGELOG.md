@@ -3,6 +3,26 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.20.1] - 2026-12-31
+
+### Added
+
+- Releases contain an unsigned macOS disk image for Apple Silicon again (#135).
+
+### Changed
+
+- The label beside the pointer only says "Move" or "Copy" where a drop does that; elsewhere it counts the dragged items (#137).
+- The toolbars and the sidebar have less padding (#136).
+
+### Fixed
+
+- Dragging files from a network drive into another program no longer closes fx on Windows (#137).
+- Files can be dragged into a program that lies in front of the fx window on Windows (#137).
+
+### Security
+
+- Updated `zbus` and `zvariant` for RUSTSEC-2026-0740 and RUSTSEC-2026-0741 (#135).
+
 ## [0.20.0] - 2026-12-29
 
 ### Added
