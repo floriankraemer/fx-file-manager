@@ -33,6 +33,7 @@ impl Explorer {
             settings.measures_free_space() != self.settings.measures_free_space();
         let preload_changed = settings.preload_subfolders != self.settings.preload_subfolders;
         self.settings = settings;
+        self.context_menu.rebuild(&self.settings.context_menu);
         self.apply_free_space_setting(free_space_changed);
         if preload_changed {
             for w in 0..self.windows.len() {
