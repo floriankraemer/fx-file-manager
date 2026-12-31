@@ -1329,6 +1329,7 @@ nothing_to_undo = "Nothing to undo"
 nothing_to_redo = "Nothing to redo"
 
 [context_menu]
+unc_folder = "Network folders cannot be used by shell commands and batch files."
 open_failed = "Could not open the settings file: {error}"
 warning_entry = "{file}, entry {n}: {reason}"
 warning_file = "{file}: {reason}"

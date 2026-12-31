@@ -1328,6 +1328,7 @@ nothing_to_undo = "Nichts rückgängig zu machen"
 nothing_to_redo = "Nichts zu wiederholen"
 
 [context_menu]
+unc_folder = "Shell-Befehle und Batchdateien können nicht in Netzwerkordnern ausgeführt werden."
 open_failed = "Die Einstellungsdatei konnte nicht geöffnet werden: {error}"
 warning_entry = "{file}, Eintrag {n}: {reason}"
 warning_file = "{file}: {reason}"

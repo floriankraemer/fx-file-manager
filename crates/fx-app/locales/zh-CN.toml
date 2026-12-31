@@ -1269,6 +1269,7 @@ nothing_to_undo = "没有可撤销的操作"
 nothing_to_redo = "没有可重做的操作"
 
 [context_menu]
+unc_folder = "Shell 命令和批处理文件无法在网络文件夹中运行。"
 open_failed = "无法打开设置文件：{error}"
 warning_entry = "{file}，第 {n} 项：{reason}"
 warning_file = "{file}：{reason}"

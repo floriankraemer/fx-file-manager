@@ -397,6 +397,7 @@ With `shell = true` the strings of `command` are joined and run by `sh -c`, or `
 Placeholders are not allowed there, so that a file name never becomes shell code.
 The shell runs once and reads `FX_PATH`, `FX_PATHS` (one path per line), `FX_DIR`, `FX_NAME` and `FX_STEM`; `FX_PATH`, `FX_NAME` and `FX_STEM` are those of the first item.
 Always quote these variables.
+On Windows, shell commands and batch files do not run in network folders (`\\server\share`), because `cmd.exe` cannot work there.
 
 ### Drop-in files
 

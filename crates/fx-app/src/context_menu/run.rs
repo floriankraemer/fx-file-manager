@@ -1,7 +1,7 @@
 //! Starting the processes of an entry. Blocks until they exit, so call it off the UI thread.
 
 use super::expand::Invocation;
-use crate::i18n::tr;
+use crate::i18n::{t, tr};
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::io;
@@ -49,9 +49,14 @@ pub(crate) fn run(
 
 fn spawn(invocation: &Invocation, folder: &Path) -> io::Result<Child> {
     let mut command = if invocation.shell {
+        refuse_unc(folder)?;
         shell(&invocation.argv[0])?
     } else {
-        let mut command = Command::new(resolve(&invocation.argv[0])?);
+        let program = resolve(&invocation.argv[0])?;
+        if is_batch(&program) {
+            refuse_unc(folder)?;
+        }
+        let mut command = Command::new(program);
         command.args(&invocation.argv[1..]);
         command
     };
@@ -67,6 +72,27 @@ fn spawn(invocation: &Invocation, folder: &Path) -> io::Result<Child> {
     }
     hide_console(&mut command);
     command.spawn()
+}
+
+/// `cmd.exe` cannot work in a network folder and would silently run in `C:\Windows` instead.
+fn refuse_unc(folder: &Path) -> io::Result<()> {
+    match cfg!(windows) && is_unc(folder) {
+        true => Err(io::Error::other(t("context_menu.unc_folder"))),
+        false => Ok(()),
+    }
+}
+
+/// `\\server\share`, also in its verbatim form, but no verbatim drive path.
+pub(super) fn is_unc(folder: &Path) -> bool {
+    let text = folder.as_os_str().to_string_lossy();
+    let verbatim_or_device = text.starts_with(r"\\?\") || text.starts_with(r"\\.\");
+    text.starts_with(r"\\?\UNC\") || (text.starts_with(r"\\") && !verbatim_or_device)
+}
+
+/// Run by `cmd.exe` even without `shell`.
+pub(super) fn is_batch(program: &Path) -> bool {
+    let batch = |ext: &OsStr| ext.eq_ignore_ascii_case("bat") || ext.eq_ignore_ascii_case("cmd");
+    program.extension().is_some_and(batch)
 }
 
 #[cfg(not(windows))]

@@ -1446,6 +1446,7 @@ nothing_to_undo = "Нічого скасовувати"
 nothing_to_redo = "Нічого повторювати"
 
 [context_menu]
+unc_folder = "Команди оболонки та пакетні файли не можуть працювати в мережевих папках."
 open_failed = "Не вдалося відкрити файл налаштувань: {error}"
 warning_entry = "{file}, запис {n}: {reason}"
 warning_file = "{file}: {reason}"
