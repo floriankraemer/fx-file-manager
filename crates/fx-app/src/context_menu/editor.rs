@@ -85,6 +85,7 @@ impl MenuEditor {
 
     /// Stores the form if it is a valid entry; otherwise `entries` stays as it is.
     pub fn commit(&mut self, entries: &mut Vec<StoredEntry>) {
+        self.sync(entries);
         if !self.has_form() {
             return;
         }
@@ -102,6 +103,7 @@ impl MenuEditor {
 
     /// Removes the selected entry, or drops the unsaved one.
     pub fn remove(&mut self, entries: &mut Vec<StoredEntry>) {
+        self.sync(entries);
         if let Some(index) = self.selected().filter(|&i| i < entries.len()) {
             entries.remove(index);
         }
@@ -109,6 +111,7 @@ impl MenuEditor {
     }
 
     pub fn move_selected(&mut self, settings: &mut Settings, up: bool) {
+        self.sync(&settings.context_menu);
         let Slot::Stored(index, _) = &mut self.slot else {
             return;
         };
