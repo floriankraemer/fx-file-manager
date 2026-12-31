@@ -44,8 +44,8 @@ pub use clipboard::{ClipboardFiles, SystemClipboard};
 pub use columns::{ListColumn, cloud_status_label};
 pub use context_menu::{
     Count, DEFAULT_MENU_ICON, EntryForm, Invocation, Kind as MenuKind, LoadedEntry, MENU_ICONS,
-    MenuEntry, MenuMatch, MenuNode, Os as MenuOs, Problem as MenuProblem, Selection, StoredEntry,
-    Warning as MenuWarning, entries_for, expand,
+    MenuEditor, MenuEntry, MenuMatch, MenuNode, Os as MenuOs, Problem as MenuProblem, Selection,
+    StoredEntry, Warning as MenuWarning, entries_for, expand,
 };
 pub use explorer::ServerFollowUp;
 pub use explorer::{

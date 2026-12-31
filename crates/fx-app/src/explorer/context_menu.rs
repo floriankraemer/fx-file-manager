@@ -1,8 +1,9 @@
 //! Custom context menu entries: the resolved list, what they apply to, and running them.
 
-use super::Explorer;
+use super::{Explorer, open_with_system};
 use crate::bulk_rename::Item;
 use crate::context_menu::{LoadedEntry, MenuNode, Selection, Warning, expand, menu_tree, run};
+use crate::i18n::tr;
 use crate::location::is_archive_folder;
 use crate::remote_paths::is_remote_path;
 use fx_core::Location;
@@ -33,8 +34,13 @@ impl Explorer {
 
     /// The selected rows of the active tab; `None` where custom entries are not offered.
     pub fn menu_selection_rows(&self) -> Option<Selection> {
+        self.menu_selection_of(self.active().selection())
+    }
+
+    /// These rows of the active tab, such as a right-clicked row that is not selected yet.
+    pub fn menu_selection_of(&self, rows: Vec<usize>) -> Option<Selection> {
         let selection = self.menu_selection_background()?;
-        let items = self.selection_items();
+        let items = self.items_of(rows);
         (!items.is_empty()).then_some(Selection { items, ..selection })
     }
 
@@ -81,6 +87,21 @@ impl Explorer {
                 wake();
             });
         });
+    }
+
+    /// Opens `settings.toml` in the system's editor, writing it first if there is none yet.
+    pub fn open_settings_file(&mut self) {
+        let Some(path) = self.settings_path.clone() else {
+            return;
+        };
+        let written = match path.exists() {
+            true => Ok(()),
+            false => self.settings.save_to(&path),
+        };
+        if let Err(error) = written.and_then(|()| open_with_system(&path)) {
+            let text = tr("context_menu.open_failed", &[("error", &error.to_string())]);
+            self.notify_error(text);
+        }
     }
 
     /// Picks up edits of `settings.toml` entries and drop-ins; call when a window gains focus.

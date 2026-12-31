@@ -1,5 +1,6 @@
 //! Custom context menu entries declared by the user; see issue #55 and `docs/settings.md`.
 
+mod editor;
 mod expand;
 mod form;
 mod load;
@@ -9,6 +10,7 @@ mod placeholders;
 mod problem;
 mod run;
 
+pub use editor::MenuEditor;
 pub use expand::{Invocation, expand};
 pub use form::EntryForm;
 pub(crate) use load::ContextMenu;
