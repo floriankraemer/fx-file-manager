@@ -2,8 +2,7 @@
 
 A performance optimized cross platform file manager written in Rust.
 
-fx is built and released for Linux and Windows.
-**macOS is [not supported](macos.md).**
+fx is built and released for Linux, Windows and macOS (Apple Silicon, [unsigned](macos.md)).
 
 ![Screenshot of the fx File Manager](screenshot.png)
 

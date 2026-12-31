@@ -23,7 +23,7 @@ make coverage                 # cargo-llvm-cov, fails under 85% lines (fx-gui ex
 ```
 
 Rust edition 2024, MSRV 1.100. Release profile is fat LTO, 1 codegen unit, `panic = "abort"`, `strip = true`. eframe uses the glow (OpenGL) renderer, not wgpu: smaller binary, faster first frame.
-Linux and Windows release artifacts are built in Docker (`make build-linux`, `make build-windows`); macOS is unsupported: tests only, in `macos.yml`; never make another job wait for a macOS runner or add macOS release assets (`docs/macos.md`).
+Linux and Windows release artifacts are built in Docker (`make build-linux`, `make build-windows`); The unsigned macOS disk image is built on a macOS runner in `release.yml`, which adds it to the draft afterwards; never make a Linux or Windows job wait for a macOS runner (`docs/macos.md`).
 
 ## Architecture
 

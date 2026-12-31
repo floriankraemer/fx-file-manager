@@ -23,7 +23,7 @@ It opens SSH/SFTP, FTP/FTPS, WebDAV, S3 and Google Drive servers as tabs, shows 
 
 ## Platforms
 
-fx is built and released for Linux and Windows.
+fx is built and released for Linux, Windows and macOS (Apple Silicon, [unsigned](docs/macos.md)).
 
 ## Documentation
 

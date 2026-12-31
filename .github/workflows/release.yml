@@ -74,8 +74,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Without the macOS image, which may or may not be there yet: publish-macos adds it.
       - uses: actions/download-artifact@v8
         with:
+          pattern: '{linux-*,windows}'
           path: artifacts
           merge-multiple: true
 
@@ -90,3 +92,92 @@ jobs:
             --title "$TAG" \
             --generate-notes \
             ./*
+
+  # Beside the build matrix, so the draft never waits for a macOS runner: GitHub
+  # cancels the job when none is free within 15 minutes. Re-run it then, and
+  # `publish-macos` adds the disk image to the existing release.
+  macos:
+    name: Build / macOS arm64
+    needs: meta
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.meta.outputs.version }}
+      FX_GIT_HASH: ${{ needs.meta.outputs.git_hash }}
+      FX_BUILD_DATE: ${{ needs.meta.outputs.build_date }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build
+        run: cargo build --release --locked -p fx-gui -p fx-cli
+
+      - name: Smoke test
+        run: |
+          set -eu
+          [ "$(target/release/fx --version)" = "fx $VERSION" ]
+          target/release/fx . --quiet
+          grep -qa "$FX_GIT_HASH" target/release/fx-gui
+
+      - name: Assemble app bundle and dmg
+        run: |
+          set -eux
+          stage="$(mktemp -d)"
+          app="$stage/fx.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp target/release/fx-gui "$app/Contents/MacOS/fx-gui"
+          sed "s/@VERSION@/$VERSION/g" assets/macos/Info.plist > "$app/Contents/Info.plist"
+
+          iconset="$(mktemp -d)/icon.iconset"
+          mkdir -p "$iconset"
+          for sz in 16 32 128 256 512; do
+            sips -z $sz $sz assets/icon.png --out "$iconset/icon_${sz}x${sz}.png"
+            sips -z $((sz*2)) $((sz*2)) assets/icon.png --out "$iconset/icon_${sz}x${sz}@2x.png"
+          done
+          iconutil -c icns "$iconset" -o "$app/Contents/Resources/icon.icns"
+
+          name="fx-v$VERSION-macos-arm64"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname fx -srcfolder "$stage" -ov -format UDZO "$name.dmg"
+          shasum -a 256 "$name.dmg" > "$name.dmg.sha256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: |
+            *.dmg
+            *.dmg.sha256
+
+  publish-macos:
+    name: Add macOS to the draft
+    needs: [publish, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: macos
+
+      - name: Upload the disk image and extend the checksums
+        run: |
+          set -eux
+          cd macos
+          gh release download "$TAG" --pattern SHA256SUMS
+          sed -i '/\.dmg$/d' SHA256SUMS
+          sha256sum ./*.dmg | sed 's|\./||' >> SHA256SUMS
+          gh release upload "$TAG" --clobber ./*
+
+      - name: Explain the unsigned app in the release notes
+        run: |
+          set -eu
+          gh release view "$TAG" --json body --jq .body > notes.md
+          if grep -q 'xattr -cr' notes.md; then exit 0; fi
+          printf '\n%s\n%s\n' \
+            'The macOS app (Apple Silicon) is not signed, so Gatekeeper refuses to open it.' \
+            'Copy it to Applications, then run `xattr -cr /Applications/fx.app` once.' >> notes.md
+          gh release edit "$TAG" --notes-file notes.md

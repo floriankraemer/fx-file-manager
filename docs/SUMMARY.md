@@ -13,7 +13,7 @@
 - [Themes](themes.md)
 - [Console app](console.md)
 - [Logging](logging.md)
-- [macOS: tested, not supported](macos.md)
+- [macOS: unsigned builds](macos.md)
 
 # Internals
 

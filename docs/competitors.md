@@ -10,7 +10,7 @@ fx data comes from this documentation, see [Features](features.md).
 
 | | fx | [File Pilot](https://filepilot.tech/) | [Max Commander](https://sterling.ltd/products/max-commander) | [Arbora](https://arborafm.dev/features) |
 | --- | --- | --- | --- | --- |
-| Platforms | Linux, Windows ([macOS not supported](macos.md)) | Windows (others planned) | Windows | macOS, Windows, Linux |
+| Platforms | Linux, Windows, macOS ([unsigned](macos.md)) | Windows (others planned) | Windows | macOS, Windows, Linux |
 | Source | Open source, GPL-3.0-only | Closed (source sale planned, not open source) | Closed | Closed |
 | Model | Free | Free beta, paid v1 license | Free edition plus paid Pro | Free Community edition plus paid Pro |
 | Paid price | none | Not found on the fetched page | €15 Founder offer (100 licenses), then €25 | Personal $29 beta / $49 regular, Commercial $99 beta / $149 regular |

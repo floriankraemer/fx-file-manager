@@ -117,7 +117,7 @@ Frame times of a real window while results stream in were not measured.
 ## Builds and releases
 
 Linux and Windows artifacts are built in Docker (`docker/Dockerfile`), so they need no local toolchain.
-Releases do not cover [macOS](macos.md); CI only runs the tests there.
+The [macOS](macos.md) disk image is built on a macOS runner in `release.yml`.
 
 The dependencies are a Docker layer of their own (`cargo chef cook`), rebuilt only when `Cargo.lock`, a dependency list or the toolchain changes.
 CI keeps that layer in the GitHub cache, so a build there compiles only the workspace crates.
@@ -129,7 +129,7 @@ make test-container   # fmt, clippy -D warnings, tests, inside the Linux image
 make e2e              # launch fx-gui under Xvfb, screenshot to dist/e2e/screenshot.png
 make build-linux      # dist/linux/{fx,fx-gui}
 make build-windows    # dist/windows/{fx.exe,fx-gui.exe}
-make build-osx        # unsupported, on your own Mac only: dist/macos/
+make build-osx        # on a Mac only: dist/macos/
 ```
 
 ## Build info
@@ -146,6 +146,7 @@ To override locally: `FX_GIT_HASH=abc123 FX_BUILD_DATE=2026-01-01 cargo build -p
 
 Bump `version` in the workspace `Cargo.toml`, commit, then tag `vX.Y.Z`.
 `.github/workflows/release.yml` refuses a tag that does not match the version and publishes Linux (tar.gz, .deb, AppImage) and Windows (zip, MSI) assets.
+The macOS disk image joins the draft when its own job ends; if no macOS runner was free, re-run that job.
 
 ## Documentation screenshots
 
