@@ -42,7 +42,14 @@ impl Warning {
 }
 
 type Stamp = Vec<(PathBuf, Option<SystemTime>, u64)>;
-type DropIn = (String, Result<Vec<StoredEntry>, Problem>);
+
+/// A drop-in file as last read. One that does not parse keeps the entries it had.
+#[derive(Debug)]
+struct DropIn {
+    file: String,
+    stored: Vec<StoredEntry>,
+    problem: Option<Problem>,
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct ContextMenu {
@@ -58,7 +65,7 @@ impl ContextMenu {
         let mut menu = Self::default();
         if let Some(path) = settings_path {
             menu.stamp = stamp(path);
-            menu.drop_ins = read_drop_ins(&path.with_file_name(DROP_IN_DIR));
+            menu.drop_ins = read_drop_ins(&path.with_file_name(DROP_IN_DIR), Vec::new());
         }
         menu.rebuild(stored);
         menu
@@ -78,10 +85,10 @@ impl ContextMenu {
         self.warnings.clear();
         self.add("settings.toml", None, stored);
         let drop_ins = std::mem::take(&mut self.drop_ins);
-        for (file, read) in &drop_ins {
-            match read {
-                Ok(stored) => self.add(file, Some(file), stored),
-                Err(problem) => self.warn(file, None, problem.clone()),
+        for drop_in in &drop_ins {
+            self.add(&drop_in.file, Some(&drop_in.file), &drop_in.stored);
+            if let Some(problem) = &drop_in.problem {
+                self.warn(&drop_in.file, None, problem.clone());
             }
         }
         self.drop_ins = drop_ins;
@@ -94,14 +101,18 @@ impl ContextMenu {
         settings_path: &Path,
         stored: &mut Vec<StoredEntry>,
     ) -> bool {
-        if stamp(settings_path) == self.stamp {
+        let current = stamp(settings_path);
+        if current == self.stamp {
             return false;
         }
         let read = read_file(settings_path);
         if let Ok(Some(entries)) = &read {
             stored.clone_from(entries);
         }
-        *self = Self::load(Some(settings_path), stored);
+        let dir = settings_path.with_file_name(DROP_IN_DIR);
+        self.drop_ins = read_drop_ins(&dir, std::mem::take(&mut self.drop_ins));
+        self.stamp = current;
+        self.rebuild(stored);
         if let Err(problem) = read {
             self.warn("settings.toml", None, problem);
         }
@@ -157,15 +168,32 @@ fn drop_in_paths(dir: &Path) -> Vec<PathBuf> {
     paths
 }
 
-fn read_drop_ins(dir: &Path) -> Vec<DropIn> {
+fn read_drop_ins(dir: &Path, previous: Vec<DropIn>) -> Vec<DropIn> {
     drop_in_paths(dir)
         .into_iter()
         .filter_map(|path| {
-            let name = path.file_name()?.to_string_lossy().into_owned();
-            let read = read_file(&path).map(Option::unwrap_or_default);
-            Some((name, read))
+            let file = path.file_name()?.to_string_lossy().into_owned();
+            Some(read_drop_in(&path, file, &previous))
         })
         .collect()
+}
+
+fn read_drop_in(path: &Path, file: String, previous: &[DropIn]) -> DropIn {
+    let (stored, problem) = match read_file(path) {
+        Ok(stored) => (stored.unwrap_or_default(), None),
+        Err(problem) => {
+            let kept = previous.iter().find(|drop_in| drop_in.file == file);
+            (
+                kept.map(|d| d.stored.clone()).unwrap_or_default(),
+                Some(problem),
+            )
+        }
+    };
+    DropIn {
+        file,
+        stored,
+        problem,
+    }
 }
 
 fn stamp(settings_path: &Path) -> Stamp {
