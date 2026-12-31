@@ -22,8 +22,8 @@ pub struct EntryForm {
     pub linux: bool,
     pub windows: bool,
     pub macos: bool,
-    /// One argument per line.
-    pub command: String,
+    /// The program and then one item per argument, so that any argument survives editing.
+    pub command: Vec<String>,
     pub shell: bool,
     pub wait: bool,
     /// Labels for languages the form has no field for; kept as they are.
@@ -46,7 +46,7 @@ impl Default for EntryForm {
             linux: false,
             windows: false,
             macos: false,
-            command: String::new(),
+            command: Vec::new(),
             shell: false,
             wait: false,
             other_labels: BTreeMap::new(),
@@ -76,7 +76,7 @@ impl From<&MenuEntry> for EntryForm {
             linux: m.os.contains(&Os::Linux),
             windows: m.os.contains(&Os::Windows),
             macos: m.os.contains(&Os::Macos),
-            command: entry.command.join("\n"),
+            command: entry.command.clone(),
             shell: entry.shell,
             wait: entry.wait,
             other_labels,
@@ -94,12 +94,7 @@ impl EntryForm {
             label: self.label.clone(),
             icon: non_empty(&self.icon),
             group: non_empty(&self.group),
-            command: self
-                .command
-                .lines()
-                .filter(|line| !line.is_empty())
-                .map(str::to_owned)
-                .collect(),
+            command: self.command.clone(),
             shell: self.shell,
             wait: self.wait,
             matches: self.matches(),

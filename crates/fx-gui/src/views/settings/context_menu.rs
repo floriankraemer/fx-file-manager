@@ -11,6 +11,8 @@ use fx_app::{Count, DEFAULT_MENU_ICON, EntryForm, MENU_ICONS, StoredEntry, t, tr
 
 const FIELD_WIDTH: f32 = 320.0;
 const COMMAND_LINES: usize = 4;
+/// Room beside an argument field for its remove button.
+const REMOVE_WIDTH: f32 = 100.0;
 
 /// The stored entries and the buttons that change the list.
 pub(super) fn list_rows(ui: &mut Ui, f: &mut Form) {
@@ -187,17 +189,42 @@ fn count_text(count: Count) -> &'static str {
 
 fn command_rows(ui: &mut Ui, form: &mut EntryForm) {
     let row = Row::new(t("menu_editor.command")).help(t("menu_editor.command_note"));
+    let script = form.shell && form.command.len() <= 1;
+    let lines = if script { COMMAND_LINES } else { 1 };
     row.show(ui, FIELD_WIDTH, |ui, name| {
-        let field = TextEdit::multiline(&mut form.command)
-            .font(egui::TextStyle::Monospace)
-            .desired_rows(COMMAND_LINES)
-            .desired_width(FIELD_WIDTH.min(ui.available_width()));
-        ui.add(field).labelled_by(name);
+        ui.vertical(|ui| argument_fields(ui, name, &mut form.command, lines));
     });
     let shell = Row::new(t("menu_editor.shell")).help(t("menu_editor.shell_note"));
     toggle_row(ui, shell, &mut form.shell);
     let wait = Row::new(t("menu_editor.wait")).help(t("menu_editor.wait_note"));
     toggle_row(ui, wait, &mut form.wait);
+}
+
+/// One field each, because an argument may be empty or span lines.
+fn argument_fields(ui: &mut Ui, name: egui::Id, command: &mut Vec<String>, lines: usize) {
+    if command.is_empty() {
+        command.push(String::new());
+    }
+    let width = FIELD_WIDTH.min(ui.available_width()) - REMOVE_WIDTH;
+    let mut removed = None;
+    for (index, argument) in command.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            let field = TextEdit::multiline(argument)
+                .font(egui::TextStyle::Monospace)
+                .desired_rows(lines)
+                .desired_width(width);
+            ui.add(field).labelled_by(name);
+            if index > 0 && button(ui, Icon::DISCARD, "menu_editor.remove", true) {
+                removed = Some(index);
+            }
+        });
+    }
+    if let Some(index) = removed {
+        command.remove(index);
+    }
+    if button(ui, icons::lucide::PLUS, "menu_editor.add_argument", true) {
+        command.push(String::new());
+    }
 }
 
 /// Read-only: the drop-in entries with their file, and everything that was skipped while loading.

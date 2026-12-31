@@ -341,6 +341,7 @@ The Context menu page of the settings window lists the entries of `settings.toml
 **Add**, **Remove**, **Move up** and **Move down** change the list, and the form below edits the selected entry.
 A change is saved as soon as the entry is valid; until then the page says what is wrong and the stored entry stays as it was.
 A new entry is stored only once it is complete.
+The command has one field per argument, so an argument may be empty or span several lines.
 An entry that cannot be read is marked with its reason; it stays in the file until you remove it.
 Entries from drop-in files are listed with their file name and cannot be edited.
 If `settings.toml` cannot be read when fx saves, fx first copies it to `settings.toml.corrupt`.
