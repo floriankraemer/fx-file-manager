@@ -952,6 +952,26 @@ impl App {
         }
     }
 
+    /// Whether the drag from window `index` would land in fx now. Without a global pointer nobody can tell,
+    /// so it is assumed to.
+    fn drag_lands(&self, ctx: &Context, index: usize) -> bool {
+        let own = self.viewport_at(index);
+        let (Some(dragged), Some(pointer)) = (
+            DragAndDrop::payload::<Dragged>(ctx),
+            dnd::global_pointer(ctx, own),
+        ) else {
+            return true;
+        };
+        let windows = self.window_areas(ctx);
+        dnd::lands(
+            pointer,
+            &dnd::tree_folders(ctx),
+            &windows,
+            own,
+            &dragged.paths,
+        )
+    }
+
     /// The area a drag from another window would land on, when that lies in window `index`.
     fn internal_drop_area(&self, ctx: &Context, index: usize) -> Option<DropArea> {
         let dragged = DragAndDrop::payload::<Dragged>(ctx)?;
@@ -1117,7 +1137,8 @@ impl App {
 
     /// What floats over window `index`: drag feedback, its dialog, the settings blocker and the toast.
     fn overlays(&mut self, ctx: &Context, index: usize) {
-        views::dnd::feedback(ctx, self.explorer.settings().drag_copy_modifier);
+        let modifier = self.explorer.settings().drag_copy_modifier;
+        dnd::feedback(ctx, modifier, self.drag_lands(ctx, index));
         if let Some(dialog) = &mut self.windows[index].dialog
             && dialogs::show(ctx, dialog, &mut self.explorer)
         {

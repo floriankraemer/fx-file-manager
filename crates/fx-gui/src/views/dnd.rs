@@ -357,8 +357,22 @@ pub fn highlight(ctx: &Context, area: Rect) {
     );
 }
 
-/// Labels the pointer with what a drop would do, while a drag is in progress.
-pub fn feedback(ctx: &Context, modifier: DragModifier) {
+/// Whether the drag of `sources` from window `own` lands on something in fx when it is released at `pointer`.
+pub fn lands(
+    pointer: Pos2,
+    tree: &[DropArea],
+    windows: &[DropArea],
+    own: ViewportId,
+    sources: &[PathBuf],
+) -> bool {
+    drop_target(pointer, tree, &[], None, sources)
+        .or_else(|| drop_target(pointer, &[], windows, Some(own), sources))
+        .is_some()
+}
+
+/// Labels the pointer while a drag is in progress: with what a drop would do if it `lands` in fx,
+/// else only with what is dragged, since the files may be on their way to another program.
+pub fn feedback(ctx: &Context, modifier: DragModifier, lands: bool) {
     let Some(dragged) = DragAndDrop::payload::<Dragged>(ctx) else {
         return;
     };
@@ -371,7 +385,7 @@ pub fn feedback(ctx: &Context, modifier: DragModifier) {
     } else {
         CursorIcon::Grabbing
     });
-    let key = if copy { "drag.copy" } else { "drag.move" };
+    let (key, icon) = label(copy, lands);
     let text = tn(key, dragged.paths.len() as u64, &[]);
     Area::new(Id::unique("drag-feedback"))
         .order(Order::Tooltip)
@@ -379,16 +393,25 @@ pub fn feedback(ctx: &Context, modifier: DragModifier) {
         .interactable(false)
         .show(ctx, |ui| {
             let frame = egui::Frame::popup(ui.style()).inner_margin(CONTENT_PADDING);
-            frame.show(ui, |ui| ghost(ui, copy, &text));
+            frame.show(ui, |ui| ghost(ui, icon, &text));
         });
 }
 
+fn label(copy: bool, lands: bool) -> (&'static str, Option<Icon>) {
+    match (lands, copy) {
+        (false, _) => ("status.items", None),
+        (true, true) => ("drag.copy", Some(Icon::COPY)),
+        (true, false) => ("drag.move", Some(lucide::FORWARD)),
+    }
+}
+
 /// The count of what is dragged, behind the icon of what a drop will do.
-fn ghost(ui: &mut egui::Ui, copy: bool, text: &str) {
-    let icon = if copy { Icon::COPY } else { lucide::FORWARD };
+fn ghost(ui: &mut egui::Ui, icon: Option<Icon>, text: &str) {
     ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-        glyph(ui, rect, icon, theme::text());
+        if let Some(icon) = icon {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+            glyph(ui, rect, icon, theme::text());
+        }
         ui.label(text);
     });
 }
@@ -510,6 +533,24 @@ mod tests {
         let areas = tree_folders(&harness.ctx);
         assert_eq!(areas.len(), 1);
         assert_eq!(areas[0].rect, rect(110.0, 110.0, 200.0, 130.0));
+    }
+
+    #[test]
+    fn a_drag_over_its_own_listing_promises_no_move() {
+        let own = ViewportId::from_hash_of("a");
+        let tree = [area("a", "/a/sub", rect(10.0, 10.0, 50.0, 30.0))];
+        let windows = [
+            area("a", "/a", rect(0.0, 0.0, 100.0, 100.0)),
+            area("b", "/b", rect(200.0, 0.0, 300.0, 100.0)),
+        ];
+        let lands = |x, y| lands(egui::pos2(x, y), &tree, &windows, own, &[]);
+        assert!(!lands(80.0, 80.0), "own listing");
+        assert!(lands(20.0, 20.0), "folder in the own window");
+        assert!(lands(250.0, 50.0), "listing of another window");
+        assert!(!lands(150.0, 50.0), "outside fx");
+        assert_eq!(label(false, false).0, "status.items");
+        assert_eq!(label(false, true).0, "drag.move");
+        assert_eq!(label(true, true).0, "drag.copy");
     }
 
     #[test]

@@ -457,6 +457,11 @@ The buttons are disabled while a job or transfer runs.
 ### Drag and drop
 
 Dropping moves; hold Ctrl (Option on macOS) to copy.
+The label beside the pointer says what a drop would do once the pointer is on a folder; elsewhere it only counts the items.
+
+Drag one or several files out of the fx window to open them in another program or to add them there, for example to a playlist.
+The other program always gets a copy, so the files stay in their folder.
+On Windows this also works while the other program lies in front of the fx window.
 
 ![Dragging a file onto a folder](images/features/drag-and-drop.png)
 
