@@ -11,6 +11,7 @@ pub mod commandbar;
 pub mod compress;
 pub mod connect;
 mod controls;
+mod custom_menu;
 pub mod dialogs;
 mod disconnect;
 pub mod dnd;

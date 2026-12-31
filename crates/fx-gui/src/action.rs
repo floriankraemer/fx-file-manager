@@ -50,6 +50,11 @@ pub enum Action {
     /// Ask for a new label for the bookmark at this index.
     RenameBookmark(usize),
     Refresh,
+    /// A custom context menu entry, by its index in `Explorer::menu_entries`.
+    RunMenuEntry {
+        index: usize,
+        selection: fx_app::Selection,
+    },
     /// Row of the active tab.
     Open(usize),
     OpenInNewTab(usize),

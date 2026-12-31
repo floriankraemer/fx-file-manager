@@ -169,6 +169,7 @@ pub fn show(
     out.column_widths = store_header_layout(ui, layout_key, &last, &columns, spans);
     let empty = entries::below_content(&scroll);
     let menu = entries::BackgroundMenu {
+        explorer,
         show_hidden: settings.show_hidden,
         can_paste,
         archive: explorer.active_archive().map(Path::to_path_buf),
