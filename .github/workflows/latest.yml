@@ -49,7 +49,7 @@ jobs:
 
   build:
     name: Build
-    needs: [meta, test]
+    needs: meta # in parallel with the tests; publish waits for both
     uses: ./.github/workflows/build.yml
     with:
       version: ${{ needs.meta.outputs.version }}
@@ -61,8 +61,8 @@ jobs:
 
   publish:
     name: Update latest release
-    needs: [meta, build]
-    if: always() && needs.build.result == 'success'
+    needs: [meta, test, build]
+    if: always() && needs.test.result == 'success' && needs.build.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write

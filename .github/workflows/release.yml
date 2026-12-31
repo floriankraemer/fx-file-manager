@@ -50,7 +50,7 @@ jobs:
 
   build:
     name: Build
-    needs: [meta, test]
+    needs: meta # in parallel with the tests; publish waits for both
     uses: ./.github/workflows/build.yml
     with:
       version: ${{ needs.meta.outputs.version }}
@@ -60,11 +60,11 @@ jobs:
 
   publish:
     name: Draft release
-    needs: [meta, build]
+    needs: [meta, test, build]
     # `always()` so a red Windows leg still publishes the other artifacts; the
     # build job itself only fails when a required (Linux) leg fails.
     # Dry runs (no tag) never publish.
-    if: always() && needs.build.result == 'success' && github.ref_type == 'tag'
+    if: always() && needs.test.result == 'success' && needs.build.result == 'success' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
