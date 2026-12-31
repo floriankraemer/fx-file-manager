@@ -1,7 +1,7 @@
 //! Applying and persisting user settings.
 
 use super::Explorer;
-use crate::settings::Settings;
+use crate::settings::{Settings, back_up_unparsable};
 use crate::view::SortSpec;
 use std::io;
 
@@ -33,6 +33,7 @@ impl Explorer {
             settings.measures_free_space() != self.settings.measures_free_space();
         let preload_changed = settings.preload_subfolders != self.settings.preload_subfolders;
         self.settings = settings;
+        self.context_menu.rebuild(&self.settings.context_menu);
         self.apply_free_space_setting(free_space_changed);
         if preload_changed {
             for w in 0..self.windows.len() {
@@ -45,13 +46,21 @@ impl Explorer {
         if search_changed {
             self.restart_searches();
         }
-        let saved = match &self.settings_path {
-            Some(path) => self.settings.save_to(path),
-            None => Err(io::Error::new(
+        let saved = self.save_settings();
+        self.report_save("settings", saved);
+    }
+
+    fn save_settings(&mut self) -> io::Result<()> {
+        let Some(path) = self.settings_path.clone() else {
+            return Err(io::Error::new(
                 io::ErrorKind::NotFound,
                 "no config directory available",
-            )),
+            ));
         };
-        self.report_save("settings", saved);
+        if let Some(backup) = back_up_unparsable(&path)? {
+            let file = backup.display().to_string();
+            self.notify_error(crate::tr("context_menu.backed_up", &[("file", &file)]));
+        }
+        self.settings.save_to(&path)
     }
 }

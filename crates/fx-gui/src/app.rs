@@ -614,6 +614,7 @@ fn dispatch_explorer(ctx: &Context, ex: &mut Explorer, action: Action) {
         Action::NewTabGroup => views::tabs::new_group(ctx, ex, ex.active().id()),
         Action::SelectAll => ex.active_mut().select_all(),
         Action::Refresh => ex.refresh(),
+        Action::RunMenuEntry { index, selection } => ex.run_menu_entry(index, &selection),
         Action::Open(row) => ex.activate(row),
         Action::OpenInNewTab(row) => ex.open_in_new_tab(row),
         Action::ToggleBookmark(row) => toggle_bookmark(ex, row),
@@ -1044,6 +1045,7 @@ impl App {
             self.explorer.check_bookmarks();
             self.explorer.refresh_clipboard();
             self.explorer.refresh_free_space();
+            self.explorer.reload_context_menu_if_changed();
             self.focused = self.windows[index].id;
         }
         self.windows[index].was_focused = focused;

@@ -261,6 +261,22 @@ pub mod lucide {
     );
 }
 
+/// The icon of a custom context menu entry, by its name in `fx_app::MENU_ICONS`.
+pub fn menu_entry(name: &str) -> Icon {
+    match name {
+        "terminal" => lucide::TERMINAL,
+        "code" => lucide::BRACES,
+        "archive" => lucide::ARCHIVE,
+        "folder" => lucide::FOLDER,
+        "globe" => lucide::GLOBE,
+        "search" => Icon::SEARCH,
+        "copy" => Icon::COPY,
+        "server" => lucide::SERVER,
+        "database" => lucide::DATABASE,
+        _ => lucide::COMMAND,
+    }
+}
+
 /// Paints an action icon centered in `rect`, at the size the design system gives rows and buttons.
 pub fn glyph(ui: &Ui, rect: Rect, icon: Icon, color: Color32) {
     let area = Rect::from_center_size(rect.center(), vec2(ICON_PT, ICON_PT));

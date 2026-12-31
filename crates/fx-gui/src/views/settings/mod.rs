@@ -2,6 +2,8 @@
 //!
 //! Every form group is declared once in [`SECTIONS`]; the Keyboard groups come from the command table.
 
+mod context_menu;
+mod form;
 mod keyboard;
 mod rows;
 
@@ -9,9 +11,10 @@ use crate::command::{COMMANDS, Def};
 use eframe::egui::{self, Context, Ui, ViewportClass, ViewportCommand, ViewportId};
 use egui_theme::icons::Icon;
 use egui_theme::settings::{self, Catalog, Group, Page, Part, SettingsView, Texts};
-use fx_app::{Explorer, Settings, t, tr};
+use form::Form;
+use fx_app::{Explorer, MenuEditor, Settings, t, tr};
 use keyboard::Keys;
-use rows::{Form, SECTIONS};
+use rows::SECTIONS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Category {
@@ -24,8 +27,13 @@ pub enum Category {
     Search,
     Servers,
     Keyboard,
+    ContextMenu,
 }
 
+const COMMAND: Icon = Icon::new(
+    "command",
+    include_str!("../../../../../third_party/lucide/command.svg"),
+);
 const LIST: Icon = Icon::new(
     "list",
     include_str!("../../../../../third_party/lucide/list.svg"),
@@ -39,7 +47,7 @@ const SERVER: Icon = Icon::new(
 const EMBEDDED_SIZE: [f32; 2] = [900.0, 560.0];
 
 impl Category {
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 10] = [
         Category::General,
         Category::Appearance,
         Category::Fonts,
@@ -49,6 +57,7 @@ impl Category {
         Category::Search,
         Category::Servers,
         Category::Keyboard,
+        Category::ContextMenu,
     ];
 
     pub fn label(self) -> &'static str {
@@ -62,6 +71,7 @@ impl Category {
             Category::Search => t("settings.cat.search"),
             Category::Servers => t("settings.cat.servers"),
             Category::Keyboard => t("settings.cat.keyboard"),
+            Category::ContextMenu => t("settings.cat.context_menu"),
         }
     }
 
@@ -76,6 +86,7 @@ impl Category {
             Category::Search => Icon::SEARCH,
             Category::Servers => SERVER,
             Category::Keyboard => Icon::KEYBOARD,
+            Category::ContextMenu => COMMAND,
         }
     }
 }
@@ -85,6 +96,10 @@ pub struct State {
     /// The start folder as typed, which may differ from the stored path.
     start_text: String,
     keys: Keys,
+    menu: MenuEditor,
+    /// The user asked to open `settings.toml`.
+    open_settings_file: bool,
+    was_focused: bool,
     /// Rendered inside the main window (no native viewports available).
     embedded: bool,
     /// The user asked for the list of saved servers.
@@ -100,6 +115,9 @@ impl State {
                 .as_ref()
                 .map_or_else(String::new, |p| p.display().to_string()),
             keys: Keys::default(),
+            menu: MenuEditor::default(),
+            open_settings_file: false,
+            was_focused: false,
             embedded: false,
             manage_servers: false,
         }
@@ -151,7 +169,7 @@ fn texts() -> Texts<'static> {
 }
 
 /// Draws the window into `ui`, editing `draft`. Returns whether Esc asked to close it.
-fn content(ui: &mut Ui, st: &mut State, draft: &mut Settings, current_folder: &str) -> bool {
+fn content(ui: &mut Ui, st: &mut State, draft: &mut Settings, explorer: &Explorer) -> bool {
     st.keys.finish_recording(ui.ctx(), draft);
     let terms = group_terms();
     let groups: Vec<Group<Category>> = terms
@@ -172,10 +190,14 @@ fn content(ui: &mut Ui, st: &mut State, draft: &mut Settings, current_folder: &s
         pages: &pages,
         groups: &groups,
     };
+    let current_folder = explorer.active().path().display().to_string();
     let mut form = Form {
         draft,
+        explorer,
+        menu: &mut st.menu,
+        open_settings_file: &mut st.open_settings_file,
         start_text: &mut st.start_text,
-        current_folder,
+        current_folder: &current_folder,
         manage_servers: &mut st.manage_servers,
     };
     let keys = &mut st.keys;
@@ -228,14 +250,26 @@ fn window(ui: &mut Ui, class: ViewportClass, explorer: &mut Explorer, st: &mut S
     if st.embedded {
         ui.set_min_size(EMBEDDED_SIZE.into());
     }
+    reload_on_focus(ui, explorer, st);
     let mut draft = explorer.settings().clone();
-    let current_folder = explorer.active().path().display().to_string();
-    let close = content(ui, st, &mut draft, &current_folder);
+    let close = content(ui, st, &mut draft, explorer);
     if draft != *explorer.settings() {
         explorer.set_settings(draft);
         ui.ctx().request_repaint();
     }
+    if std::mem::take(&mut st.open_settings_file) {
+        explorer.open_settings_file();
+    }
     close || ui.input(|i: &egui::InputState| i.viewport().close_requested())
+}
+
+/// Edits made to the files elsewhere must be read before the page writes over them.
+fn reload_on_focus(ui: &Ui, explorer: &mut Explorer, st: &mut State) {
+    let focused = ui.input(|i| i.focused);
+    if focused && !st.was_focused {
+        explorer.reload_context_menu_if_changed();
+    }
+    st.was_focused = focused;
 }
 
 /// Brings the settings window to the front.

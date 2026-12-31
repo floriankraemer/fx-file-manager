@@ -105,6 +105,7 @@ pub fn show(
         body(ui, &tiles, offset, &mut out, actions)
     };
     let menu = entries::BackgroundMenu {
+        explorer,
         show_hidden,
         can_paste,
         archive: explorer.active_archive().map(Path::to_path_buf),

@@ -1,3 +1,4 @@
+use super::custom_menu;
 use super::free_space;
 use super::icons::{self, Icon, lucide};
 use super::server_sidebar::{self, Event};
@@ -678,6 +679,20 @@ fn click_action(
 }
 
 fn context_menu(
+    ui: &mut Ui,
+    explorer: &Explorer,
+    target: &RowTarget<'_>,
+    action: &mut Option<Action>,
+    actions: &mut Vec<crate::action::Action>,
+) {
+    builtin_items(ui, explorer, target, action, actions);
+    if target.usable {
+        let selection = explorer.menu_selection_folder(target.path);
+        custom_menu::show(ui, explorer, selection, actions);
+    }
+}
+
+fn builtin_items(
     ui: &mut Ui,
     explorer: &Explorer,
     target: &RowTarget<'_>,

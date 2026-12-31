@@ -116,6 +116,15 @@ fn char_len(rest: &[u8]) -> usize {
     }
 }
 
+/// Whether all of `name` matches `glob` (`*` and `?`), with ASCII case folding unless `case_sensitive`.
+pub fn glob_matches(glob: &str, name: &[u8], case_sensitive: bool) -> bool {
+    let glob = match case_sensitive {
+        true => glob.as_bytes().to_vec(),
+        false => glob.as_bytes().to_ascii_lowercase(),
+    };
+    glob_match(&glob, name, case_sensitive)
+}
+
 /// Anchored glob match: `*` is any run, `?` one UTF-8 character. `glob` is already lowercase
 /// unless `case_sensitive`. Iterative with single-star backtracking: O(glob * text) worst case,
 /// no allocation.

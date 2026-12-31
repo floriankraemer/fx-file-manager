@@ -1,5 +1,6 @@
 //! What the Details and Icons views share: clicks, drag and drop and context menus on entries.
 
+use super::custom_menu;
 use super::dnd;
 use super::menu;
 use crate::action::Action;
@@ -84,6 +85,8 @@ pub(super) fn respond(
             cloud: cfg!(windows) && ctx.explorer.rows_have_cloud(&rows),
         };
         row_menu(ui, &menu, actions);
+        let selection = ctx.explorer.menu_selection_of(rows);
+        custom_menu::show(ui, ctx.explorer, selection, actions);
     });
     if is_dir
         && dnd::recording(&resp.ctx)
@@ -132,11 +135,16 @@ pub(super) fn background(
         ui.scope_id().with("entries-background"),
         Sense::click(),
     );
-    background.context_menu(|ui| background_menu(ui, &menu, actions));
+    background.context_menu(|ui| {
+        background_menu(ui, &menu, actions);
+        let selection = menu.explorer.menu_selection_background();
+        custom_menu::show(ui, menu.explorer, selection, actions);
+    });
 }
 
 /// What the background context menu offers.
-pub(super) struct BackgroundMenu {
+pub(super) struct BackgroundMenu<'a> {
+    pub(super) explorer: &'a Explorer,
     pub(super) show_hidden: bool,
     pub(super) can_paste: bool,
     /// The archive being browsed.

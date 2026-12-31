@@ -7,6 +7,9 @@ mod bookmarks;
 mod chooser;
 mod cloud;
 mod connect;
+mod context_menu;
+#[cfg(test)]
+mod context_menu_tests;
 mod entries;
 mod file_ops;
 mod free_space;
@@ -63,6 +66,7 @@ pub use server_actions::ServerFollowUp;
 pub use servers::TestResult;
 
 use crate::clipboard::FileClipboard;
+use crate::context_menu::ContextMenu;
 use crate::free_space::FreeSpace;
 use crate::ops::{Notice, Outcome};
 use crate::places::Place;
@@ -128,6 +132,8 @@ pub struct Explorer {
     settings: Settings,
     /// Where `set_settings` persists. `None` when the platform has no config directory.
     settings_path: Option<PathBuf>,
+    /// Custom entries of the settings and the drop-ins, resolved.
+    context_menu: ContextMenu,
     notices: VecDeque<Notice>,
     /// Files whose last save failed. A repeated failure stays silent so a read-only config folder does not flood the UI and log.
     failing_saves: HashSet<&'static str>,
@@ -262,13 +268,12 @@ impl Explorer {
     ) -> Self {
         let (tx, rx) = mpsc::channel();
         let ((job_tx, job_rx), (error_tx, error_rx)) = (mpsc::channel(), mpsc::channel());
-        let (tree_tx, tree_rx) = mpsc::channel();
+        let ((tree_tx, tree_rx), (open_tx, open_rx)) = (mpsc::channel(), mpsc::channel());
         let ((preload_tx, preload_rx), (stat_tx, stat_rx)) = (mpsc::channel(), mpsc::channel());
-        let (bookmark_tx, bookmark_rx) = mpsc::channel();
-        let (open_tx, open_rx) = mpsc::channel();
-        let (tab_check_tx, tab_check_rx) = mpsc::channel();
-        let (places_tx, places_rx) = mpsc::channel();
-        let (portable_tx, portable_rx) = mpsc::channel();
+        let ((bookmark_tx, bookmark_rx), (places_tx, places_rx)) =
+            (mpsc::channel(), mpsc::channel());
+        let ((portable_tx, portable_rx), (tab_check_tx, tab_check_rx)) =
+            (mpsc::channel(), mpsc::channel());
         #[cfg(windows)]
         let (connected_tx, connected_rx) = mpsc::channel();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
@@ -295,6 +300,7 @@ impl Explorer {
             preview: Previewer::new(Arc::clone(&wake)),
             system_open: SYSTEM_OPEN,
             commands: Arc::new(fx_core::meta::share::NoRunner),
+            context_menu: ContextMenu::load(Settings::path().as_deref(), &settings.context_menu),
             settings,
             settings_path: Settings::path(),
             notices: VecDeque::new(),

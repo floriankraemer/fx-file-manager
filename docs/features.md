@@ -212,6 +212,9 @@ Details are in [Layout](layout.md#preview-pane).
 
 ![Context menu of a file](images/features/context-menu.png)
 
+You can add your own entries, such as "Open in VS Code" or "Terminal here", to the menus of files, folders and the empty area of a folder.
+See [Context menu](settings.md#context-menu).
+
 ### Command palette
 
 Ctrl+Shift+P lists every command by name.

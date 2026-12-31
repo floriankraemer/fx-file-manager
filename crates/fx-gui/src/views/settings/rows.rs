@@ -1,6 +1,7 @@
 //! The form groups of the settings pages and the rows they draw.
 
-use super::Category;
+use super::form::Form;
+use super::{Category, context_menu};
 use crate::theme;
 use crate::views::controls;
 use eframe::egui::{self, Align, Id, Layout, TextEdit, Ui, vec2};
@@ -28,15 +29,6 @@ const ICON_SIZE_STEP: u32 = 16;
 const NUMBER_WIDTH: f32 = 96.0;
 /// The start folder field with the button beside it.
 const FOLDER_WIDTH: f32 = 420.0;
-
-/// Mutable state the rows edit.
-pub(super) struct Form<'a> {
-    pub(super) draft: &'a mut Settings,
-    pub(super) start_text: &'a mut String,
-    pub(super) current_folder: &'a str,
-    /// Set by the button that opens the saved servers.
-    pub(super) manage_servers: &'a mut bool,
-}
 
 /// A titled box of rows.
 pub(super) struct Section {
@@ -236,6 +228,36 @@ pub(super) const SECTIONS: &[Section] = &[
             "settings.servers_saved",
         ],
         server_rows,
+    ),
+    section(
+        Category::ContextMenu,
+        "settings.group.menu_entries",
+        &["menu_editor.add", "menu_editor.open_file"],
+        context_menu::list_rows,
+    ),
+    section(
+        Category::ContextMenu,
+        "settings.group.menu_entry",
+        &[
+            "menu_editor.label",
+            "menu_editor.icon",
+            "menu_editor.group",
+            "menu_editor.applies_to",
+            "menu_editor.ext",
+            "menu_editor.glob",
+            "menu_editor.count",
+            "menu_editor.os",
+            "menu_editor.command",
+            "menu_editor.shell",
+            "menu_editor.wait",
+        ],
+        context_menu::entry_rows,
+    ),
+    section(
+        Category::ContextMenu,
+        "settings.group.menu_other",
+        &["menu_editor.drop_ins"],
+        context_menu::other_rows,
     ),
 ];
 

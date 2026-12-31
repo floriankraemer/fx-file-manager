@@ -79,8 +79,11 @@ impl Explorer {
 
     /// The selected rows of the active tab as bulk rename items, in listing order.
     pub fn selection_items(&self) -> Vec<Item> {
-        let tab = self.active();
-        let mut rows = tab.selection();
+        self.items_of(self.active().selection())
+    }
+
+    /// The entries at these rows of the active tab, in row order.
+    pub(super) fn items_of(&self, mut rows: Vec<usize>) -> Vec<Item> {
         rows.sort_unstable();
         rows.into_iter()
             .filter_map(|row| {

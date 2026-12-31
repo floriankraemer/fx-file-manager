@@ -10,7 +10,7 @@ A missing file means defaults.
 ![General page of the settings window](images/features/settings-general.png)
 
 Settings opens in its own window (960x640, at least 600x420), with a search field and the list of categories on the left.
-The categories are General, Appearance, Fonts, Listing, Behavior, Copy and move, Search, Servers and Keyboard.
+The categories are General, Appearance, Fonts, Listing, Behavior, Copy and move, Search, Servers, Keyboard and Context menu.
 Pages are made of titled boxes with one setting per row: the name and its help on the left, a switch, list, slider or field on the right.
 Every change applies and is saved at once; there is no OK, Apply or Cancel.
 The Keyboard page has one row per command, grouped like the menus, with a shortcut field and the buttons Record, Clear and Reset; Reset all stays above the rows.
@@ -328,6 +328,128 @@ On macOS the defaults use `cmd` wherever the table says `ctrl`, except for `next
 | `exit` | none (Alt+F4 closes the window) |
 
 Menus and tooltips show the first shortcut of each command.
+
+## Context menu
+
+You can add your own entries to the context menu of files and folders, of the empty area of a folder and of the folders in the sidebar.
+They appear below the built-in entries, under "Custom actions".
+They are offered in local folders only, not on remote servers, portable devices or inside archives.
+
+### Editor
+
+The Context menu page of the settings window lists the entries of `settings.toml`.
+**Add**, **Remove**, **Move up** and **Move down** change the list, and the form below edits the selected entry.
+A change is saved as soon as the entry is valid; until then the page says what is wrong and the stored entry stays as it was.
+A new entry is stored only once it is complete.
+The command has one field per argument, so an argument may be empty or span several lines.
+An entry that cannot be read is marked with its reason; it stays in the file until you remove it.
+Entries from drop-in files are listed with their file name and cannot be edited.
+If `settings.toml` cannot be read when fx saves, fx first copies it to `settings.toml.corrupt`.
+**Open settings file** opens `settings.toml` in the system's editor.
+
+### Entries
+
+Each entry is a `[[context_menu]]` table.
+
+| Key | Meaning |
+|---|---|
+| `label` | Text of the entry. Required. |
+| `command` | Program and arguments, one string each. Required. |
+| `match` | Where the entry appears, see below. |
+| `icon` | `command` (default), `terminal`, `code`, `archive`, `folder`, `globe`, `search`, `copy`, `server` or `database`. An unknown name shows the default. |
+| `group` | Name of a submenu to put the entry in. |
+| `shell` | `true` runs the command in a shell. Default `false`. |
+| `wait` | `true` shows a notice when the command ends with an error. Default `false`. |
+| `labels` | Labels by language code, such as `de` or `zh-CN`. They replace `label` in that language. |
+
+A program that cannot be started always shows a notice.
+
+The keys of `match` are all optional.
+Every selected item has to fit `kind`, `ext` and `glob`.
+
+| Key | Meaning |
+|---|---|
+| `kind` | List of `file`, `dir` and `background` (the empty area of a folder). Default: `file` and `dir`. |
+| `ext` | List of extensions without the dot, such as `rs` or `tar.gz`. |
+| `glob` | Pattern the name has to match. |
+| `count` | `one`, `many` or `any` (default): how many items are selected. |
+| `os` | List of `linux`, `windows` and `macos`, so that one file can serve several machines. |
+
+Names are matched without case on Windows and macOS.
+
+### Command and placeholders
+
+The command runs in the current folder, without a shell, so names with spaces or quotes arrive unchanged.
+The program is a plain name, found through `PATH`, or an absolute path.
+It cannot be a placeholder, and the browsed folder never chooses it.
+
+| Placeholder | Value |
+|---|---|
+| `{path}` | Full path of the item. |
+| `{paths}` | All selected paths, one argument each. It must be an argument on its own. |
+| `{dir}` | The current folder. |
+| `{name}` | Name of the item. |
+| `{stem}` | Name without the extension. |
+
+A command with `{path}`, `{name}` or `{stem}` runs once for each selected item.
+These three cannot be combined with `{paths}`.
+On the empty area of a folder, `{path}` is the current folder.
+
+With `shell = true` the strings of `command` are joined and run by `sh -c`, or `cmd /C` on Windows.
+Placeholders are not allowed there, so that a file name never becomes shell code.
+The shell runs once and reads `FX_PATH`, `FX_PATHS` (one path per line), `FX_DIR`, `FX_NAME` and `FX_STEM`; `FX_PATH`, `FX_NAME` and `FX_STEM` are those of the first item.
+Always quote these variables.
+On Windows, shell commands and batch files do not run in network folders (`\\server\share`), because `cmd.exe` cannot work there.
+
+### Drop-in files
+
+Files named `*.toml` in `<config dir>/fx/context-menu.d/` use the same `[[context_menu]]` tables.
+They are read in the order of their file names, after `settings.toml`, and fx never writes them.
+An entry or file that cannot be read is skipped with a warning; the other entries still work.
+fx reads changed files again when one of its windows gains focus.
+
+### Examples
+
+```toml
+[[context_menu]]
+label = "Open in VS Code"
+icon = "code"
+group = "Open in"
+command = ["code", "{paths}"]
+
+[context_menu.labels]
+de = "In VS Code öffnen"
+
+[[context_menu]]
+label = "Compress with 7-Zip"
+icon = "archive"
+command = ["7z", "a", "{dir}/selection.7z", "{paths}"]
+wait = true
+
+[[context_menu]]
+label = "Git Bash here"
+icon = "terminal"
+command = ['C:\Program Files\Git\git-bash.exe', "--cd={path}"]
+match = { kind = ["dir", "background"], count = "one", os = ["windows"] }
+
+[[context_menu]]
+label = "Terminal here"
+icon = "terminal"
+command = ["gnome-terminal", "--working-directory={path}"]
+match = { kind = ["dir", "background"], count = "one", os = ["linux"] }
+
+[[context_menu]]
+label = "Terminal here"
+icon = "terminal"
+command = ["wt", "-d", "{path}"]
+match = { kind = ["dir", "background"], count = "one", os = ["windows"] }
+
+[[context_menu]]
+label = "Terminal here"
+icon = "terminal"
+command = ["open", "-a", "Terminal", "{path}"]
+match = { kind = ["dir", "background"], count = "one", os = ["macos"] }
+```
 
 ## Bookmarks and session
 
