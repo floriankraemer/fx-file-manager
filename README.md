@@ -24,9 +24,6 @@ It opens SSH/SFTP, FTP/FTPS, WebDAV, S3 and Google Drive servers as tabs, shows 
 ## Platforms
 
 fx is built and released for Linux and Windows.
-**macOS is not supported: there are no downloads, and the maintainer will not pay for it.**
-CI only runs the tests there, without blocking anything.
-If you want it, build it on your own Mac, with your own Apple Developer account: see [macOS](docs/macos.md).
 
 ## Documentation
 
