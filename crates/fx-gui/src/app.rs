@@ -28,6 +28,8 @@ const TEAR_OFF_GRIP: egui::Vec2 = egui::vec2(100.0, 40.0);
 pub(crate) const DEFAULT_WINDOW_SIZE: [f32; 2] = [1200.0, 750.0];
 /// The width of the folder sidebar when none is saved.
 const SIDEBAR_WIDTH: f32 = 240.0;
+/// Tighter than the content padding, to leave the file list more room.
+const CHROME_PADDING: i8 = 6;
 /// Rows of a listing that no connection backs any more.
 const STALE_OPACITY: f32 = 0.55;
 const TRANSFER_REFRESH: std::time::Duration = std::time::Duration::from_millis(100);
@@ -679,6 +681,10 @@ fn focus_on_press(ui: &egui::Ui, panel: &egui::Response, pane: Pane, actions: &m
 }
 
 /// Covers the main window while settings is open; true when the user clicked it.
+fn toolbar_frame(fill: egui::Color32) -> egui::Frame {
+    bar_frame(fill).inner_margin(egui::Margin::symmetric(CONTENT_PADDING, CHROME_PADDING))
+}
+
 fn block_input(ctx: &Context) -> bool {
     let rect = ctx.content_rect();
     egui::Area::new(egui::Id::unique("settings-blocker"))
@@ -1041,7 +1047,7 @@ impl App {
                 views::tabs::show(ui, &mut self.explorer, actions);
             });
         egui::Panel::top("toolbar")
-            .frame(bar_frame(panel))
+            .frame(toolbar_frame(panel))
             .show_separator_line(false)
             .show(ui, |ui| {
                 views::toolbar::show(
@@ -1053,7 +1059,7 @@ impl App {
             });
         views::search::bar(ui, &self.explorer, &mut self.windows[index].search, actions);
         // The command bar shares the padding of the toolbar above it, unless the search bar is between.
-        let mut commands = bar_frame(panel);
+        let mut commands = toolbar_frame(panel);
         if self.explorer.search().is_none() {
             commands.inner_margin.top = 0;
         }
@@ -1078,7 +1084,7 @@ impl App {
             .sidebar_width()
             .map_or(SIDEBAR_WIDTH, |w| w as f32);
         let tree = egui::Panel::left("places")
-            .frame(bar_frame(panel))
+            .frame(bar_frame(panel).inner_margin(CHROME_PADDING))
             .default_size(width)
             .show(ui, |ui| {
                 views::sidebar::show(ui, &mut self.explorer, &self.places, actions);
