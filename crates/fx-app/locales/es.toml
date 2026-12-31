@@ -1328,6 +1328,7 @@ nothing_to_undo = "Nada que deshacer"
 nothing_to_redo = "Nada que rehacer"
 
 [context_menu]
+backed_up = "No se pudo leer el archivo de ajustes, así que se copió a {file} antes de guardar."
 unc_folder = "Los comandos de shell y los archivos por lotes no pueden usar carpetas de red."
 open_failed = "No se pudo abrir el archivo de ajustes: {error}"
 warning_entry = "{file}, entrada {n}: {reason}"

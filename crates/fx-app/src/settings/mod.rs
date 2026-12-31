@@ -267,6 +267,24 @@ impl Settings {
     }
 }
 
+/// Copies a file that no longer parses to `<name>.corrupt`, so that saving over it cannot destroy
+/// the user's edits. Returns the copy.
+pub(crate) fn back_up_unparsable(path: &Path) -> io::Result<Option<PathBuf>> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err),
+    };
+    let text = std::str::from_utf8(&bytes);
+    if text.is_ok_and(|text| toml::from_str::<Settings>(text).is_ok()) {
+        return Ok(None);
+    }
+    let mut backup = path.as_os_str().to_owned();
+    backup.push(".corrupt");
+    fs::copy(path, &backup)?;
+    Ok(Some(backup.into()))
+}
+
 fn read_text(path: &Path) -> Option<String> {
     match fs::read_to_string(path) {
         Ok(text) => Some(text),

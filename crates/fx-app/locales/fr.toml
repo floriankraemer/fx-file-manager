@@ -1328,6 +1328,7 @@ nothing_to_undo = "Rien à annuler"
 nothing_to_redo = "Rien à rétablir"
 
 [context_menu]
+backed_up = "Le fichier de réglages était illisible ; il a été copié vers {file} avant l’enregistrement."
 unc_folder = "Les commandes shell et les fichiers batch ne peuvent pas utiliser de dossiers réseau."
 open_failed = "Impossible d’ouvrir le fichier de réglages : {error}"
 warning_entry = "{file}, entrée {n} : {reason}"

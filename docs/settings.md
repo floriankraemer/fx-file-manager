@@ -343,6 +343,7 @@ A change is saved as soon as the entry is valid; until then the page says what i
 A new entry is stored only once it is complete.
 An entry that cannot be read is marked with its reason; it stays in the file until you remove it.
 Entries from drop-in files are listed with their file name and cannot be edited.
+If `settings.toml` cannot be read when fx saves, fx first copies it to `settings.toml.corrupt`.
 **Open settings file** opens `settings.toml` in the system's editor.
 
 ### Entries
