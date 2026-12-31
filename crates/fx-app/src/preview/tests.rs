@@ -263,5 +263,9 @@ fn long_markdown_is_truncated() {
 fn binary_markdown_is_binary() {
     let dir = tempfile::tempdir().unwrap();
     let path = write(&dir, "blob.md", b"ab\0cd");
-    assert!(matches!(load(&path), Preview::Binary { size: 5 }));
+    // QuickLook on macOS draws a still of any file named like Markdown.
+    assert!(matches!(
+        load(&path),
+        Preview::Binary { size: 5 } | Preview::Poster { size: 5, .. }
+    ));
 }

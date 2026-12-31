@@ -1,22 +1,9 @@
 name: Test
 
 # Docs-only changes skip the code jobs; docs.yml covers docs/.
+# Pushes to master run these jobs through latest.yml, so there is no push trigger here.
+# Only master saves caches: a pull request cache is unreadable elsewhere and evicts the shared ones.
 on:
-  push:
-    branches: [main, master]
-    paths:
-      - crates/**
-      - third_party/**
-      - assets/**
-      - docker/**
-      - scripts/**
-      - .cargo/**
-      - Cargo.toml
-      - Cargo.lock
-      - clippy.toml
-      - .coupling.toml
-      - Makefile
-      - .github/workflows/test.yml
   pull_request:
     paths:
       - crates/**
@@ -55,6 +42,8 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -62,11 +51,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           command -v xvfb-run || { sudo apt-get update && sudo apt-get install -y xvfb; }
-          xvfb-run -a cargo test -p fx-gui system_clipboard -- --ignored
+          xvfb-run -a cargo test --workspace --bins system_clipboard -- --ignored
       - name: Real clipboard round trip
         if: runner.os != 'Linux'
-        run: cargo test -p fx-gui system_clipboard -- --ignored
-      - run: cargo run --release -p fx-cli -- . --quiet
+        run: cargo test --workspace --bins system_clipboard -- --ignored
+      # The binary the tests built; build.yml smoke-tests the release one.
+      - run: target/debug/fx . --quiet
 
   remote:
     name: remote providers
@@ -77,6 +67,8 @@ jobs:
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: make test-remote
 
   coupling:

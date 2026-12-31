@@ -2,7 +2,7 @@
 
 # fx File Manager
 
-[![CI](https://github.com/floriankraemer/fx-file-manager/actions/workflows/test.yml/badge.svg?branch=master)](https://github.com/floriankraemer/fx-file-manager/actions/workflows/test.yml)
+[![CI](https://github.com/floriankraemer/fx-file-manager/actions/workflows/latest.yml/badge.svg?branch=master)](https://github.com/floriankraemer/fx-file-manager/actions/workflows/latest.yml)
 [![Tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/floriankraemer/fx-file-manager/badges/tests.json)](https://github.com/floriankraemer/fx-file-manager/actions/workflows/quality.yml)
 [![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/floriankraemer/fx-file-manager/badges/coverage.json)](https://github.com/floriankraemer/fx-file-manager/actions/workflows/quality.yml)
 [![codecov](https://codecov.io/gh/floriankraemer/fx-file-manager/graph/badge.svg)](https://codecov.io/gh/floriankraemer/fx-file-manager)
@@ -23,9 +23,7 @@ It opens SSH/SFTP, FTP/FTPS, WebDAV, S3 and Google Drive servers as tabs, shows 
 
 ## Platforms
 
-fx is built, tested and released for Linux and Windows.
-**macOS is not supported: no builds, no tests, no downloads, and the maintainer will not pay for it.**
-If you want it, build and test it on your own Mac, with your own Apple Developer account: see [macOS](docs/macos.md).
+fx is built and released for Linux and Windows.
 
 ## Documentation
 

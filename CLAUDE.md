@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-CI (`.github/workflows/test.yml`, also called by the release workflows) runs on Linux and Windows: fmt check, clippy with `-D warnings`, tests, then a release `fx` smoke run. Separate Linux jobs run the coupling gate and the dependency audit.
+CI (`.github/workflows/test.yml`, on pull requests; `latest.yml` and `release.yml` call it for `master` and tags) runs on Linux and Windows: fmt check, clippy with `-D warnings`, tests, then a debug `fx` smoke run. Separate Linux jobs run the coupling gate and the dependency audit. `macos.yml` runs clippy and tests on macOS after a push to `master`; nothing waits for it.
 
 ```
 make check                    # cargo fmt --check + clippy -D warnings + tests + coupling + audit (host)
@@ -23,7 +23,7 @@ make coverage                 # cargo-llvm-cov, fails under 85% lines (fx-gui ex
 ```
 
 Rust edition 2024, MSRV 1.100. Release profile is fat LTO, 1 codegen unit, `panic = "abort"`, `strip = true`. eframe uses the glow (OpenGL) renderer, not wgpu: smaller binary, faster first frame.
-Linux and Windows release artifacts are built in Docker (`make build-linux`, `make build-windows`); macOS is unsupported: never add macOS CI jobs or release assets (`docs/macos.md`).
+Linux and Windows release artifacts are built in Docker (`make build-linux`, `make build-windows`); macOS is unsupported: tests only, in `macos.yml`; never make another job wait for a macOS runner or add macOS release assets (`docs/macos.md`).
 
 ## Architecture
 
@@ -62,7 +62,7 @@ Six-crate workspace with strict layering; dependencies point downward only.
 
 ## Misc
 
-- Release: bump workspace `version` in `Cargo.toml`, commit, tag `vX.Y.Z[-pre]`; `release.yml` rejects a non-semver or mismatched tag, runs tests, builds via `build.yml` (smoke-tested, version stamped), and creates a **draft** release with `SHA256SUMS` for you to edit and publish.
+- Release: bump workspace `version` in `Cargo.toml`, commit, tag `vX.Y.Z[-pre]`; `release.yml` rejects a non-semver or mismatched tag, runs tests and `build.yml` (smoke-tested, version stamped) in parallel, and creates a **draft** release with `SHA256SUMS` for you to edit and publish.
 - Every push to `master` rebuilds the rolling `latest` pre-release (`latest.yml`). Commits and PR titles follow Conventional Commits; the types pick the next version.
 - Icons: Material icon theme first; anything it lacks uses Lucide (ISC), vendored in `third_party/lucide/` with attribution. Never draw glyphs by hand or use text arrows. See `docs/icons.md`.
 - More detail in `docs/` (`layout.md`, `settings.md`, `themes.md`, `copy-engine.md`, `performance.md`, `development.md`).
