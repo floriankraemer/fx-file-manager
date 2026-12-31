@@ -441,8 +441,7 @@ match = { kind = ["dir", "background"], count = "one", os = ["linux"] }
 [[context_menu]]
 label = "Terminal here"
 icon = "terminal"
-command = ['wt -d "%FX_PATH%"']
-shell = true
+command = ["wt", "-d", "{path}"]
 match = { kind = ["dir", "background"], count = "one", os = ["windows"] }
 
 [[context_menu]]
