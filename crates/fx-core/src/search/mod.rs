@@ -5,7 +5,7 @@ mod query;
 use crate::list::ListError;
 use crate::listing::{Entry, EntryKind, Listing};
 use crate::walk::{WalkControl, WalkOptions, WalkVisitor, Walked, walk_cancellable};
-pub use query::{GlobScope, SearchOptions, SearchQuery};
+pub use query::{GlobScope, SearchOptions, SearchQuery, glob_matches};
 use std::io;
 use std::path::{Path, PathBuf};
 

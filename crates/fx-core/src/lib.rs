@@ -52,7 +52,7 @@ pub use location::{Location, LocationError, ProviderKind, RemoteLocation, Server
 pub use programs::system_program;
 pub use remote_path::RemotePath;
 pub use search::{
-    GlobScope, Hit, SearchEvent, SearchOptions, SearchQuery, UnreadableFolder, search,
+    GlobScope, Hit, SearchEvent, SearchOptions, SearchQuery, UnreadableFolder, glob_matches, search,
 };
 pub use sort::natural_cmp;
 pub use space::{SpaceInfo, is_probe_eligible, probe_free_space};

@@ -21,7 +21,7 @@ pub fn system_program(name: &str) -> io::Result<PathBuf> {
 fn windows_tool(name: &str, system: &std::path::Path) -> Option<PathBuf> {
     match name {
         "powershell.exe" => Some(system.join("WindowsPowerShell").join("v1.0").join(name)),
-        "control.exe" => Some(system.join(name)),
+        "cmd.exe" | "control.exe" => Some(system.join(name)),
         "explorer" => Some(system.parent()?.join("explorer.exe")),
         _ => None,
     }
