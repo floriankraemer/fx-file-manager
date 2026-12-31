@@ -9,6 +9,8 @@ mod model;
 mod placeholders;
 mod problem;
 mod run;
+#[cfg(test)]
+mod tests;
 
 pub use editor::MenuEditor;
 pub use expand::{Invocation, expand};
@@ -22,3 +24,5 @@ pub use model::{
 };
 pub use problem::Problem;
 pub(crate) use run::run;
+#[cfg(test)]
+use run::{is_batch, is_unc};

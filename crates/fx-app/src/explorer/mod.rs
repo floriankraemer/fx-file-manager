@@ -8,6 +8,8 @@ mod chooser;
 mod cloud;
 mod connect;
 mod context_menu;
+#[cfg(test)]
+mod context_menu_tests;
 mod entries;
 mod file_ops;
 mod free_space;

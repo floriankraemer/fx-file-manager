@@ -47,3 +47,71 @@ fn line(ui: &mut Ui, node: &MenuNode, picked: &mut Option<usize>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    use fx_app::Settings;
+
+    const SETTINGS: &str = "
+        [[context_menu]]
+        label = 'Plain'
+        command = ['x']
+
+        [[context_menu]]
+        label = 'Nested'
+        group = 'Open in'
+        command = ['x']
+
+        [[context_menu]]
+        label = 'Elsewhere'
+        command = ['x']
+        match = { kind = ['background'] }
+    ";
+
+    fn harness() -> Harness<'static, Vec<Action>> {
+        let folder = std::env::temp_dir();
+        let settings: Settings = toml::from_str(SETTINGS).unwrap();
+        let explorer = Explorer::with_settings(folder.clone(), settings, || {});
+        let mut harness = Harness::new_ui_state(
+            move |ui, actions: &mut Vec<Action>| {
+                let selection = explorer.menu_selection_folder(&folder);
+                show(ui, &explorer, selection, actions);
+            },
+            Vec::new(),
+        );
+        harness.run();
+        harness
+    }
+
+    fn picked(actions: &[Action]) -> Vec<usize> {
+        let index = |action: &Action| match action {
+            Action::RunMenuEntry { index, .. } => Some(*index),
+            _ => None,
+        };
+        actions.iter().filter_map(index).collect()
+    }
+
+    #[test]
+    fn matching_entries_are_listed_and_a_click_runs_them() {
+        let mut harness = harness();
+        assert!(harness.query_by_label_contains("Elsewhere").is_none());
+        assert!(picked(harness.state()).is_empty());
+        harness.get_by_label_contains("Plain").click();
+        harness.run();
+        assert_eq!(picked(harness.state()), [0]);
+    }
+
+    #[test]
+    fn a_group_opens_as_a_submenu() {
+        let mut harness = harness();
+        assert!(harness.query_by_label_contains("Nested").is_none());
+        harness.get_by_label_contains("Open in").click();
+        harness.run();
+        harness.get_by_label_contains("Nested").click();
+        harness.run();
+        assert_eq!(picked(harness.state()), [1]);
+    }
+}
