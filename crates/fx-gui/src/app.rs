@@ -975,7 +975,7 @@ impl App {
     }
 
     /// Passes a drag that started in window `index` to the operating system once the pointer
-    /// leaves every fx window, so other programs can receive the files.
+    /// leaves every fx window or reaches a program in front of one, so other programs can receive the files.
     fn hand_drag_to_os(&self, ctx: &Context, index: usize) {
         let Some(dragged) = DragAndDrop::payload::<Dragged>(ctx) else {
             return;
@@ -990,11 +990,9 @@ impl App {
         let Some(pointer) = dnd::screen_pointer(ctx) else {
             return;
         };
-        if self
-            .window_areas(ctx)
-            .iter()
-            .any(|area| area.rect.contains(pointer))
-        {
+        let areas = self.window_areas(ctx);
+        let inside = areas.iter().any(|area| area.rect.contains(pointer));
+        if inside && !dnd::over_other_program() {
             return;
         }
         DragAndDrop::clear_payload(ctx);

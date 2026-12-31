@@ -2013,6 +2013,8 @@ dependencies = [
  "serde",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
  "windows-sys 0.61.2",
  "winit",
  "winresource",

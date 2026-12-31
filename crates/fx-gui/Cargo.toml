@@ -26,7 +26,8 @@ toml = "1.1.8"
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5.4"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 # eframe without default features leaves winit's own defaults off; Linux needs them (X11/Wayland backends).
@@ -34,17 +35,20 @@ winit = "0.30"
 x11rb = "0.13.2"
 clipboard-rs = { version = "0.3.5", default-features = false }
 
-[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+[target.'cfg(target_os = "macos")'.dependencies]
 drag = "2.1.1"
 raw-window-handle = "0.6"
-
-[target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["std", "NSApplication", "NSWindow", "NSView", "NSResponder"] }
 
 [dev-dependencies]
 tempfile = "3"
 egui_kittest = { version = "0.38.0", default-features = false }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.62", features = ["Win32_Graphics_Gdi", "Win32_System_Com_StructuredStorage", "Win32_System_SystemServices", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+# The `implement` macro of `windows` names this crate in the code it generates.
+windows-core = "0.62"
 
 [build-dependencies]
 winresource = "0.1.34"

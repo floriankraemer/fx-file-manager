@@ -55,6 +55,9 @@ jobs:
       - name: Real clipboard round trip
         if: runner.os != 'Linux'
         run: cargo test --workspace --bins system_clipboard -- --ignored
+      - name: Real drag and drop into another window
+        if: runner.os == 'Windows'
+        run: cargo test -p fx-gui system_drag -- --ignored
       # The binary the tests built; build.yml smoke-tests the release one.
       - run: target/debug/fx . --quiet
 

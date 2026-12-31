@@ -31,8 +31,19 @@ pub fn start(ctx: &Context, dragged: Dragged) {
 pub fn start_external(paths: Vec<PathBuf>) {
     #[cfg(all(unix, not(target_os = "macos")))]
     super::xdnd::start(paths);
-    #[cfg(any(windows, target_os = "macos"))]
+    #[cfg(windows)]
+    super::shell_drag::start(&paths);
+    #[cfg(target_os = "macos")]
     super::native_drag::start(paths);
+}
+
+/// True while a window of another program is under the pointer, even in front of an fx window.
+/// Only Windows tells; elsewhere the pointer has to leave fx's windows.
+pub fn over_other_program() -> bool {
+    #[cfg(windows)]
+    return super::shell_drag::over_other_program();
+    #[cfg(not(windows))]
+    false
 }
 
 /// A place a drag can land: a tree folder or a window's listing (its active folder), in global coordinates.

@@ -22,7 +22,7 @@ mod machine_chip;
 pub mod menu;
 pub mod menubar;
 pub mod modal;
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg(target_os = "macos")]
 pub mod native_drag;
 #[cfg(windows)]
 pub mod network_folder;
@@ -38,6 +38,8 @@ mod server_menu;
 mod server_sidebar;
 pub mod servers_list;
 pub mod settings;
+#[cfg(windows)]
+pub mod shell_drag;
 pub mod sidebar;
 pub mod status;
 pub mod tab_drag;
