@@ -30,6 +30,8 @@ env:
   PREFIX: ${{ inputs.asset_prefix }}
   FX_GIT_HASH: ${{ inputs.git_hash }}
   FX_BUILD_DATE: ${{ inputs.build_date }}
+  # Build records are artifacts too, and latest.yml publishes every artifact.
+  DOCKER_BUILD_RECORD_UPLOAD: false
 
 jobs:
   linux:
