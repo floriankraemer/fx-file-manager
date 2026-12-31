@@ -1,0 +1,43 @@
+name: macOS
+
+# A separate workflow, so nothing waits for it: GitHub cancels a macOS job that
+# gets no runner within 15 minutes, which happens often. Such a run says nothing about the code.
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - crates/**
+      - third_party/**
+      - assets/**
+      - Cargo.toml
+      - Cargo.lock
+      - clippy.toml
+      - .github/workflows/macos.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - name: Real clipboard round trip
+        run: cargo test --workspace --bins system_clipboard -- --ignored
+      - run: target/debug/fx . --quiet
