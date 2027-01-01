@@ -19,13 +19,18 @@ pub struct DirWatcher {
 impl DirWatcher {
     /// `changed` runs on a notifier thread with the folder whose entries changed, or `None` when
     /// the OS dropped events and every watched folder may have changed.
-    pub fn new(changed: impl Fn(Option<&Path>) + Send + 'static) -> Self {
+    /// `started` runs on the worker thread for every folder added to the watched set, once its
+    /// notifications are on: a change made before that is never reported.
+    pub fn new(
+        changed: impl Fn(Option<&Path>) + Send + 'static,
+        started: impl Fn(&Path) + Send + 'static,
+    ) -> Self {
         let (tx, rx) = mpsc::channel();
         let failed = Arc::new(AtomicBool::new(false));
         let flag = Arc::clone(&failed);
         let spawned = thread::Builder::new()
             .name("fx-watch".into())
-            .spawn(move || run(&rx, changed, &flag));
+            .spawn(move || run(&rx, changed, started, &flag));
         if let Err(err) = spawned {
             log::warn!("cannot start the folder watcher: {err}");
             failed.store(true, Ordering::Relaxed);
@@ -60,6 +65,7 @@ impl DirWatcher {
 fn run(
     rx: &Receiver<Vec<PathBuf>>,
     changed: impl Fn(Option<&Path>) + Send + 'static,
+    started: impl Fn(&Path),
     failed: &AtomicBool,
 ) {
     let config = Config::default().with_event_kinds(EventKindMask::CORE);
@@ -75,6 +81,7 @@ fn run(
         dirs = newest(rx, dirs);
         let wanted: HashSet<PathBuf> = dirs.into_iter().filter(|d| watchable(d)).collect();
         apply(&mut watcher, diff(&watched, &wanted), failed);
+        wanted.difference(&watched).for_each(|dir| started(dir));
         watched = wanted;
     }
 }
@@ -141,10 +148,10 @@ mod tests {
 
     fn watcher() -> (DirWatcher, Receiver<Option<PathBuf>>) {
         let (tx, rx) = mpsc::channel();
-        let watcher = DirWatcher::new(move |dir| {
+        let report = move |dir: Option<&Path>| {
             let _ = tx.send(dir.map(Path::to_path_buf));
-        });
-        (watcher, rx)
+        };
+        (DirWatcher::new(report, |_| {}), rx)
     }
 
     /// Waits until `dir` reports, ignoring other folders; the watch starts asynchronously, so
@@ -190,6 +197,25 @@ mod tests {
     }
 
     #[test]
+    fn every_change_after_the_start_is_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = mpsc::channel();
+        let (started_tx, started_rx) = mpsc::channel();
+        let watcher = DirWatcher::new(
+            move |dir| {
+                let _ = tx.send(dir.map(Path::to_path_buf));
+            },
+            move |dir| {
+                let _ = started_tx.send(dir.to_path_buf());
+            },
+        );
+        watcher.watch(vec![dir.path().to_path_buf()]);
+        assert_eq!(started_rx.recv_timeout(TIMEOUT).unwrap(), dir.path());
+        fs::write(dir.path().join("only.txt"), b"x").unwrap();
+        wait_for(&rx, dir.path(), |_| {});
+    }
+
+    #[test]
     fn stops_reporting_unwatched_folders() {
         let dir = tempfile::tempdir().unwrap();
         let other = tempfile::tempdir().unwrap();
@@ -230,7 +256,7 @@ mod tests {
         let failed = AtomicBool::new(false);
         tx.send(vec![dir.path().to_path_buf()]).unwrap();
         drop(tx);
-        run(&rx, |_| {}, &failed);
+        run(&rx, |_| {}, |_| {}, &failed);
         assert!(!failed.load(Ordering::Relaxed));
     }
 

@@ -35,6 +35,7 @@ Storage kind is detected per path and picks the concurrency strategy.
 - Every tab's folder and every expanded tree folder is watched non-recursively with the OS change notifications: inotify on Linux, ReadDirectoryChangesW on Windows, FSEvents on macOS (one stream rebuild per watch-set change).
 - Access events are filtered out in the kernel where the OS allows it, so fx reading a folder never triggers a re-list of it.
 - Watches are added and removed on a worker thread, so a folder on a hung mount cannot stall the UI.
+- A change between the listing of a folder and the start of its watch is never reported, so each tab's folder gets one mtime check once its watch is on, and an expanded tree folder is listed once more.
 - A change re-lists the folder in the background without clearing the view; a burst of changes, such as a copy of thousands of files, costs at most one listing in flight plus one after it, and wakes the UI once per frame.
 - On Windows, removable drives are not watched, since an open directory handle blocks ejecting them.
 - Network and remote folders are never watched, and neither is anything when the OS refuses a watcher (no backend, watch limit reached). Those fall back to a 2 s mtime check of the active folder and a re-list on window focus.
