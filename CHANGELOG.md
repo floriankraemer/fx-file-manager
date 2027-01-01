@@ -3,6 +3,21 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.0] - 2027-01-01
+
+### Added
+
+- Your own entries in the context menus of files, folder backgrounds and the sidebar, edited on the new "Context menu" settings page or in `settings.toml` and drop-in files (#138).
+
+### Fixed
+
+- A file that another program adds right after fx opened the folder shows up at once (#139).
+- A `settings.toml` that cannot be read is copied to `settings.toml.corrupt` before fx saves over it (#138).
+
+### Security
+
+- Updated `zbus` for RUSTSEC-2026-0752 (#139).
+
 ## [0.20.1] - 2026-12-31
 
 ### Added
