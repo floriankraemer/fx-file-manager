@@ -1955,15 +1955,16 @@ fn move_tab_to_new_window_leaves_an_only_tab_and_unknown_ids_alone() {
 
 #[test]
 fn poll_reports_a_probe_of_the_places_and_a_vanished_tab() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});
+    // Not a new folder: one changed just before its listing is listed again when its watch starts.
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut explorer = Explorer::new(dir.clone(), || {});
     settle(&mut explorer);
     assert!(!explorer.poll(), "nothing arrived");
     explorer.places_tx.send(Vec::new()).unwrap();
     assert!(explorer.poll());
     explorer.pending_tab_checks += 1;
     let gone = TabChecked {
-        path: dir.path().to_path_buf(),
+        path: dir,
         is_dir: false,
     };
     explorer.tab_check_tx.send(gone).unwrap();

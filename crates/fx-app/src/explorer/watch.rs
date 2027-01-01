@@ -3,7 +3,9 @@
 //! without change notifications, such as some network mounts.
 
 use super::Explorer;
+use super::revalidate::StatCheck;
 use crate::tab::LoadState;
+use crate::tree::Children;
 use fx_core::DirWatcher;
 use std::borrow::Borrow;
 use std::collections::{HashMap, HashSet};
@@ -17,6 +19,8 @@ pub(super) struct Watches {
     /// What the watcher was last told to watch, sorted.
     dirs: Vec<PathBuf>,
     changes: Arc<Mutex<Changes>>,
+    /// Folders whose watch just started. A change between their listing and that start went unreported.
+    unconfirmed: HashSet<PathBuf>,
     tabs: InFlight<u64>,
     trees: InFlight<PathBuf>,
 }
@@ -25,13 +29,15 @@ pub(super) struct Watches {
 #[derive(Default)]
 struct Changes {
     dirs: HashSet<PathBuf>,
+    /// Folders whose notifications came on since the last poll.
+    started: HashSet<PathBuf>,
     /// The OS dropped events, so any watched folder may have changed.
     all: bool,
 }
 
 impl Changes {
     fn is_empty(&self) -> bool {
-        self.dirs.is_empty() && !self.all
+        self.dirs.is_empty() && self.started.is_empty() && !self.all
     }
 }
 
@@ -43,27 +49,40 @@ impl Watches {
 
     pub(super) fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let changes = Arc::new(Mutex::new(Changes::default()));
-        let sink = Arc::clone(&changes);
-        let watcher = DirWatcher::new(move |dir| {
-            let mut changes = sink.lock().unwrap_or_else(PoisonError::into_inner);
-            // One wake per poll is enough: a copy of thousands of files must not flood the UI with repaints.
-            let wake_ui = changes.is_empty();
-            match dir {
-                Some(dir) => changes.dirs.insert(dir.to_path_buf()),
-                None => mem::replace(&mut changes.all, true),
-            };
-            drop(changes);
-            if wake_ui {
-                wake();
-            }
-        });
+        let (changed, changed_wake) = (Arc::clone(&changes), Arc::clone(&wake));
+        let started = Arc::clone(&changes);
+        let watcher = DirWatcher::new(
+            move |dir| {
+                record(&changed, &*changed_wake, |changes| match dir {
+                    Some(dir) => _ = changes.dirs.insert(dir.to_path_buf()),
+                    None => changes.all = true,
+                });
+            },
+            move |dir| {
+                record(&started, &*wake, |changes| {
+                    changes.started.insert(dir.to_path_buf());
+                });
+            },
+        );
         Self {
             watcher,
             dirs: Vec::new(),
             changes,
+            unconfirmed: HashSet::new(),
             tabs: InFlight::default(),
             trees: InFlight::default(),
         }
+    }
+}
+
+/// One wake per poll is enough: a copy of thousands of files must not flood the UI with repaints.
+fn record(changes: &Mutex<Changes>, wake: &dyn Fn(), note: impl FnOnce(&mut Changes)) {
+    let mut changes = changes.lock().unwrap_or_else(PoisonError::into_inner);
+    let wake_ui = changes.is_empty();
+    note(&mut changes);
+    drop(changes);
+    if wake_ui {
+        wake();
     }
 }
 
@@ -132,6 +151,9 @@ impl Explorer {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner),
         );
+        self.relist_started_trees(&changes.started);
+        self.watches.unconfirmed.extend(changes.started);
+        self.check_unconfirmed();
         if changes.all {
             log::debug!("folder change events were dropped, re-listing every watched folder");
             for dir in self.watches.dirs.clone() {
@@ -142,6 +164,50 @@ impl Explorer {
         for dir in changes.dirs {
             self.relist_dir(&dir);
         }
+    }
+
+    /// Checks each tab whose folder's watch just started once for a change made before that.
+    /// A tab that is still loading waits, since its listing may predate the start as well.
+    fn check_unconfirmed(&mut self) {
+        let unconfirmed = mem::take(&mut self.watches.unconfirmed);
+        if unconfirmed.is_empty() {
+            return;
+        }
+        let tabs = self
+            .windows
+            .iter()
+            .flat_map(|w| w.tabs.iter().map(move |tab| (w.id, tab)))
+            .filter(|(_, tab)| unconfirmed.contains(tab.path()));
+        let mut waiting = HashSet::new();
+        for (window, tab) in tabs {
+            if matches!(tab.state(), LoadState::Loading) {
+                waiting.insert(tab.path().to_path_buf());
+            } else if let Some(check) = StatCheck::of_tab(window, tab) {
+                self.spawn_check(check);
+            }
+        }
+        self.watches.unconfirmed = waiting;
+    }
+
+    /// Tree folders keep no mtime to compare, so they are listed again, all on one thread.
+    fn relist_started_trees(&mut self, started: &HashSet<PathBuf>) {
+        let mut relist = Vec::new();
+        for dir in started {
+            let mut slots = self
+                .windows
+                .iter()
+                .filter_map(|w| w.tree.children.get(dir))
+                .peekable();
+            if slots.peek().is_none() {
+                continue;
+            }
+            if slots.any(|slot| matches!(slot, Children::Loading)) {
+                self.watches.trees.defer(dir.clone());
+            } else if self.watches.trees.start(dir.clone()) {
+                relist.push(dir.clone());
+            }
+        }
+        self.load_trees(relist);
     }
 
     fn relist_dir(&mut self, dir: &Path) {
@@ -202,5 +268,66 @@ impl Explorer {
     /// Called for every finished tree load of `path`; true if it must be re-listed again.
     pub(super) fn tree_load_finished(&mut self, path: &Path) -> bool {
         self.watches.trees.finish(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::explorer::loading::list_view;
+    use crate::explorer::tests::{settle, wait_for};
+    use std::time::{Duration, SystemTime};
+
+    /// A tab whose listing predates a change, with its load still running.
+    fn outdated_tab() -> (tempfile::TempDir, Explorer, u64, crate::view::DirView) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut explorer = Explorer::new(dir.path().to_path_buf(), || {});
+        settle(&mut explorer);
+        let Ok(mut view) = list_view(dir.path().to_path_buf(), Default::default()) else {
+            panic!("the folder cannot be listed");
+        };
+        view.mtime = Some(SystemTime::UNIX_EPOCH);
+        let generation = explorer.windows[0].tabs[0].begin_load();
+        (dir, explorer, generation, view)
+    }
+
+    #[test]
+    fn a_started_watch_checks_the_folder_once_it_is_loaded() {
+        let (dir, mut explorer, generation, view) = outdated_tab();
+        let path = dir.path().to_path_buf();
+        explorer.watches.unconfirmed.insert(path.clone());
+        explorer.check_unconfirmed();
+        assert!(explorer.watches.unconfirmed.contains(&path), "waits");
+
+        explorer.windows[0].tabs[0].apply_load(generation, Ok(view));
+        explorer.check_unconfirmed();
+        assert!(explorer.watches.unconfirmed.is_empty(), "checked once");
+        let stale = std::iter::from_fn(|| {
+            let wait = Duration::from_secs(10);
+            explorer.stat_rx.recv_timeout(wait).ok()
+        })
+        .any(|checked| checked.is_stale(generation));
+        assert!(stale);
+    }
+
+    #[test]
+    fn a_started_watch_lists_an_expanded_tree_folder_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let mut explorer = Explorer::new(root.clone(), || {});
+        explorer.tree_expand(root.clone());
+        settle(&mut explorer);
+        let empty = Children::Loaded(Vec::new());
+        std::fs::create_dir(root.join("missed")).unwrap();
+        explorer.windows[0]
+            .tree
+            .children
+            .insert(root.clone(), empty);
+        explorer.relist_started_trees(&HashSet::from([root.clone()]));
+        wait_for(
+            &mut explorer,
+            "the missed folder",
+            |e| matches!(e.tree().children(&root), Some(Children::Loaded(c)) if c.len() == 1),
+        );
     }
 }

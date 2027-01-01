@@ -3,7 +3,7 @@
 
 use super::loading::dir_mtime;
 use super::{Explorer, Window, WindowId};
-use crate::tab::LoadState;
+use crate::tab::{LoadState, Tab};
 use crate::view::needs_relist;
 use fx_core::DirWatcher;
 use std::path::PathBuf;
@@ -20,6 +20,13 @@ pub(super) struct StatChecked {
     tab_id: u64,
     generation: u64,
     stale: bool,
+}
+
+#[cfg(test)]
+impl StatChecked {
+    pub(super) fn is_stale(&self, generation: u64) -> bool {
+        self.stale && self.generation == generation
+    }
 }
 
 impl Explorer {
@@ -63,6 +70,10 @@ impl Explorer {
             return;
         }
         window.stat_in_flight = Some(check.key());
+        self.spawn_check(check);
+    }
+
+    pub(super) fn spawn_check(&self, check: StatCheck) {
         let tx = self.stat_tx.clone();
         let wake = Arc::clone(&self.wake);
         thread::spawn(move || {
@@ -103,8 +114,8 @@ impl Explorer {
     }
 }
 
-/// What the worker thread needs to decide whether a window's active folder changed.
-struct StatCheck {
+/// What the worker thread needs to decide whether a tab's folder changed.
+pub(super) struct StatCheck {
     window: WindowId,
     tab_id: u64,
     generation: u64,
@@ -116,16 +127,23 @@ struct StatCheck {
 impl StatCheck {
     fn of(window: &Window, notified: bool) -> Option<Self> {
         let tab = &window.tabs[window.active];
+        if let LoadState::Loaded(view) = tab.state()
+            && notified
+            && DirWatcher::covers(view.storage)
+        {
+            return None;
+        }
+        Self::of_tab(window.id, tab)
+    }
+
+    pub(super) fn of_tab(window: WindowId, tab: &Tab) -> Option<Self> {
         let LoadState::Loaded(view) = tab.state() else {
             return None;
         };
         // Remote folders refresh only on request.
         tab.local_path()?;
-        if notified && DirWatcher::covers(view.storage) {
-            return None;
-        }
         Some(Self {
-            window: window.id,
+            window,
             tab_id: tab.id(),
             generation: tab.generation(),
             path: tab.path().to_path_buf(),
@@ -218,7 +236,8 @@ mod tests {
     #[test]
     fn an_answer_for_an_older_listing_changes_nothing() {
         let (_dir, mut explorer) = explorer();
-        let generation = explorer.active().generation();
+        // A generation of its own, which the check after the start of the watch cannot answer for.
+        let generation = explorer.windows[0].tabs[0].begin_load();
         let running = Some((explorer.active().id(), generation));
         explorer.windows[0].stat_in_flight = running;
         report(&mut explorer, generation - 1, true);
