@@ -29,7 +29,7 @@ pub(crate) const DEFAULT_WINDOW_SIZE: [f32; 2] = [1200.0, 750.0];
 /// The width of the folder sidebar when none is saved.
 const SIDEBAR_WIDTH: f32 = 240.0;
 /// Tighter than the content padding, to leave the file list more room.
-const CHROME_PADDING: i8 = 6;
+const TOOLBAR_PADDING: i8 = 6;
 /// Rows of a listing that no connection backs any more.
 const STALE_OPACITY: f32 = 0.55;
 const TRANSFER_REFRESH: std::time::Duration = std::time::Duration::from_millis(100);
@@ -681,11 +681,11 @@ fn focus_on_press(ui: &egui::Ui, panel: &egui::Response, pane: Pane, actions: &m
     }
 }
 
-/// Covers the main window while settings is open; true when the user clicked it.
 fn toolbar_frame(fill: egui::Color32) -> egui::Frame {
-    bar_frame(fill).inner_margin(egui::Margin::symmetric(CONTENT_PADDING, CHROME_PADDING))
+    bar_frame(fill).inner_margin(egui::Margin::symmetric(CONTENT_PADDING, TOOLBAR_PADDING))
 }
 
+/// Covers the main window while settings is open; true when the user clicked it.
 fn block_input(ctx: &Context) -> bool {
     let rect = ctx.content_rect();
     egui::Area::new(egui::Id::unique("settings-blocker"))
@@ -1104,7 +1104,7 @@ impl App {
             .sidebar_width()
             .map_or(SIDEBAR_WIDTH, |w| w as f32);
         let tree = egui::Panel::left("places")
-            .frame(bar_frame(panel).inner_margin(CHROME_PADDING))
+            .frame(bar_frame(panel))
             .default_size(width)
             .show(ui, |ui| {
                 views::sidebar::show(ui, &mut self.explorer, &self.places, actions);
