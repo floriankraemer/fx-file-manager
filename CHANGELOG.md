@@ -3,6 +3,16 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.1] - 2027-01-01
+
+### Changed
+
+- The sidebar has its former padding again (#142).
+
+### Fixed
+
+- The sidebar always expands to the folder fx starts in; it sometimes stayed collapsed (#142).
+
 ## [0.21.0] - 2027-01-01
 
 ### Added
