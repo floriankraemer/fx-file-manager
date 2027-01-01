@@ -337,6 +337,8 @@ They are offered in local folders only, not on remote servers, portable devices 
 
 ### Editor
 
+![Context menu page with an entry selected](images/features/settings-context-menu.png)
+
 The Context menu page of the settings window lists the entries of `settings.toml`.
 **Add**, **Remove**, **Move up** and **Move down** change the list, and the form below edits the selected entry.
 A change is saved as soon as the entry is valid; until then the page says what is wrong and the stored entry stays as it was.

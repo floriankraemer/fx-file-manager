@@ -19,7 +19,7 @@ It renames many files at once with a rule chain, tokens from file dates, EXIF an
 It browses, extracts and creates zip and tar archives, including `.tar.gz` and `.tar.zst`.
 It opens SSH/SFTP, FTP/FTPS, WebDAV, S3 and Google Drive servers as tabs, shows free space and eject buttons for devices, and copies between all of them.
 
-<p align="center"><img src="docs/screenshot.png" alt="Screenshot of the fx File Manager"></p>
+<p align="center"><img src="docs/images/features/overview.png" alt="Screenshot of the fx File Manager"></p>
 
 ## Platforms
 

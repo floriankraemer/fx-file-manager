@@ -60,25 +60,25 @@ browsing() {
 	start "$HOME"
 	shot overview
 	key ctrl+t
-	click 80 278
+	click 80 260
 	key ctrl+t
-	click 80 322
-	shot tabs 520x136+0+0
+	click 80 304
+	shot tabs 520x124+0+0
 	start "$HOME/Projects/website/assets"
-	shot breadcrumbs 700x44+0+88
-	click 600 110
-	shot path-edit 700x340+0+88
+	shot breadcrumbs 700x44+0+82
+	click 600 104
+	shot path-edit 700x350+0+82
 	start "$HOME"
-	click 22 278
+	click 22 260
 	pause
-	shot sidebar 240x520+0+184
+	shot sidebar 240x520+0+166
 	start "$HOME"
-	shot sidebar-servers 240x340+0+380
+	shot sidebar-servers 240x340+0+362
 }
 
 network() {
 	start "$HOME"
-	click 213 465
+	click 213 447
 	pause 1
 	shot connect-dialog
 	start "$HOME"
@@ -89,9 +89,9 @@ network() {
 
 archives() {
 	start "$HOME/Downloads"
-	xdotool mousemove 330 291 click --repeat 2 --delay 80 1
+	xdotool mousemove 330 273 click --repeat 2 --delay 80 1
 	pause 1
-	shot archive-browse 1200x330+0+0
+	shot archive-browse 1200x312+0+0
 }
 
 bulk_rename() {
@@ -102,7 +102,7 @@ bulk_rename() {
 		'[bulk_rename.last.steps.rule]' 'type = "number"' 'mode = "end"' 'start = 1' 'step = 1' 'digits = 3' 'separator = "_"' \
 		'[[bulk_rename.last.steps]]' 'enabled = true' \
 		'[bulk_rename.last.steps.rule]' 'type = "extension_case"' 'mode = "upper"'
-	click 330 243
+	click 330 225
 	key ctrl+a
 	key F2
 	pause 1.5
@@ -111,21 +111,21 @@ bulk_rename() {
 
 listing() {
 	start "$HOME/Documents"
-	shot columns 960x240+240+184
-	click 376 153
-	shot sort-menu 420x330+240+136
+	shot columns 960x240+240+166
+	click 376 141
+	shot sort-menu 420x330+240+124
 	start "$HOME/Projects/website"
-	click 1090 110
+	click 1090 104
 	text "s"
-	shot filter 1200x230+0+88
+	shot filter 1200x230+0+82
 	start "$HOME/Documents"
 	click 900 600
 	text "inv"
-	shot type-to-select 960x240+240+184
+	shot type-to-select 960x240+240+166
 	start "$HOME" 'show_hidden = true'
-	shot hidden-files 960x300+240+184
+	shot hidden-files 960x300+240+166
 	start "$HOME/Documents" 'density = "comfortable"'
-	shot density-comfortable 960x300+240+184
+	shot density-comfortable 960x300+240+166
 }
 
 menus() {
@@ -136,8 +136,8 @@ menus() {
 	click 149 19
 	shot menu-view 360x260+0+0
 	start "$HOME/Documents"
-	click 330 315 3
-	shot context-menu 520x500+240+204
+	click 330 297 3
+	shot context-menu 520x500+240+186
 	start "$HOME/Documents"
 	key ctrl+shift+p
 	shot command-palette 520x470+340+130
@@ -149,11 +149,11 @@ file_operations() {
 	text "Archive"
 	shot new-folder 440x160+380+295
 	start "$HOME/Documents"
-	click 330 291
+	click 330 273
 	key F2
 	shot rename 440x160+380+295
 	start "$HOME/Documents"
-	click 330 291
+	click 330 273
 	key Delete
 	shot delete-confirm 440x120+380+318
 	conflicts
@@ -163,9 +163,9 @@ file_operations() {
 
 conflicts() {
 	start "$HOME/Documents"
-	click 330 291
+	click 330 273
 	palette Copy
-	xdotool mousemove 330 267 click --repeat 2 --delay 80 1
+	xdotool mousemove 330 249 click --repeat 2 --delay 80 1
 	pause
 	palette Paste
 	shot conflict 440x270+380+242
@@ -180,20 +180,20 @@ transfer() {
 		seq -f 'IMG_%06g.jpg' 100000 | xargs -n 500 sh -c 'tee "$@" </tmp/seed >/dev/null' sh)
 	key F5
 	pause 2
-	click 330 243
+	click 330 225
 	palette Copy
-	click 80 322
+	click 80 304
 	palette Paste
 	shot transfer 1200x170+0+580
 }
 
 drag_and_drop() {
 	start "$HOME/Documents"
-	move 330 291
+	move 330 273
 	xdotool mousedown 1
-	move 340 281
-	move 300 243
-	shot drag-and-drop 520x240+0+184
+	move 340 263
+	move 300 225
+	shot drag-and-drop 520x240+0+166
 	xdotool mouseup 1
 }
 
@@ -202,12 +202,12 @@ searching() {
 	key ctrl+f
 	text "re"
 	pause 1
-	shot search 1200x302+0+81
+	shot search 1200x290+0+81
 	start "$HOME/Projects"
 	key ctrl+f
 	text "*.rs"
 	pause 1
-	shot search-wildcard 1200x202+0+81
+	shot search-wildcard 1200x234+0+81
 	start "$HOME"
 	key ctrl+f
 	text "unicorn"
@@ -235,7 +235,9 @@ unreadable_folders() {
 settings() {
 	local names=(general appearance fonts listing behavior copy-and-move search servers keyboard)
 	local i
-	start "$HOME"
+	start "$HOME" \
+		'[[context_menu]]' 'label = "Open in VS Code"' 'icon = "code"' 'group = "Open in"' 'command = ["code", "{paths}"]' \
+		'[[context_menu]]' 'label = "Terminal here"' 'icon = "terminal"' 'command = ["gnome-terminal", "--working-directory={dir}"]'
 	key ctrl+comma
 	xdotool search --sync --name '^Settings' >/dev/null
 	pause 1
@@ -243,6 +245,10 @@ settings() {
 		xdotool mousemove --window "$(window '^Settings')" 90 $((76 + i * 34)) click 1
 		window_shot "settings-${names[$i]}" '^Settings'
 	done
+	xdotool mousemove --window "$(window '^Settings')" 90 382 click 1
+	pause
+	xdotool mousemove --window "$(window '^Settings')" 276 95 click 1
+	window_shot settings-context-menu '^Settings'
 }
 
 THEMES=(
@@ -258,7 +264,7 @@ properties() {
 	local xs=(47 137 215)
 	local i
 	start "$HOME/Documents"
-	click 330 267
+	click 330 249
 	key alt+Return
 	xdotool search --sync --name 'Properties' >/dev/null
 	pause 2
@@ -267,8 +273,8 @@ properties() {
 		window_shot "properties-${names[$i]}" 'Properties'
 	done
 	start "$HOME/Documents"
-	click 330 291
-	move 330 315
+	click 330 273
+	move 330 297
 	xdotool keydown ctrl click 1 keyup ctrl
 	key alt+Return
 	xdotool search --sync --name 'Properties' >/dev/null
@@ -280,9 +286,9 @@ properties() {
 views() {
 	start "$HOME/Documents"
 	key ctrl+2
-	shot icons-view 960x300+240+140
+	shot icons-view 960x300+240+128
 	start "$HOME/Documents/Notes" 'show_preview = true'
-	click 330 243
+	click 330 225
 	shot preview-pane
 }
 
@@ -307,8 +313,8 @@ appearance() {
 	local theme
 	for theme in "${THEMES[@]}"; do
 		start "$HOME/Documents" "theme = \"$theme\""
-		click 330 291
-		shot "theme-$theme" 640x300+0+184
+		click 330 273
+		shot "theme-$theme" 640x300+0+166
 	done
 	start "$HOME" 'language = "de"'
 	shot language 1200x390+0+0
