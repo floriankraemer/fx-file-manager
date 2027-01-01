@@ -112,6 +112,10 @@ fn reveal_active(ui: &Ui, explorer: &mut Explorer, places: &[Place]) -> (PathBuf
         }
         return (path, scroll);
     }
+    // The places arrive from the background, so the first frames may have no root to reveal the path under.
+    if places.is_empty() {
+        return (path, false);
+    }
     let roots: Vec<PathBuf> = places.iter().map(|p| p.path.clone()).collect();
     explorer.tree_reveal(&path, &roots);
     ui.data_mut(|d| {
@@ -894,5 +898,32 @@ fn bookmark_items(
             *action = Some(Action::AddBookmark(target.path.to_path_buf()));
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fx_app::Bookmark;
+
+    #[test]
+    fn a_folder_opened_before_the_places_arrive_is_revealed_once_they_do() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let folder = root.join("notes");
+        std::fs::create_dir(&folder).unwrap();
+        let mut harness = egui_kittest::Harness::new_ui_state(
+            |ui, (explorer, places): &mut (Explorer, Vec<Place>)| {
+                reveal_active(ui, explorer, places);
+            },
+            (Explorer::new(folder, || {}), Vec::new()),
+        );
+        harness.step();
+        harness.state_mut().1 = bookmark_places(&[Bookmark {
+            label: "Root".into(),
+            path: Location::Local(root.clone()),
+        }]);
+        harness.step();
+        assert!(harness.state().0.tree().is_expanded(&root));
     }
 }
