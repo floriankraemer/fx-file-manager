@@ -767,6 +767,27 @@ fn filters_and_shows_hidden_entries() {
 }
 
 #[test]
+fn the_filter_ends_with_the_folder_it_was_typed_for() {
+    let (_dir, root, mut explorer) = sample_tree();
+    explorer.active_mut().set_filter("no such name");
+    explorer.navigate(root.join("sub"));
+    settle(&mut explorer);
+    assert_eq!(explorer.active().filter(), "");
+
+    explorer.active_mut().set_filter("x");
+    explorer.back();
+    assert_eq!(explorer.active().filter(), "");
+
+    explorer.active_mut().set_filter("x");
+    explorer.forward();
+    assert_eq!(explorer.active().filter(), "");
+
+    explorer.active_mut().set_filter("small");
+    explorer.refresh();
+    assert_eq!(explorer.active().filter(), "small");
+}
+
+#[test]
 fn opens_and_closes_tabs_but_keeps_the_last() {
     let (_dir, root, mut explorer) = sample_tree();
     explorer.new_tab(root);

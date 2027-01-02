@@ -311,7 +311,7 @@ impl Tab {
             return;
         }
         let previous = mem::replace(&mut self.location, location);
-        self.sync_folder();
+        self.enter_folder();
         self.push_back(previous);
         self.forward.clear();
         self.clear_selection();
@@ -322,7 +322,7 @@ impl Tab {
             return false;
         };
         let current = mem::replace(&mut self.location, previous);
-        self.sync_folder();
+        self.enter_folder();
         self.forward.push(current);
         self.clear_selection();
         true
@@ -333,14 +333,16 @@ impl Tab {
             return false;
         };
         let current = mem::replace(&mut self.location, next);
-        self.sync_folder();
+        self.enter_folder();
         self.push_back(current);
         self.clear_selection();
         true
     }
 
-    fn sync_folder(&mut self) {
+    /// The quick filter was typed for the folder being left and would silently hide the new one's entries.
+    fn enter_folder(&mut self) {
         self.folder = path_of(&self.location);
+        self.filter.clear();
     }
 
     /// Drops the oldest entry beyond `MAX_HISTORY`, so a long-lived tab does not grow without bound.

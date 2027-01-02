@@ -3,6 +3,12 @@
 All notable changes to fx are listed here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.21.2] - 2027-01-02
+
+### Fixed
+
+- The quick filter is cleared when you change folder; a filter left over from another folder made the new one look empty (#143).
+
 ## [0.21.1] - 2027-01-01
 
 ### Changed
